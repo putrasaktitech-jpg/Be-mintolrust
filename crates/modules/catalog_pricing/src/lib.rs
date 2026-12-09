@@ -1,4 +1,16 @@
 //! Domain `catalog_pricing`: Layanan V1, tarif terkunci, kalkulator App Fee/Mitra & Promo Guardrails.
 //! Aturan DOMA: hanya modul ini yang boleh mengakses tabel milik domain `catalog_pricing`.
 
+pub mod calculator;
+pub mod repo;
+pub mod routes;
+pub mod service;
+
+pub use calculator::{
+    PromoKind, PromoRule, QuoteBreakdown, calculate_app_fee, calculate_partner_commission,
+    calculate_quote_breakdown, evaluate_promo_with_guardrail,
+};
+pub use routes::{CatalogApiDoc, router};
+pub use service::CatalogService;
+
 pub const DOMAIN: &str = "catalog_pricing";

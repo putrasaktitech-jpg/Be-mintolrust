@@ -7,6 +7,10 @@ name = "adapters"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "chrono",
+ "hex",
+ "hmac",
+ "sha2",
  "shared",
  "tokio",
  "tracing",
@@ -225,6 +229,19 @@ checksum = "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c"
 [[package]]
 name = "catalog_pricing"
 version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "identity",
+ "serde",
+ "serde_json",
+ "shared",
+ "sqlx",
+ "tokio",
+ "tower",
+ "utoipa",
+ "uuid",
+]
 
 [[package]]
 name = "cc"
@@ -2313,6 +2330,19 @@ dependencies = [
 [[package]]
 name = "trust_ops"
 version = "0.1.0"
+dependencies = [
+ "adapters",
+ "axum",
+ "identity",
+ "serde",
+ "serde_json",
+ "shared",
+ "sqlx",
+ "tokio",
+ "tower",
+ "utoipa",
+ "uuid",
+]
 
 [[package]]
 name = "tungstenite"

@@ -1,0 +1,148 @@
+use std::sync::Arc;
+
+use axum::{
+    Json, Router,
+    extract::{FromRef, Path, State},
+    routing::{get, post},
+};
+use identity::{AuthUser, JwtKeys};
+use serde::{Deserialize, Serialize};
+use shared::{AppResult, ErrorResponse};
+use utoipa::{OpenApi, ToSchema};
+use uuid::Uuid;
+
+use crate::service::{PresignUploadDto, PublicConfigDto, SignedDownloadDto, TrustOpsService};
+
+#[derive(Clone)]
+pub struct TrustOpsRouterState {
+    pub service: Arc<TrustOpsService>,
+    pub jwt: JwtKeys,
+}
+
+impl FromRef<TrustOpsRouterState> for JwtKeys {
+    fn from_ref(state: &TrustOpsRouterState) -> Self {
+        state.jwt.clone()
+    }
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct PresignUploadBody {
+    pub purpose: String,
+    pub content_type: String,
+    pub size_bytes: i64,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct UploadConfirmDto {
+    pub media_id: Uuid,
+    pub status: &'static str,
+}
+
+#[derive(OpenApi)]
+#[openapi(
+    paths(presign_upload, confirm_upload, get_upload_url, get_config),
+    components(schemas(
+        PresignUploadBody,
+        PresignUploadDto,
+        UploadConfirmDto,
+        SignedDownloadDto,
+        PublicConfigDto,
+        ErrorResponse
+    ))
+)]
+pub struct TrustOpsApiDoc;
+
+pub fn router(service: Arc<TrustOpsService>, jwt: JwtKeys) -> Router {
+    let state = TrustOpsRouterState { service, jwt };
+
+    Router::new()
+        .route("/config", get(get_config))
+        .route("/uploads/presign", post(presign_upload))
+        .route("/uploads/{id}/confirm", post(confirm_upload))
+        .route("/uploads/{id}/url", get(get_upload_url))
+        .with_state(state)
+}
+
+#[utoipa::path(
+    get,
+    path = "/v1/config",
+    tag = "config",
+    responses(
+        (status = 200, description = "Konfigurasi remote & feature flag V1", body = PublicConfigDto)
+    )
+)]
+async fn get_config(State(state): State<TrustOpsRouterState>) -> AppResult<Json<PublicConfigDto>> {
+    let cfg = state.service.get_public_config().await?;
+    Ok(Json(cfg))
+}
+
+#[utoipa::path(
+    post,
+    path = "/v1/uploads/presign",
+    tag = "uploads",
+    request_body = PresignUploadBody,
+    responses(
+        (status = 200, description = "URL pre-signed upload R2 berhasil dibuat", body = PresignUploadDto),
+        (status = 400, description = "Format atau ukuran file tidak valid", body = ErrorResponse)
+    )
+)]
+async fn presign_upload(
+    State(state): State<TrustOpsRouterState>,
+    user: AuthUser,
+    Json(body): Json<PresignUploadBody>,
+) -> AppResult<Json<PresignUploadDto>> {
+    let res = state
+        .service
+        .presign_upload(
+            user.account_id,
+            &body.purpose,
+            &body.content_type,
+            body.size_bytes,
+        )
+        .await?;
+    Ok(Json(res))
+}
+
+#[utoipa::path(
+    post,
+    path = "/v1/uploads/{id}/confirm",
+    tag = "uploads",
+    params(("id" = Uuid, Path, description = "ID objek media")),
+    responses(
+        (status = 200, description = "Status media diubah ke READY", body = UploadConfirmDto),
+        (status = 403, description = "Akses ditolak untuk non-pemilik", body = ErrorResponse)
+    )
+)]
+async fn confirm_upload(
+    State(state): State<TrustOpsRouterState>,
+    user: AuthUser,
+    Path(id): Path<Uuid>,
+) -> AppResult<Json<UploadConfirmDto>> {
+    state.service.confirm_upload(user.account_id, id).await?;
+    Ok(Json(UploadConfirmDto {
+        media_id: id,
+        status: "READY",
+    }))
+}
+
+#[utoipa::path(
+    get,
+    path = "/v1/uploads/{id}/url",
+    tag = "uploads",
+    params(("id" = Uuid, Path, description = "ID objek media")),
+    responses(
+        (status = 200, description = "Signed URL download sementara (hanya pemilik atau admin)", body = SignedDownloadDto),
+        (status = 403, description = "Non-pemilik dilarang mengunduh KTP/media privat", body = ErrorResponse)
+    )
+)]
+async fn get_upload_url(
+    State(state): State<TrustOpsRouterState>,
+    user: AuthUser,
+    Path(id): Path<Uuid>,
+) -> AppResult<Json<SignedDownloadDto>> {
+    let res = state
+        .service
+        .signed_download_url(user.account_id, &user.role, id)
+        .await?;
+    Ok(Json(res))
+}

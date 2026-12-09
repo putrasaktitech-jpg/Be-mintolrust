@@ -43,6 +43,11 @@ pub struct AppConfig {
     pub jwt_public_key_pem: Option<String>,
     pub demo_login_phones: Vec<String>,
     pub enforce_device_integrity: bool,
+    pub r2_endpoint: Option<String>,
+    pub r2_access_key_id: Option<String>,
+    pub r2_secret_access_key: Option<String>,
+    pub r2_bucket_kyc: String,
+    pub r2_bucket_media: String,
 }
 
 impl AppConfig {
@@ -81,6 +86,14 @@ impl AppConfig {
             .map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
             .unwrap_or(app_env == AppEnv::Production);
 
+        let r2_endpoint = non_empty_env("R2_ENDPOINT");
+        let r2_access_key_id = non_empty_env("R2_ACCESS_KEY_ID");
+        let r2_secret_access_key = non_empty_env("R2_SECRET_ACCESS_KEY");
+        let r2_bucket_kyc =
+            non_empty_env("R2_BUCKET_KYC").unwrap_or_else(|| "mintol-private-kyc".to_owned());
+        let r2_bucket_media =
+            non_empty_env("R2_BUCKET_MEDIA").unwrap_or_else(|| "mintol-job-media".to_owned());
+
         if app_env == AppEnv::Production {
             if database_url.is_none() || redis_url.is_none() {
                 return Err(AppError::Internal(
@@ -112,6 +125,11 @@ impl AppConfig {
             jwt_public_key_pem,
             demo_login_phones,
             enforce_device_integrity,
+            r2_endpoint,
+            r2_access_key_id,
+            r2_secret_access_key,
+            r2_bucket_kyc,
+            r2_bucket_media,
         })
     }
 

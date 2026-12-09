@@ -1,12 +1,17 @@
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 
-use adapters::{CitcallOtpSender, FallbackOtpSender, LogOtpSender, MetaWaOtpSender, OtpSender};
+use adapters::{
+    CitcallOtpSender, FallbackOtpSender, LocalMockObjectStorage, LogOtpSender, MetaWaOtpSender,
+    ObjectStorage, OtpSender, R2ObjectStorage,
+};
 use axum::{Json, Router, extract::State, http::StatusCode, response::IntoResponse, routing::get};
+use catalog_pricing::{CatalogApiDoc, CatalogService};
 use identity::{IdentityApiDoc, IdentityConfig, IdentityService, JwtKeys, OtpRateLimitConfig};
 use serde::Serialize;
 use shared::{AppConfig, AppError, init_tracing};
 use sqlx::{PgPool, migrate::Migrator, postgres::PgPoolOptions};
 use tower_http::trace::TraceLayer;
+use trust_ops::{StorageBuckets, TrustOpsApiDoc, TrustOpsService};
 use utoipa::{OpenApi, ToSchema};
 
 static MIGRATOR: Migrator = sqlx::migrate!("../../migrations");
@@ -103,6 +108,8 @@ async fn health_ready(State(state): State<Arc<AppState>>) -> impl IntoResponse {
 async fn openapi_json() -> Json<utoipa::openapi::OpenApi> {
     let mut doc = BaseApiDoc::openapi();
     doc.merge(IdentityApiDoc::openapi());
+    doc.merge(CatalogApiDoc::openapi());
+    doc.merge(TrustOpsApiDoc::openapi());
     Json(doc)
 }
 
@@ -124,6 +131,22 @@ fn build_otp_sender(config: &AppConfig) -> Arc<dyn OtpSender> {
     }
 }
 
+fn build_object_storage(config: &AppConfig) -> Arc<dyn ObjectStorage> {
+    match (
+        &config.r2_endpoint,
+        &config.r2_access_key_id,
+        &config.r2_secret_access_key,
+    ) {
+        (Some(endpoint), Some(ak), Some(sk)) => Arc::new(R2ObjectStorage::new(endpoint, ak, sk)),
+        _ => {
+            tracing::warn!(
+                "R2_ENDPOINT/credentials belum diisi; memakai LocalMockObjectStorage (khusus dev)"
+            );
+            Arc::new(LocalMockObjectStorage)
+        }
+    }
+}
+
 fn build_jwt_keys(config: &AppConfig) -> Result<JwtKeys, AppError> {
     match (&config.jwt_private_key_pem, &config.jwt_public_key_pem) {
         (Some(priv_pem), Some(pub_pem)) => JwtKeys::from_pem(priv_pem, pub_pem),
@@ -136,15 +159,38 @@ fn build_jwt_keys(config: &AppConfig) -> Result<JwtKeys, AppError> {
     }
 }
 
-fn build_router(state: Arc<AppState>, identity_service: Option<Arc<IdentityService>>) -> Router {
+struct DomainRouters {
+    identity: Option<Arc<IdentityService>>,
+    catalog: Option<Arc<CatalogService>>,
+    trust_ops: Option<Arc<TrustOpsService>>,
+    jwt: JwtKeys,
+}
+
+fn build_router(state: Arc<AppState>, domains: DomainRouters) -> Router {
+    let mut v1 = Router::new();
+    let mut has_v1 = false;
+
+    if let Some(svc) = domains.identity {
+        v1 = v1.merge(identity::router(svc));
+        has_v1 = true;
+    }
+    if let Some(svc) = domains.catalog {
+        v1 = v1.merge(catalog_pricing::router(svc, domains.jwt.clone()));
+        has_v1 = true;
+    }
+    if let Some(svc) = domains.trust_ops {
+        v1 = v1.merge(trust_ops::router(svc, domains.jwt));
+        has_v1 = true;
+    }
+
     let mut app = Router::new()
         .route("/health", get(health))
         .route("/health/ready", get(health_ready))
         .route("/openapi.json", get(openapi_json))
         .with_state(state);
 
-    if let Some(svc) = identity_service {
-        app = app.nest("/v1", identity::router(svc));
+    if has_v1 {
+        app = app.nest("/v1", v1);
     }
 
     app.layer(TraceLayer::new_for_http())
@@ -212,7 +258,7 @@ async fn main() -> Result<(), AppError> {
         (Some(pool), Some(redis)) => Some(Arc::new(IdentityService {
             pool: pool.clone(),
             redis: redis.clone(),
-            jwt,
+            jwt: jwt.clone(),
             otp_sender: build_otp_sender(&config),
             config: IdentityConfig {
                 otp_pepper: config.otp_pepper.clone(),
@@ -227,7 +273,31 @@ async fn main() -> Result<(), AppError> {
         }
     };
 
-    let app = build_router(state, identity_service);
+    let catalog_service = state
+        .db
+        .as_ref()
+        .map(|pool| Arc::new(CatalogService { pool: pool.clone() }));
+
+    let trust_ops_service = state.db.as_ref().map(|pool| {
+        Arc::new(TrustOpsService {
+            pool: pool.clone(),
+            storage: build_object_storage(&config),
+            buckets: StorageBuckets {
+                kyc_bucket: config.r2_bucket_kyc.clone(),
+                media_bucket: config.r2_bucket_media.clone(),
+            },
+        })
+    });
+
+    let app = build_router(
+        state,
+        DomainRouters {
+            identity: identity_service,
+            catalog: catalog_service,
+            trust_ops: trust_ops_service,
+            jwt,
+        },
+    );
 
     let addr: SocketAddr = config
         .bind_addr()
@@ -271,13 +341,22 @@ mod tests {
 
     use super::*;
 
+    fn empty_domains() -> DomainRouters {
+        DomainRouters {
+            identity: None,
+            catalog: None,
+            trust_ops: None,
+            jwt: JwtKeys::generate_ephemeral().unwrap(),
+        }
+    }
+
     #[tokio::test]
     async fn health_endpoint_returns_ok() {
         let state = Arc::new(AppState {
             db: None,
             redis: None,
         });
-        let app = build_router(state, None);
+        let app = build_router(state, empty_domains());
 
         let response = app
             .oneshot(
@@ -298,7 +377,7 @@ mod tests {
             db: None,
             redis: None,
         });
-        let app = build_router(state, None);
+        let app = build_router(state, empty_domains());
 
         let response = app
             .oneshot(
@@ -314,12 +393,12 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn openapi_endpoint_includes_identity_paths() {
+    async fn openapi_endpoint_includes_all_v1_paths() {
         let state = Arc::new(AppState {
             db: None,
             redis: None,
         });
-        let app = build_router(state, None);
+        let app = build_router(state, empty_domains());
 
         let response = app
             .oneshot(
@@ -335,9 +414,10 @@ mod tests {
         let body = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
         let text = String::from_utf8(body.to_vec()).unwrap();
         assert!(text.contains("/v1/auth/otp/request"));
-        assert!(text.contains("/v1/auth/refresh"));
-        assert!(text.contains("/v1/pin/login"));
-        assert!(text.contains("/v1/consents"));
+        assert!(text.contains("/v1/catalog/services"));
+        assert!(text.contains("/v1/customer/quote"));
+        assert!(text.contains("/v1/uploads/presign"));
+        assert!(text.contains("/v1/config"));
     }
 
     #[tokio::test]

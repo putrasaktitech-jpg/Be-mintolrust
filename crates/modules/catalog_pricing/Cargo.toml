@@ -6,3 +6,18 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+axum.workspace = true
+chrono.workspace = true
+identity.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+shared.workspace = true
+sqlx.workspace = true
+utoipa.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true
+tower = { version = "0.5", features = ["util"] }

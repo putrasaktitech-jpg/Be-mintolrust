@@ -13,6 +13,7 @@ pub mod r2_storage;
 pub mod wa_meta;
 
 pub use citcall::CitcallOtpSender;
+pub use r2_storage::{LocalMockObjectStorage, R2ObjectStorage};
 pub use wa_meta::MetaWaOtpSender;
 
 #[async_trait]
@@ -91,6 +92,14 @@ pub trait AiVisionProvider: Send + Sync {
 
 pub trait ObjectStorage: Send + Sync {
     fn provider_name(&self) -> &'static str;
+    fn presign_put(
+        &self,
+        bucket: &str,
+        key: &str,
+        content_type: &str,
+        expires_secs: u64,
+    ) -> AppResult<String>;
+    fn presign_get(&self, bucket: &str, key: &str, expires_secs: u64) -> AppResult<String>;
 }
 
 #[cfg(test)]

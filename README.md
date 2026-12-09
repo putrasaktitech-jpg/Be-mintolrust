@@ -6,7 +6,9 @@ Backend produksi **Mintol** (*Modular Monolith* 7 domain) menggunakan Rust (`Axu
 - [x] **`E0-2`** — Cargo Workspace, `crates/shared`, kerangka 7 modul DOMA, `AGENTS.md`, Docker lokal & CI Quality Gates
 - [x] **`E0-3`** — Migrasi database inti (`migrations/0001..0009`) per 7 schema domain + PostGIS + seed awal + auto-migrator `sqlx::migrate!()`
 - [x] **`E1-1`** — Modul `identity` (OTP + `LogOtpSender`, Redis rate limit 3 lapis, JWT `EdDSA` + Refresh Rotation, PIN `Argon2id`, Device, Consent & Hapus Akun UU PDP)
-- [ ] **`E1-2` / `E1-3`** — Modul `partner` (impor 535 teknisi + e-KYC) & `catalog_pricing` + R2 Storage → siap sambung FE (`E1-5`)
+- [x] **`E1-3`** — Storage Cloudflare R2 (`SigV4` pre-signed upload + Anti-IDOR signed URL), `GET /v1/config`, & modul `catalog_pricing` (layanan, wilayah, quote berjenjang, *Zero-Loss* promo guardrail)
+- [ ] **`E1-5`** — **Siap bikin & sambungkan repo FE (`mintol-app` dari `Krayo-app`)** menggunakan `/openapi.json` (`identity` + `catalog_pricing` + `/v1/config` + `uploads/presign`)!
+- [ ] **`E1-2` / `E1-4`** — Modul `partner` (impor 535 teknisi + e-KYC `api.co.id`) & proxy Google Maps + Redis Cache
 
 ## Struktur Workspace
 - `bins/mintol-api` — HTTP REST API & WebSocket Gateway (`utoipa` OpenAPI `/openapi.json`, `/health`, `/health/ready`)
@@ -56,3 +58,4 @@ cargo audit --file Cargo.lock
 - Blueprint Tim, Budaya & SOP: `Krayo-app/docs/FONDASI-TIM-HIRING-BUDAYA-MINTOL.md`
 - Peta Skema Database (`E0-3`): [docs/DATABASE-SCHEMA.md](docs/DATABASE-SCHEMA.md)
 - Dokumentasi Auth & Identitas (`E1-1`): [docs/API-IDENTITY.md](docs/API-IDENTITY.md)
+- Dokumentasi Katalog, Harga, Promo & R2 Storage (`E1-3`): [docs/API-CATALOG-STORAGE.md](docs/API-CATALOG-STORAGE.md)

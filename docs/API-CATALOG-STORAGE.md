@@ -1,0 +1,34 @@
+# Dokumentasi Modul `catalog_pricing`, R2 Storage & Remote Config (`E1-3`)
+
+Modul `catalog_pricing` (`crates/modules/catalog_pricing/`) dan fitur media/config di `trust_ops` (`crates/modules/trust_ops/`) menyediakan fondasi katalog, kalkulator harga *server-authoritative*, guardrail promo *zero-loss*, konfigurasi fitur V1, dan upload foto langsung ke Cloudflare R2.
+
+---
+
+## 1. Endpoint `catalog_pricing` (`/v1`)
+
+| Endpoint | Auth | Fungsi Utama |
+|---|---|---|
+| `GET /v1/catalog/services` | Publik | Daftar layanan V1 beserta varian tarif (`variants_json`), `intake_schema_json`, `checklist_schema_json`, dan masa garansi (`warranty_days`). |
+| `GET /v1/catalog/categories` | Publik | Daftar kategori layanan V1 beserta status `open` (terbuka jika punya layanan aktif). |
+| `GET /v1/catalog/wilayah?q=...` | Publik | Pencarian kecamatan `wilayah_districts` (menormalisasi awalan `Kec.` / `Kecamatan` ke `normalized_aliases`). |
+| `GET` / `POST /v1/customer/quote` | Publik | Menghitung rincian harga terkunci di server (`subtotal_rp`, `app_fee_rp`, `partner_commission_rp`, `mitra_share_rp`, `promo_discount_rp`, `locked_total_rp`), mendukung *multi-item* 1 kategori dan validasi promo *Zero-Loss*. |
+| `POST /v1/promos/claim` | Bearer JWT | Menyimpan klaim promo ke `catalog_pricing.promo_claims`. |
+| `POST /v1/customer/service-demands` | Bearer JWT | Mencatat tombol *"Kabari saya"* (`service_demands`) untuk layanan yang belum buka di kecamatan pelanggan. |
+
+### Rumus Kalkulator Harga (`calculator.rs`)
+- **App Fee Pelanggan:** `10%` untuk subtotal s/d `Rp1.000.000`, `5%` untuk kelebihan di atas `Rp1.000.000`, minimal `Rp5.000`.
+- **Komisi Mitra:** `8%` dari subtotal jasa awal (`mitra_share_rp = subtotal_rp - partner_commission_rp`).
+- **Zero-Loss Promo Guardrail:** Promo ditolak (`409 Conflict`) apabila melebihi sisa `monthly_budget_rp` atau membuat `app_fee + partner_commission - promo_discount - Rp1.000 (cadangan garansi) < min_net_margin_rp`.
+
+---
+
+## 2. Endpoint `trust_ops` — Upload Cloudflare R2 & Config (`/v1`)
+
+| Endpoint | Auth | Fungsi Utama |
+|---|---|---|
+| `GET /v1/config` | Publik | Mengembalikan `v1_feature_flags` dan `app_min_version` dari `trust_ops.remote_configs`. |
+| `POST /v1/uploads/presign` | Bearer JWT | Menghasilkan pre-signed `PUT` URL AWS SigV4 ke Cloudflare R2 (`TTL 300 detik`), membatasi MIME (`jpeg`/`png`/`webp`) dan ukuran maks `5 MB`, memisahkan bucket `KTP`/`SELFIE`/`SKCK` ke bucket privat KYC. |
+| `POST /v1/uploads/{id}/confirm` | Bearer JWT | Mengubah status objek media menjadi `READY` (wajib pemilik `owner_account_id`, Anti-IDOR). |
+| `GET /v1/uploads/{id}/url` | Bearer JWT | Menghasilkan pre-signed `GET` URL sementara (`TTL 120 detik`). **Anti-IDOR:** ditolak (`403`) jika pemohon bukan pemilik media atau admin (`SUPERADMIN`, `OPS_MITRA`, `CS`). |
+
+- **Mode Lokal (Rp0):** Jika `R2_ENDPOINT` kosong di `.env`, `mintol-api` memakai `LocalMockObjectStorage`; saat kredensial R2 diisi, otomatis memakai `R2ObjectStorage` (AWS SigV4).
