@@ -3,9 +3,11 @@ use std::{net::SocketAddr, sync::Arc, time::Duration};
 use axum::{Json, Router, extract::State, http::StatusCode, response::IntoResponse, routing::get};
 use serde::Serialize;
 use shared::{AppConfig, AppError, init_tracing};
-use sqlx::{PgPool, postgres::PgPoolOptions};
+use sqlx::{PgPool, migrate::Migrator, postgres::PgPoolOptions};
 use tower_http::trace::TraceLayer;
 use utoipa::{OpenApi, ToSchema};
+
+static MIGRATOR: Migrator = sqlx::migrate!("../../migrations");
 
 #[derive(Clone)]
 struct AppState {
@@ -109,7 +111,7 @@ fn build_router(state: Arc<AppState>) -> Router {
         .with_state(state)
 }
 
-async fn connect_dependencies(config: &AppConfig) -> AppState {
+async fn connect_dependencies(config: &AppConfig) -> Result<AppState, AppError> {
     let db = match &config.database_url {
         Some(url) => match PgPoolOptions::new()
             .max_connections(10)
@@ -117,7 +119,13 @@ async fn connect_dependencies(config: &AppConfig) -> AppState {
             .connect(url)
             .await
         {
-            Ok(pool) => Some(pool),
+            Ok(pool) => {
+                MIGRATOR.run(&pool).await.map_err(|err| {
+                    AppError::Internal(format!("Gagal menjalankan migrasi SQLx: {err}"))
+                })?;
+                tracing::info!("migrasi SQLx berhasil diverifikasi");
+                Some(pool)
+            }
             Err(err) => {
                 tracing::warn!(error = %err, "postgres belum terhubung saat startup");
                 None
@@ -143,7 +151,7 @@ async fn connect_dependencies(config: &AppConfig) -> AppState {
         None => None,
     };
 
-    AppState { db, redis }
+    Ok(AppState { db, redis })
 }
 
 async fn shutdown_signal() {
@@ -158,7 +166,7 @@ async fn main() -> Result<(), AppError> {
     let config = AppConfig::from_env()?;
     init_tracing(config.app_env);
 
-    let state = Arc::new(connect_dependencies(&config).await);
+    let state = Arc::new(connect_dependencies(&config).await?);
     let app = build_router(state);
 
     let addr: SocketAddr = config
@@ -261,5 +269,49 @@ mod tests {
             .unwrap();
 
         assert_eq!(response.status(), StatusCode::OK);
+    }
+
+    #[tokio::test]
+    #[ignore = "Memerlukan PostgreSQL Docker lokal aktif (jalankan: cargo test --workspace -- --ignored)"]
+    async fn migrations_and_constraints_verify_against_postgres() {
+        let config = AppConfig::from_env().unwrap();
+        let db_url = config
+            .database_url
+            .expect("DATABASE_URL wajib ada di .env untuk tes migrasi");
+
+        let pool = PgPoolOptions::new()
+            .max_connections(2)
+            .connect(&db_url)
+            .await
+            .unwrap();
+
+        MIGRATOR.run(&pool).await.unwrap();
+
+        let ledger_count: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM ledger_payments.ledger_accounts")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert!(ledger_count >= 9);
+
+        let service_count: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM catalog_pricing.services")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert!(service_count >= 2);
+
+        let district_count: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM catalog_pricing.wilayah_districts")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert!(district_count >= 6);
+
+        let postgis_version: String = sqlx::query_scalar("SELECT PostGIS_Version()")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert!(!postgis_version.is_empty());
     }
 }

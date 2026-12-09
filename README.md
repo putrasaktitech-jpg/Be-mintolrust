@@ -2,34 +2,55 @@
 
 Backend produksi **Mintol** (*Modular Monolith* 7 domain) menggunakan Rust (`Axum` + `Tokio` + `SQLx` + `PostgreSQL 16/PostGIS` + `Redis 7`).
 
+## Status Progres Saat Ini
+- [x] **`E0-2`** — Cargo Workspace, `crates/shared`, kerangka 7 modul DOMA, `AGENTS.md`, Docker lokal & CI Quality Gates
+- [x] **`E0-3`** — Migrasi database inti (`migrations/0001..0009`) per 7 schema domain + PostGIS + seed awal + auto-migrator `sqlx::migrate!()`
+- [ ] **`E1-1`** — Modul `identity` (OTP, JWT `EdDSA`, Refresh Rotation, PIN `Argon2id`, Consent UU PDP)
+
 ## Struktur Workspace
-- `bins/mintol-api` — HTTP REST API & WebSocket Gateway (`utoipa` OpenAPI + `/health`, `/health/ready`)
-- `bins/mintol-worker` — Background worker (`outbox_events`, *priority queue* 4 kelas, sweeper & cron)
-- `crates/shared` — `AppError`, newtype `Rupiah(i64)`, `AppConfig`, `IdempotencyKey`, dan setup `tracing`
-- `crates/adapters` — Integrasi vendor eksternal (DOKU, `api.co.id`, Meta WA, Citcall, Google Maps, Gemini, Cloudflare R2)
+- `bins/mintol-api` — HTTP REST API & WebSocket Gateway (`utoipa` OpenAPI `/openapi.json`, `/health`, `/health/ready`)
+- `bins/mintol-worker` — Background worker (`trust_ops.outbox_events`, *priority queue* 4 kelas, sweeper & cron)
+- `crates/shared` — `AppError`, newtype `Rupiah(i64)`, `IdempotencyKey`, `AppConfig`, dan setup `tracing`
+- `crates/adapters` — Kontrak trait & client vendor eksternal (DOKU, `api.co.id`, Meta WA, Citcall, Google Maps, Gemini, Cloudflare R2)
 - `crates/modules/*` — 7 modul domain terisolasi (`identity`, `partner`, `catalog_pricing`, `orders_dispatch`, `realtime_comms`, `ledger_payments`, `trust_ops`)
-- `migrations/` — Skema SQLx PostgreSQL + PostGIS (dikerjakan di `E0-3`)
+- `migrations/` — 9 file migrasi SQLx PostgreSQL 16 + PostGIS (lihat [docs/DATABASE-SCHEMA.md](docs/DATABASE-SCHEMA.md))
+- `docs/` — Dokumentasi teknis hidup (*Docs-as-Code*)
 
 ## Menjalankan Lokal (Biaya Rp0)
-1. Salin environment:
+> Port lokal memakai **PostgreSQL `5435`**, **Redis `6379`**, dan **API `3100`** agar tidak bentrok dengan service lain di host.
+
+1. Salin environment (hanya sekali):
    ```powershell
    Copy-Item .env.example .env
    ```
-2. Nyalakan PostgreSQL (+ PostGIS) & Redis lokal:
+2. Nyalakan PostgreSQL 16 (+ PostGIS) & Redis 7 lokal via Docker Desktop:
    ```powershell
    docker compose up -d
    ```
-3. Jalankan server API:
+3. Jalankan server API (migrasi di `migrations/` otomatis dijalankan & diverifikasi saat startup):
    ```powershell
    cargo run -p mintol-api
    ```
-4. Cek health endpoint:
-   - `GET http://localhost:3100/health`
-   - `GET http://localhost:3100/health/ready`
+4. Cek endpoint dasar:
+   - `GET http://localhost:3100/health` → status proses API
+   - `GET http://localhost:3100/health/ready` → kesiapan koneksi PostgreSQL & Redis
+   - `GET http://localhost:3100/openapi.json` → spesifikasi OpenAPI 3.1
 
-## Quality Checks
+## Quality Gates & Pengujian
 ```powershell
-cargo fmt --check
-cargo clippy --all-targets -- -D warnings
+# Format, Linter & Unit Tests (berjalan di CI pada setiap push/PR)
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
+
+# Integration Test Database Nyata (pastikan Docker Postgres menyala)
+cargo test --workspace -- --ignored
+
+# Security Advisory Check
+cargo audit --file Cargo.lock
 ```
+
+## Referensi Arsitektur
+- Blueprint Sistem & WBS: `Krayo-app/docs/ARSITEKTUR-SYSTEM-DESIGN-MINTOL.md`
+- Blueprint Tim, Budaya & SOP: `Krayo-app/docs/FONDASI-TIM-HIRING-BUDAYA-MINTOL.md`
+- Peta Skema Database (`E0-3`): [docs/DATABASE-SCHEMA.md](docs/DATABASE-SCHEMA.md)
