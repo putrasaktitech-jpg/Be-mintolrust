@@ -32,3 +32,15 @@ Modul `catalog_pricing` (`crates/modules/catalog_pricing/`) dan fitur media/conf
 | `GET /v1/uploads/{id}/url` | Bearer JWT | Menghasilkan pre-signed `GET` URL sementara (`TTL 120 detik`). **Anti-IDOR:** ditolak (`403`) jika pemohon bukan pemilik media atau admin (`SUPERADMIN`, `OPS_MITRA`, `CS`). |
 
 - **Mode Lokal (Rp0):** Jika `R2_ENDPOINT` kosong di `.env`, `mintol-api` memakai `LocalMockObjectStorage`; saat kredensial R2 diisi, otomatis memakai `R2ObjectStorage` (AWS SigV4).
+
+---
+
+## 3. Endpoint Proxy Google Maps, Redis Cache & Normalizer Kecamatan (`E1-4`)
+
+| Endpoint | Auth | Fungsi Utama |
+|---|---|---|
+| `GET /v1/maps/search?q=...&session_token=...` | Publik | Proxy Google Places Autocomplete (mendukung *session token* hemat biaya) + **Redis Cache (TTL 1 jam)**. |
+| `GET /v1/maps/reverse?lat=...&lng=...` | Publik | Reverse Geocoding + **Redis Cache (TTL 24 jam)** + normalisasi nama kecamatan (`"Kec."` / `"Kecamatan"`) ke `bps_code` di `wilayah_districts` (fallback spasial PostGIS radius `25 km` jika nama tidak cocok). |
+| `GET /v1/maps/route?origin_lat=...&origin_lng=...&dest_lat=...&dest_lng=...` | Publik | Proxy Google Routes (`FieldMask Essentials`: `routes.duration,routes.distanceMeters`) + **Redis Cache (TTL 15 menit)**. |
+
+- Seluruh panggilan eksternal ke Google Maps Platform memakai **hard timeout 5 detik**; apabila `GMAPS_API_KEY` kosong di `.env`, server memakai `LocalMockMapsProvider` (biaya Rp0).

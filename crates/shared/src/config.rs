@@ -50,6 +50,7 @@ pub struct AppConfig {
     pub r2_bucket_media: String,
     pub api_co_id_key: Option<String>,
     pub nik_encryption_secret: String,
+    pub gmaps_api_key: Option<String>,
 }
 
 impl AppConfig {
@@ -98,6 +99,7 @@ impl AppConfig {
         let api_co_id_key = non_empty_env("API_CO_ID_KEY");
         let nik_encryption_secret = non_empty_env("NIK_ENCRYPTION_SECRET")
             .unwrap_or_else(|| "mintol-dev-nik-encryption-secret".to_owned());
+        let gmaps_api_key = non_empty_env("GMAPS_API_KEY");
 
         if app_env == AppEnv::Production {
             if database_url.is_none() || redis_url.is_none() {
@@ -142,6 +144,7 @@ impl AppConfig {
             r2_bucket_media,
             api_co_id_key,
             nik_encryption_secret,
+            gmaps_api_key,
         })
     }
 

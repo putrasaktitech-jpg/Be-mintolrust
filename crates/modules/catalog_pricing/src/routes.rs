@@ -11,9 +11,14 @@ use shared::{AppResult, ErrorResponse};
 use utoipa::{OpenApi, ToSchema};
 use uuid::Uuid;
 
-use crate::service::{
-    CatalogCategoryDto, CatalogService, CatalogServiceDto, QuoteDto, QuoteRequestInput,
-    ServiceVariantDto, WilayahDistrictDto,
+use crate::{
+    maps_service::{
+        MapsProxyService, MapsReverseDto, MapsRouteDto, MapsSearchDto, PlaceSuggestionDto,
+    },
+    service::{
+        CatalogCategoryDto, CatalogService, CatalogServiceDto, QuoteDto, QuoteRequestInput,
+        ServiceVariantDto, WilayahDistrictDto,
+    },
 };
 
 #[derive(Clone)]
@@ -107,6 +112,118 @@ pub fn router(service: Arc<CatalogService>, jwt: JwtKeys) -> Router {
         .route("/customer/service-demands", post(create_service_demand))
         .route("/promos/claim", post(claim_promo))
         .with_state(state)
+}
+
+#[derive(Debug, Deserialize)]
+pub struct MapsSearchQuery {
+    pub q: String,
+    pub session_token: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct MapsReverseQuery {
+    pub lat: f64,
+    pub lng: f64,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct MapsRouteQuery {
+    pub origin_lat: f64,
+    pub origin_lng: f64,
+    pub dest_lat: f64,
+    pub dest_lng: f64,
+}
+
+#[derive(OpenApi)]
+#[openapi(
+    paths(maps_search, maps_reverse, maps_route),
+    components(schemas(
+        MapsSearchDto,
+        PlaceSuggestionDto,
+        MapsReverseDto,
+        MapsRouteDto,
+        ErrorResponse
+    ))
+)]
+pub struct MapsApiDoc;
+
+pub fn maps_router(service: Arc<MapsProxyService>) -> Router {
+    Router::new()
+        .route("/maps/search", get(maps_search))
+        .route("/maps/reverse", get(maps_reverse))
+        .route("/maps/route", get(maps_route))
+        .with_state(service)
+}
+
+#[utoipa::path(
+    get,
+    path = "/v1/maps/search",
+    tag = "maps",
+    params(
+        ("q" = String, Query, description = "Kata kunci pencarian alamat"),
+        ("session_token" = Option<String>, Query, description = "Google Places session token")
+    ),
+    responses(
+        (status = 200, description = "Saran alamat (cached via Redis)", body = MapsSearchDto)
+    )
+)]
+async fn maps_search(
+    State(service): State<Arc<MapsProxyService>>,
+    Query(query): Query<MapsSearchQuery>,
+) -> AppResult<Json<MapsSearchDto>> {
+    let res = service
+        .search_places(&query.q, query.session_token.as_deref())
+        .await?;
+    Ok(Json(res))
+}
+
+#[utoipa::path(
+    get,
+    path = "/v1/maps/reverse",
+    tag = "maps",
+    params(
+        ("lat" = f64, Query, description = "Latitude"),
+        ("lng" = f64, Query, description = "Longitude")
+    ),
+    responses(
+        (status = 200, description = "Alamat & kode kecamatan BPS (cached via Redis + PostGIS)", body = MapsReverseDto)
+    )
+)]
+async fn maps_reverse(
+    State(service): State<Arc<MapsProxyService>>,
+    Query(query): Query<MapsReverseQuery>,
+) -> AppResult<Json<MapsReverseDto>> {
+    let res = service.reverse_geocode(query.lat, query.lng).await?;
+    Ok(Json(res))
+}
+
+#[utoipa::path(
+    get,
+    path = "/v1/maps/route",
+    tag = "maps",
+    params(
+        ("origin_lat" = f64, Query, description = "Latitude asal"),
+        ("origin_lng" = f64, Query, description = "Longitude asal"),
+        ("dest_lat" = f64, Query, description = "Latitude tujuan"),
+        ("dest_lng" = f64, Query, description = "Longitude tujuan")
+    ),
+    responses(
+        (status = 200, description = "Jarak dan estimasi waktu tempuh (cached via Redis)", body = MapsRouteDto)
+    )
+)]
+async fn maps_route(
+    State(service): State<Arc<MapsProxyService>>,
+    Query(query): Query<MapsRouteQuery>,
+) -> AppResult<Json<MapsRouteDto>> {
+    let res = service
+        .compute_route(
+            query.origin_lat,
+            query.origin_lng,
+            query.dest_lat,
+            query.dest_lng,
+        )
+        .await?;
+    Ok(Json(res))
 }
 
 #[utoipa::path(

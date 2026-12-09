@@ -132,6 +132,50 @@ pub fn normalize_district_query(raw: &str) -> String {
         .to_owned()
 }
 
+/// Mencocokkan nama kecamatan terhadap `wilayah_districts` (`normalized_aliases`),
+/// dengan fallback spasial PostGIS (`ST_DWithin` 25 km) jika nama tidak cocok.
+pub async fn resolve_district(
+    pool: &PgPool,
+    district_name: Option<&str>,
+    lat: f64,
+    lng: f64,
+) -> AppResult<Option<DistrictRow>> {
+    if let Some(raw) = district_name.map(str::trim).filter(|s| !s.is_empty()) {
+        let normalized = normalize_district_query(raw);
+        let by_name = sqlx::query_as::<_, DistrictRow>(
+            "SELECT bps_code, province, regency, district, normalized_aliases
+             FROM catalog_pricing.wilayah_districts
+             WHERE $1 = ANY(normalized_aliases) OR LOWER(district) = $1
+             LIMIT 1",
+        )
+        .bind(&normalized)
+        .fetch_optional(pool)
+        .await?;
+
+        if by_name.is_some() {
+            return Ok(by_name);
+        }
+    }
+
+    let by_geo = sqlx::query_as::<_, DistrictRow>(
+        "SELECT bps_code, province, regency, district, normalized_aliases
+         FROM catalog_pricing.wilayah_districts
+         WHERE ST_DWithin(
+             center_point,
+             ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography,
+             25000
+         )
+         ORDER BY center_point <-> ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography
+         LIMIT 1",
+    )
+    .bind(lng)
+    .bind(lat)
+    .fetch_optional(pool)
+    .await?;
+
+    Ok(by_geo)
+}
+
 pub async fn find_promo_by_code(pool: &PgPool, code: &str) -> AppResult<Option<PromoRow>> {
     let row = sqlx::query_as::<_, PromoRow>(
         "SELECT id, code, kind, value, max_discount_rp, monthly_budget_rp, budget_used_rp,

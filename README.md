@@ -8,8 +8,9 @@ Backend produksi **Mintol** (*Modular Monolith* 7 domain) menggunakan Rust (`Axu
 - [x] **`E1-1`** — Modul `identity` (OTP + `LogOtpSender`, Redis rate limit 3 lapis, JWT `EdDSA` + Refresh Rotation, PIN `Argon2id`, Device, Consent & Hapus Akun UU PDP)
 - [x] **`E1-3`** — Storage Cloudflare R2 (`SigV4` pre-signed upload + Anti-IDOR signed URL), `GET /v1/config`, & modul `catalog_pricing` (layanan, wilayah, quote berjenjang, *Zero-Loss* promo guardrail)
 - [x] **`E1-2`** — Modul `partner` (impor idempoten 535 mitra Krayo, onboarding & e-KYC `api.co.id` + pre-check NIK + AES-256-GCM, SKCK, jadwal, rekening bank cooldown 24 jam via PIN, swafoto segar `<12 jam`)
-- [ ] **`E1-4`** — Proxy Google Maps + Redis Cache + Normalizer Kecamatan
-- [ ] **`E1-5`** — **Siap bikin & sambungkan repo FE (`mintol-app` dari `Krayo-app`)** menggunakan `/openapi.json`!
+- [x] **`E1-4`** — Proxy Google Maps (`Places Autocomplete`, `Geocoding`, `Compute Routes` FieldMask + timeout 5 detik) + Redis Cache + Normalizer Kecamatan PostGIS
+- [ ] **`E1-5`** — **Seluruh BE Sprint 1 (`E1-1`..`E1-4`) selesai! Sekarang siap 100% bikin & sambungkan repo FE (`mintol-app` dari `Krayo-app`)!**
+- [ ] **`E2-1` .. `E2-4`** — Sprint 2 BE (`orders_dispatch`, `realtime_comms` WebSocket, `ledger_payments` DOKU + Double-Entry, `mintol-worker` + Gemini)
 
 ## Struktur Workspace
 - `bins/mintol-api` — HTTP REST API & WebSocket Gateway (`utoipa` OpenAPI `/openapi.json`, `/health`, `/health/ready`)

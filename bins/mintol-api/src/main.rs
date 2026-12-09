@@ -1,12 +1,12 @@
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 
 use adapters::{
-    ApiCoIdEkyc, CitcallOtpSender, EkycProvider, FallbackOtpSender, LocalMockEkycProvider,
-    LocalMockObjectStorage, LogOtpSender, MetaWaOtpSender, ObjectStorage, OtpSender,
-    R2ObjectStorage,
+    ApiCoIdEkyc, CitcallOtpSender, EkycProvider, FallbackOtpSender, GoogleMapsClient,
+    LocalMockEkycProvider, LocalMockMapsProvider, LocalMockObjectStorage, LogOtpSender,
+    MapsProvider, MetaWaOtpSender, ObjectStorage, OtpSender, R2ObjectStorage,
 };
 use axum::{Json, Router, extract::State, http::StatusCode, response::IntoResponse, routing::get};
-use catalog_pricing::{CatalogApiDoc, CatalogService};
+use catalog_pricing::{CatalogApiDoc, CatalogService, MapsApiDoc, MapsProxyService};
 use identity::{IdentityApiDoc, IdentityConfig, IdentityService, JwtKeys, OtpRateLimitConfig};
 use partner::{PartnerApiDoc, PartnerService};
 use serde::Serialize;
@@ -111,6 +111,7 @@ async fn openapi_json() -> Json<utoipa::openapi::OpenApi> {
     let mut doc = BaseApiDoc::openapi();
     doc.merge(IdentityApiDoc::openapi());
     doc.merge(CatalogApiDoc::openapi());
+    doc.merge(MapsApiDoc::openapi());
     doc.merge(PartnerApiDoc::openapi());
     doc.merge(TrustOpsApiDoc::openapi());
     Json(doc)
@@ -178,9 +179,26 @@ fn build_ekyc_provider(config: &AppConfig) -> Arc<dyn EkycProvider> {
     }
 }
 
+fn build_maps_provider(config: &AppConfig) -> Arc<dyn MapsProvider> {
+    match &config.gmaps_api_key {
+        Some(key) => match GoogleMapsClient::new(key) {
+            Ok(client) => Arc::new(client),
+            Err(err) => {
+                tracing::warn!(error = %err, "gagal inisialisasi GoogleMapsClient, pakai mock");
+                Arc::new(LocalMockMapsProvider)
+            }
+        },
+        None => {
+            tracing::warn!("GMAPS_API_KEY belum diisi; memakai LocalMockMapsProvider (khusus dev)");
+            Arc::new(LocalMockMapsProvider)
+        }
+    }
+}
+
 struct DomainRouters {
     identity: Option<Arc<IdentityService>>,
     catalog: Option<Arc<CatalogService>>,
+    maps: Option<Arc<MapsProxyService>>,
     partner: Option<Arc<PartnerService>>,
     trust_ops: Option<Arc<TrustOpsService>>,
     jwt: JwtKeys,
@@ -196,6 +214,10 @@ fn build_router(state: Arc<AppState>, domains: DomainRouters) -> Router {
     }
     if let Some(svc) = domains.catalog {
         v1 = v1.merge(catalog_pricing::router(svc, domains.jwt.clone()));
+        has_v1 = true;
+    }
+    if let Some(svc) = domains.maps {
+        v1 = v1.merge(catalog_pricing::maps_router(svc));
         has_v1 = true;
     }
     if let Some(svc) = domains.partner {
@@ -299,11 +321,21 @@ async fn main() -> Result<(), AppError> {
 
     let storage = build_object_storage(&config);
     let ekyc = build_ekyc_provider(&config);
+    let maps_provider = build_maps_provider(&config);
 
     let catalog_service = state
         .db
         .as_ref()
         .map(|pool| Arc::new(CatalogService { pool: pool.clone() }));
+
+    let maps_service = match (&state.db, &state.redis) {
+        (Some(pool), Some(redis)) => Some(Arc::new(MapsProxyService {
+            pool: pool.clone(),
+            redis: redis.clone(),
+            maps: Arc::clone(&maps_provider),
+        })),
+        _ => None,
+    };
 
     let partner_service = state.db.as_ref().map(|pool| {
         Arc::new(PartnerService {
@@ -331,6 +363,7 @@ async fn main() -> Result<(), AppError> {
         DomainRouters {
             identity: identity_service,
             catalog: catalog_service,
+            maps: maps_service,
             partner: partner_service,
             trust_ops: trust_ops_service,
             jwt,
@@ -383,6 +416,7 @@ mod tests {
         DomainRouters {
             identity: None,
             catalog: None,
+            maps: None,
             partner: None,
             trust_ops: None,
             jwt: JwtKeys::generate_ephemeral().unwrap(),
@@ -459,6 +493,9 @@ mod tests {
         assert!(text.contains("/v1/config"));
         assert!(text.contains("/v1/mitra/registration"));
         assert!(text.contains("/v1/mitra/work/payout-account"));
+        assert!(text.contains("/v1/maps/search"));
+        assert!(text.contains("/v1/maps/reverse"));
+        assert!(text.contains("/v1/maps/route"));
     }
 
     #[tokio::test]

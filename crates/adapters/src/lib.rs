@@ -14,6 +14,9 @@ pub mod wa_meta;
 
 pub use citcall::CitcallOtpSender;
 pub use ekyc_apicoid::{ApiCoIdEkyc, EkycVerifyInput, EkycVerifyResult, LocalMockEkycProvider};
+pub use gmaps::{
+    GoogleMapsClient, LocalMockMapsProvider, MapPlaceSuggestion, MapReverseResult, MapRouteResult,
+};
 pub use r2_storage::{LocalMockObjectStorage, R2ObjectStorage};
 pub use wa_meta::MetaWaOtpSender;
 
@@ -87,6 +90,24 @@ pub trait PaymentProvider: Send + Sync {
 pub trait EkycProvider: Send + Sync {
     fn provider_name(&self) -> &'static str;
     async fn verify_identity(&self, input: EkycVerifyInput) -> AppResult<EkycVerifyResult>;
+}
+
+#[async_trait]
+pub trait MapsProvider: Send + Sync {
+    fn provider_name(&self) -> &'static str;
+    async fn autocomplete(
+        &self,
+        query: &str,
+        session_token: Option<&str>,
+    ) -> AppResult<Vec<MapPlaceSuggestion>>;
+    async fn reverse_geocode(&self, lat: f64, lng: f64) -> AppResult<MapReverseResult>;
+    async fn compute_route(
+        &self,
+        origin_lat: f64,
+        origin_lng: f64,
+        dest_lat: f64,
+        dest_lng: f64,
+    ) -> AppResult<MapRouteResult>;
 }
 
 pub trait AiVisionProvider: Send + Sync {
