@@ -1,12 +1,14 @@
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 
 use adapters::{
-    CitcallOtpSender, FallbackOtpSender, LocalMockObjectStorage, LogOtpSender, MetaWaOtpSender,
-    ObjectStorage, OtpSender, R2ObjectStorage,
+    ApiCoIdEkyc, CitcallOtpSender, EkycProvider, FallbackOtpSender, LocalMockEkycProvider,
+    LocalMockObjectStorage, LogOtpSender, MetaWaOtpSender, ObjectStorage, OtpSender,
+    R2ObjectStorage,
 };
 use axum::{Json, Router, extract::State, http::StatusCode, response::IntoResponse, routing::get};
 use catalog_pricing::{CatalogApiDoc, CatalogService};
 use identity::{IdentityApiDoc, IdentityConfig, IdentityService, JwtKeys, OtpRateLimitConfig};
+use partner::{PartnerApiDoc, PartnerService};
 use serde::Serialize;
 use shared::{AppConfig, AppError, init_tracing};
 use sqlx::{PgPool, migrate::Migrator, postgres::PgPoolOptions};
@@ -109,6 +111,7 @@ async fn openapi_json() -> Json<utoipa::openapi::OpenApi> {
     let mut doc = BaseApiDoc::openapi();
     doc.merge(IdentityApiDoc::openapi());
     doc.merge(CatalogApiDoc::openapi());
+    doc.merge(PartnerApiDoc::openapi());
     doc.merge(TrustOpsApiDoc::openapi());
     Json(doc)
 }
@@ -159,9 +162,26 @@ fn build_jwt_keys(config: &AppConfig) -> Result<JwtKeys, AppError> {
     }
 }
 
+fn build_ekyc_provider(config: &AppConfig) -> Arc<dyn EkycProvider> {
+    match &config.api_co_id_key {
+        Some(key) => match ApiCoIdEkyc::new(key) {
+            Ok(client) => Arc::new(client),
+            Err(err) => {
+                tracing::warn!(error = %err, "gagal menginisialisasi ApiCoIdEkyc, pakai mock");
+                Arc::new(LocalMockEkycProvider)
+            }
+        },
+        None => {
+            tracing::warn!("API_CO_ID_KEY belum diisi; memakai LocalMockEkycProvider (khusus dev)");
+            Arc::new(LocalMockEkycProvider)
+        }
+    }
+}
+
 struct DomainRouters {
     identity: Option<Arc<IdentityService>>,
     catalog: Option<Arc<CatalogService>>,
+    partner: Option<Arc<PartnerService>>,
     trust_ops: Option<Arc<TrustOpsService>>,
     jwt: JwtKeys,
 }
@@ -176,6 +196,10 @@ fn build_router(state: Arc<AppState>, domains: DomainRouters) -> Router {
     }
     if let Some(svc) = domains.catalog {
         v1 = v1.merge(catalog_pricing::router(svc, domains.jwt.clone()));
+        has_v1 = true;
+    }
+    if let Some(svc) = domains.partner {
+        v1 = v1.merge(partner::router(svc, domains.jwt.clone()));
         has_v1 = true;
     }
     if let Some(svc) = domains.trust_ops {
@@ -273,15 +297,28 @@ async fn main() -> Result<(), AppError> {
         }
     };
 
+    let storage = build_object_storage(&config);
+    let ekyc = build_ekyc_provider(&config);
+
     let catalog_service = state
         .db
         .as_ref()
         .map(|pool| Arc::new(CatalogService { pool: pool.clone() }));
 
+    let partner_service = state.db.as_ref().map(|pool| {
+        Arc::new(PartnerService {
+            pool: pool.clone(),
+            ekyc: Arc::clone(&ekyc),
+            storage: Arc::clone(&storage),
+            kyc_bucket: config.r2_bucket_kyc.clone(),
+            nik_encryption_secret: config.nik_encryption_secret.clone(),
+        })
+    });
+
     let trust_ops_service = state.db.as_ref().map(|pool| {
         Arc::new(TrustOpsService {
             pool: pool.clone(),
-            storage: build_object_storage(&config),
+            storage: Arc::clone(&storage),
             buckets: StorageBuckets {
                 kyc_bucket: config.r2_bucket_kyc.clone(),
                 media_bucket: config.r2_bucket_media.clone(),
@@ -294,6 +331,7 @@ async fn main() -> Result<(), AppError> {
         DomainRouters {
             identity: identity_service,
             catalog: catalog_service,
+            partner: partner_service,
             trust_ops: trust_ops_service,
             jwt,
         },
@@ -345,6 +383,7 @@ mod tests {
         DomainRouters {
             identity: None,
             catalog: None,
+            partner: None,
             trust_ops: None,
             jwt: JwtKeys::generate_ephemeral().unwrap(),
         }
@@ -418,6 +457,8 @@ mod tests {
         assert!(text.contains("/v1/customer/quote"));
         assert!(text.contains("/v1/uploads/presign"));
         assert!(text.contains("/v1/config"));
+        assert!(text.contains("/v1/mitra/registration"));
+        assert!(text.contains("/v1/mitra/work/payout-account"));
     }
 
     #[tokio::test]

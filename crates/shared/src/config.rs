@@ -48,6 +48,8 @@ pub struct AppConfig {
     pub r2_secret_access_key: Option<String>,
     pub r2_bucket_kyc: String,
     pub r2_bucket_media: String,
+    pub api_co_id_key: Option<String>,
+    pub nik_encryption_secret: String,
 }
 
 impl AppConfig {
@@ -93,6 +95,9 @@ impl AppConfig {
             non_empty_env("R2_BUCKET_KYC").unwrap_or_else(|| "mintol-private-kyc".to_owned());
         let r2_bucket_media =
             non_empty_env("R2_BUCKET_MEDIA").unwrap_or_else(|| "mintol-job-media".to_owned());
+        let api_co_id_key = non_empty_env("API_CO_ID_KEY");
+        let nik_encryption_secret = non_empty_env("NIK_ENCRYPTION_SECRET")
+            .unwrap_or_else(|| "mintol-dev-nik-encryption-secret".to_owned());
 
         if app_env == AppEnv::Production {
             if database_url.is_none() || redis_url.is_none() {
@@ -109,6 +114,11 @@ impl AppConfig {
             if otp_pepper == "mintol-dev-otp-pepper" {
                 return Err(AppError::Internal(
                     "OTP_PEPPER wajib diganti pada mode production.".to_owned(),
+                ));
+            }
+            if nik_encryption_secret == "mintol-dev-nik-encryption-secret" {
+                return Err(AppError::Internal(
+                    "NIK_ENCRYPTION_SECRET wajib diganti pada mode production.".to_owned(),
                 ));
             }
         }
@@ -130,6 +140,8 @@ impl AppConfig {
             r2_secret_access_key,
             r2_bucket_kyc,
             r2_bucket_media,
+            api_co_id_key,
+            nik_encryption_secret,
         })
     }
 

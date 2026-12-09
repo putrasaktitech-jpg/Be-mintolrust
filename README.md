@@ -7,8 +7,9 @@ Backend produksi **Mintol** (*Modular Monolith* 7 domain) menggunakan Rust (`Axu
 - [x] **`E0-3`** — Migrasi database inti (`migrations/0001..0009`) per 7 schema domain + PostGIS + seed awal + auto-migrator `sqlx::migrate!()`
 - [x] **`E1-1`** — Modul `identity` (OTP + `LogOtpSender`, Redis rate limit 3 lapis, JWT `EdDSA` + Refresh Rotation, PIN `Argon2id`, Device, Consent & Hapus Akun UU PDP)
 - [x] **`E1-3`** — Storage Cloudflare R2 (`SigV4` pre-signed upload + Anti-IDOR signed URL), `GET /v1/config`, & modul `catalog_pricing` (layanan, wilayah, quote berjenjang, *Zero-Loss* promo guardrail)
-- [ ] **`E1-5`** — **Siap bikin & sambungkan repo FE (`mintol-app` dari `Krayo-app`)** menggunakan `/openapi.json` (`identity` + `catalog_pricing` + `/v1/config` + `uploads/presign`)!
-- [ ] **`E1-2` / `E1-4`** — Modul `partner` (impor 535 teknisi + e-KYC `api.co.id`) & proxy Google Maps + Redis Cache
+- [x] **`E1-2`** — Modul `partner` (impor idempoten 535 mitra Krayo, onboarding & e-KYC `api.co.id` + pre-check NIK + AES-256-GCM, SKCK, jadwal, rekening bank cooldown 24 jam via PIN, swafoto segar `<12 jam`)
+- [ ] **`E1-4`** — Proxy Google Maps + Redis Cache + Normalizer Kecamatan
+- [ ] **`E1-5`** — **Siap bikin & sambungkan repo FE (`mintol-app` dari `Krayo-app`)** menggunakan `/openapi.json`!
 
 ## Struktur Workspace
 - `bins/mintol-api` — HTTP REST API & WebSocket Gateway (`utoipa` OpenAPI `/openapi.json`, `/health`, `/health/ready`)
@@ -59,3 +60,4 @@ cargo audit --file Cargo.lock
 - Peta Skema Database (`E0-3`): [docs/DATABASE-SCHEMA.md](docs/DATABASE-SCHEMA.md)
 - Dokumentasi Auth & Identitas (`E1-1`): [docs/API-IDENTITY.md](docs/API-IDENTITY.md)
 - Dokumentasi Katalog, Harga, Promo & R2 Storage (`E1-3`): [docs/API-CATALOG-STORAGE.md](docs/API-CATALOG-STORAGE.md)
+- Dokumentasi Mitra, 535 Impor, e-KYC & Rekening (`E1-2`): [docs/API-PARTNER.md](docs/API-PARTNER.md)

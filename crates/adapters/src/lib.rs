@@ -13,6 +13,7 @@ pub mod r2_storage;
 pub mod wa_meta;
 
 pub use citcall::CitcallOtpSender;
+pub use ekyc_apicoid::{ApiCoIdEkyc, EkycVerifyInput, EkycVerifyResult, LocalMockEkycProvider};
 pub use r2_storage::{LocalMockObjectStorage, R2ObjectStorage};
 pub use wa_meta::MetaWaOtpSender;
 
@@ -82,8 +83,10 @@ pub trait PaymentProvider: Send + Sync {
     fn provider_name(&self) -> &'static str;
 }
 
+#[async_trait]
 pub trait EkycProvider: Send + Sync {
     fn provider_name(&self) -> &'static str;
+    async fn verify_identity(&self, input: EkycVerifyInput) -> AppResult<EkycVerifyResult>;
 }
 
 pub trait AiVisionProvider: Send + Sync {
