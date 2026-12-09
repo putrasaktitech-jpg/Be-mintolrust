@@ -1,0 +1,13 @@
+# Konfigurasi pengecualian cargo-audit untuk dependensi opsional yang tidak dikompilasi.
+# Jangan pernah mengabaikan advisory crate yang benar-benar dipakai di binary produksi!
+
+[advisories]
+ignore = [
+    # `sqlx` 0.8 mencantumkan `sqlx-sqlite` di Cargo.lock, namun Mintol hanya memakai `postgres`
+    # (`cargo tree -i libsqlite3-sys --target all` kosong / tidak ikut ter-compile).
+    "RUSTSEC-2026-0459",
+
+    # `sqlx` 0.8 mencantumkan `sqlx-mysql` di Cargo.lock, namun Mintol hanya memakai `postgres`
+    # (`cargo tree -i rsa --target all` kosong / tidak ikut ter-compile).
+    "RUSTSEC-2023-0071",
+]
