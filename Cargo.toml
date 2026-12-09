@@ -24,12 +24,25 @@ publish = false
 tokio = { version = "1", features = ["full"] }
 axum = { version = "0.8", features = ["ws", "macros"] }
 tower-http = { version = "0.6", features = ["trace", "cors", "request-id", "limit"] }
-utoipa = { version = "5", features = ["axum_extras"] }
+utoipa = { version = "5", features = ["axum_extras", "uuid", "chrono"] }
 
 # Serialization & Types
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+chrono = { version = "0.4", features = ["serde"] }
+uuid = { version = "1", features = ["v4", "serde"] }
 thiserror = "2"
+
+# Auth, Crypto & Async Traits
+argon2 = "0.5"
+async-trait = "0.1"
+base64 = "0.22"
+hex = "0.4"
+hmac = "0.12"
+jsonwebtoken = "9"
+rand = "0.8"
+ring = "0.17"
+sha2 = "0.10"
 
 # Database & Cache
 sqlx = { version = "0.8", default-features = false, features = [
@@ -51,6 +64,7 @@ tracing-subscriber = { version = "0.3", features = ["env-filter", "json", "fmt"]
 
 # Shared internal crates
 shared = { path = "crates/shared" }
+adapters = { path = "crates/adapters" }
 identity = { path = "crates/modules/identity" }
 partner = { path = "crates/modules/partner" }
 catalog_pricing = { path = "crates/modules/catalog_pricing" }

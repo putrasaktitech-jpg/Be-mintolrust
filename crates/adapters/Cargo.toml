@@ -6,3 +6,11 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+async-trait.workspace = true
+shared.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true

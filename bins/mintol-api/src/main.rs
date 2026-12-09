@@ -1,6 +1,8 @@
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 
+use adapters::{CitcallOtpSender, FallbackOtpSender, LogOtpSender, MetaWaOtpSender, OtpSender};
 use axum::{Json, Router, extract::State, http::StatusCode, response::IntoResponse, routing::get};
+use identity::{IdentityApiDoc, IdentityConfig, IdentityService, JwtKeys, OtpRateLimitConfig};
 use serde::Serialize;
 use shared::{AppConfig, AppError, init_tracing};
 use sqlx::{PgPool, migrate::Migrator, postgres::PgPoolOptions};
@@ -38,7 +40,7 @@ struct ReadinessResponse {
     paths(health, health_ready),
     components(schemas(HealthResponse, ReadinessResponse, shared::ErrorResponse))
 )]
-struct ApiDoc;
+struct BaseApiDoc;
 
 #[utoipa::path(
     get,
@@ -99,16 +101,53 @@ async fn health_ready(State(state): State<Arc<AppState>>) -> impl IntoResponse {
 }
 
 async fn openapi_json() -> Json<utoipa::openapi::OpenApi> {
-    Json(ApiDoc::openapi())
+    let mut doc = BaseApiDoc::openapi();
+    doc.merge(IdentityApiDoc::openapi());
+    Json(doc)
 }
 
-fn build_router(state: Arc<AppState>) -> Router {
-    Router::new()
+fn build_otp_sender(config: &AppConfig) -> Arc<dyn OtpSender> {
+    if config.otp_sender.eq_ignore_ascii_case("wa_meta") {
+        let primary = MetaWaOtpSender {
+            phone_number_id: std::env::var("WA_PHONE_NUMBER_ID").unwrap_or_default(),
+            access_token: std::env::var("WA_CLOUD_TOKEN").unwrap_or_default(),
+        };
+        let fallback = CitcallOtpSender {
+            api_key: std::env::var("CITCALL_API_KEY").unwrap_or_default(),
+        };
+        Arc::new(FallbackOtpSender::new(
+            Box::new(primary),
+            Box::new(fallback),
+        ))
+    } else {
+        Arc::new(LogOtpSender)
+    }
+}
+
+fn build_jwt_keys(config: &AppConfig) -> Result<JwtKeys, AppError> {
+    match (&config.jwt_private_key_pem, &config.jwt_public_key_pem) {
+        (Some(priv_pem), Some(pub_pem)) => JwtKeys::from_pem(priv_pem, pub_pem),
+        _ => {
+            tracing::warn!(
+                "JWT_PRIVATE_KEY_PEM/JWT_PUBLIC_KEY_PEM kosong; memakai kunci EdDSA sementara (khusus dev)"
+            );
+            JwtKeys::generate_ephemeral()
+        }
+    }
+}
+
+fn build_router(state: Arc<AppState>, identity_service: Option<Arc<IdentityService>>) -> Router {
+    let mut app = Router::new()
         .route("/health", get(health))
         .route("/health/ready", get(health_ready))
         .route("/openapi.json", get(openapi_json))
-        .layer(TraceLayer::new_for_http())
-        .with_state(state)
+        .with_state(state);
+
+    if let Some(svc) = identity_service {
+        app = app.nest("/v1", identity::router(svc));
+    }
+
+    app.layer(TraceLayer::new_for_http())
 }
 
 async fn connect_dependencies(config: &AppConfig) -> Result<AppState, AppError> {
@@ -167,7 +206,28 @@ async fn main() -> Result<(), AppError> {
     init_tracing(config.app_env);
 
     let state = Arc::new(connect_dependencies(&config).await?);
-    let app = build_router(state);
+    let jwt = build_jwt_keys(&config)?;
+
+    let identity_service = match (&state.db, &state.redis) {
+        (Some(pool), Some(redis)) => Some(Arc::new(IdentityService {
+            pool: pool.clone(),
+            redis: redis.clone(),
+            jwt,
+            otp_sender: build_otp_sender(&config),
+            config: IdentityConfig {
+                otp_pepper: config.otp_pepper.clone(),
+                demo_login_phones: config.demo_login_phones.clone(),
+                enforce_device_integrity: config.enforce_device_integrity,
+                rate_limit: OtpRateLimitConfig::default(),
+            },
+        })),
+        _ => {
+            tracing::warn!("modul identity tidak aktif karena Postgres/Redis belum terhubung");
+            None
+        }
+    };
+
+    let app = build_router(state, identity_service);
 
     let addr: SocketAddr = config
         .bind_addr()
@@ -203,7 +263,10 @@ async fn main() -> Result<(), AppError> {
 
 #[cfg(test)]
 mod tests {
-    use axum::{body::Body, http::Request};
+    use axum::{
+        body::{Body, to_bytes},
+        http::Request,
+    };
     use tower::ServiceExt;
 
     use super::*;
@@ -214,7 +277,7 @@ mod tests {
             db: None,
             redis: None,
         });
-        let app = build_router(state);
+        let app = build_router(state, None);
 
         let response = app
             .oneshot(
@@ -235,7 +298,7 @@ mod tests {
             db: None,
             redis: None,
         });
-        let app = build_router(state);
+        let app = build_router(state, None);
 
         let response = app
             .oneshot(
@@ -251,12 +314,12 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn openapi_endpoint_serves_valid_spec() {
+    async fn openapi_endpoint_includes_identity_paths() {
         let state = Arc::new(AppState {
             db: None,
             redis: None,
         });
-        let app = build_router(state);
+        let app = build_router(state, None);
 
         let response = app
             .oneshot(
@@ -269,6 +332,12 @@ mod tests {
             .unwrap();
 
         assert_eq!(response.status(), StatusCode::OK);
+        let body = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+        let text = String::from_utf8(body.to_vec()).unwrap();
+        assert!(text.contains("/v1/auth/otp/request"));
+        assert!(text.contains("/v1/auth/refresh"));
+        assert!(text.contains("/v1/pin/login"));
+        assert!(text.contains("/v1/consents"));
     }
 
     #[tokio::test]

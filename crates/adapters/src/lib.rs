@@ -1,6 +1,9 @@
 //! Client dan kontrak trait untuk vendor eksternal Mintol.
 //! Trait hanya dipakai pada batas vendor luar yang dapat berganti di masa depan.
 
+use async_trait::async_trait;
+use shared::AppResult;
+
 pub mod citcall;
 pub mod doku;
 pub mod ekyc_apicoid;
@@ -9,8 +12,69 @@ pub mod gmaps;
 pub mod r2_storage;
 pub mod wa_meta;
 
+pub use citcall::CitcallOtpSender;
+pub use wa_meta::MetaWaOtpSender;
+
+#[async_trait]
 pub trait OtpSender: Send + Sync {
     fn provider_name(&self) -> &'static str;
+    async fn send_otp(&self, phone_e164: &str, code: &str) -> AppResult<()>;
+}
+
+/// Sender OTP lokal/staging yang mencetak kode ke log server (biaya Rp0).
+#[derive(Debug, Default, Clone)]
+pub struct LogOtpSender;
+
+#[async_trait]
+impl OtpSender for LogOtpSender {
+    fn provider_name(&self) -> &'static str {
+        "log"
+    }
+
+    async fn send_otp(&self, phone_e164: &str, code: &str) -> AppResult<()> {
+        tracing::info!(
+            provider = "log",
+            phone_e164,
+            otp_code = code,
+            "[DEV/STAGING OTP] Kode OTP dikirim via LogOtpSender"
+        );
+        Ok(())
+    }
+}
+
+/// Wrapper fallback berantai: coba `primary` (Meta WA), bila gagal otomatis pindah ke `fallback` (Citcall).
+pub struct FallbackOtpSender {
+    primary: Box<dyn OtpSender>,
+    fallback: Box<dyn OtpSender>,
+}
+
+impl FallbackOtpSender {
+    #[must_use]
+    pub fn new(primary: Box<dyn OtpSender>, fallback: Box<dyn OtpSender>) -> Self {
+        Self { primary, fallback }
+    }
+}
+
+#[async_trait]
+impl OtpSender for FallbackOtpSender {
+    fn provider_name(&self) -> &'static str {
+        "wa_meta_with_citcall_fallback"
+    }
+
+    async fn send_otp(&self, phone_e164: &str, code: &str) -> AppResult<()> {
+        match self.primary.send_otp(phone_e164, code).await {
+            Ok(()) => Ok(()),
+            Err(primary_err) => {
+                tracing::warn!(
+                    primary = self.primary.provider_name(),
+                    fallback = self.fallback.provider_name(),
+                    error = %primary_err,
+                    "pengiriman OTP primer gagal, beralih ke fallback"
+                );
+                self.fallback.send_otp(phone_e164, code).await
+            }
+        }
+    }
 }
 
 pub trait PaymentProvider: Send + Sync {
@@ -27,4 +91,57 @@ pub trait AiVisionProvider: Send + Sync {
 
 pub trait ObjectStorage: Send + Sync {
     fn provider_name(&self) -> &'static str;
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    use shared::AppError;
+
+    use super::*;
+
+    struct FailingSender;
+
+    #[async_trait]
+    impl OtpSender for FailingSender {
+        fn provider_name(&self) -> &'static str {
+            "failing_primary"
+        }
+
+        async fn send_otp(&self, _phone_e164: &str, _code: &str) -> AppResult<()> {
+            Err(AppError::ExternalService("timeout".to_owned()))
+        }
+    }
+
+    struct RecordingSender {
+        called: Arc<AtomicBool>,
+    }
+
+    #[async_trait]
+    impl OtpSender for RecordingSender {
+        fn provider_name(&self) -> &'static str {
+            "recording_fallback"
+        }
+
+        async fn send_otp(&self, _phone_e164: &str, _code: &str) -> AppResult<()> {
+            self.called.store(true, Ordering::SeqCst);
+            Ok(())
+        }
+    }
+
+    #[tokio::test]
+    async fn fallback_otp_sender_switches_when_primary_fails() {
+        let called = Arc::new(AtomicBool::new(false));
+        let sender = FallbackOtpSender::new(
+            Box::new(FailingSender),
+            Box::new(RecordingSender {
+                called: Arc::clone(&called),
+            }),
+        );
+
+        sender.send_otp("+6281234567890", "123456").await.unwrap();
+        assert!(called.load(Ordering::SeqCst));
+    }
 }

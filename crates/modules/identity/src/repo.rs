@@ -1,0 +1,485 @@
+use chrono::{DateTime, Utc};
+use shared::{AppError, AppResult};
+use sqlx::{FromRow, PgPool};
+use uuid::Uuid;
+
+#[derive(Debug, Clone, FromRow)]
+pub struct AccountRow {
+    pub id: Uuid,
+    pub phone_e164: String,
+    pub name: String,
+    pub role: String,
+    pub banned_at: Option<DateTime<Utc>>,
+    pub deleted_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Clone, FromRow)]
+pub struct OtpChallengeRow {
+    pub id: Uuid,
+    pub code_hash: String,
+    pub attempts: i32,
+    pub expires_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, FromRow)]
+pub struct RefreshTokenRow {
+    pub id: Uuid,
+    pub account_id: Uuid,
+    pub audience: String,
+    pub family_id: Uuid,
+    pub expires_at: DateTime<Utc>,
+    pub revoked_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Clone, FromRow)]
+pub struct AccountPinRow {
+    pub account_id: Uuid,
+    pub argon2_hash: String,
+    pub failed_attempts: i32,
+    pub locked_until: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Clone, FromRow)]
+pub struct UserConsentRow {
+    pub id: Uuid,
+    pub kind: String,
+    pub version: String,
+    pub accepted_at: DateTime<Utc>,
+    pub withdrawn_at: Option<DateTime<Utc>>,
+}
+
+pub async fn insert_otp_challenge(
+    pool: &PgPool,
+    phone_e164: &str,
+    audience: &str,
+    code_hash: &str,
+    expires_at: DateTime<Utc>,
+) -> AppResult<Uuid> {
+    let id: Uuid = sqlx::query_scalar(
+        "INSERT INTO identity.otp_challenges (phone_e164, audience, code_hash, expires_at)
+         VALUES ($1, $2, $3, $4)
+         RETURNING id",
+    )
+    .bind(phone_e164)
+    .bind(audience)
+    .bind(code_hash)
+    .bind(expires_at)
+    .fetch_one(pool)
+    .await?;
+    Ok(id)
+}
+
+pub async fn find_latest_active_otp_challenge(
+    pool: &PgPool,
+    phone_e164: &str,
+    audience: &str,
+) -> AppResult<Option<OtpChallengeRow>> {
+    let row = sqlx::query_as::<_, OtpChallengeRow>(
+        "SELECT id, code_hash, attempts, expires_at
+         FROM identity.otp_challenges
+         WHERE phone_e164 = $1
+           AND audience = $2
+           AND consumed_at IS NULL
+         ORDER BY created_at DESC
+         LIMIT 1",
+    )
+    .bind(phone_e164)
+    .bind(audience)
+    .fetch_optional(pool)
+    .await?;
+    Ok(row)
+}
+
+pub async fn increment_otp_attempts(
+    pool: &PgPool,
+    challenge_id: Uuid,
+    burn_challenge: bool,
+) -> AppResult<()> {
+    if burn_challenge {
+        sqlx::query(
+            "UPDATE identity.otp_challenges
+             SET attempts = attempts + 1, consumed_at = NOW()
+             WHERE id = $1",
+        )
+        .bind(challenge_id)
+        .execute(pool)
+        .await?;
+    } else {
+        sqlx::query(
+            "UPDATE identity.otp_challenges
+             SET attempts = attempts + 1
+             WHERE id = $1",
+        )
+        .bind(challenge_id)
+        .execute(pool)
+        .await?;
+    }
+    Ok(())
+}
+
+pub async fn mark_otp_consumed(pool: &PgPool, challenge_id: Uuid) -> AppResult<()> {
+    sqlx::query("UPDATE identity.otp_challenges SET consumed_at = NOW() WHERE id = $1")
+        .bind(challenge_id)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+pub async fn upsert_account_by_phone(
+    pool: &PgPool,
+    phone_e164: &str,
+    default_role: &str,
+) -> AppResult<AccountRow> {
+    let row = sqlx::query_as::<_, AccountRow>(
+        "INSERT INTO identity.accounts (phone_e164, role)
+         VALUES ($1, $2)
+         ON CONFLICT (phone_e164) DO UPDATE
+         SET updated_at = NOW()
+         RETURNING id, phone_e164, name, role, banned_at, deleted_at",
+    )
+    .bind(phone_e164)
+    .bind(default_role)
+    .fetch_one(pool)
+    .await?;
+    Ok(row)
+}
+
+pub async fn find_account_by_id(pool: &PgPool, account_id: Uuid) -> AppResult<Option<AccountRow>> {
+    let row = sqlx::query_as::<_, AccountRow>(
+        "SELECT id, phone_e164, name, role, banned_at, deleted_at
+         FROM identity.accounts
+         WHERE id = $1",
+    )
+    .bind(account_id)
+    .fetch_optional(pool)
+    .await?;
+    Ok(row)
+}
+
+pub async fn update_account_name(
+    pool: &PgPool,
+    account_id: Uuid,
+    name: &str,
+) -> AppResult<AccountRow> {
+    let row = sqlx::query_as::<_, AccountRow>(
+        "UPDATE identity.accounts
+         SET name = $2, updated_at = NOW()
+         WHERE id = $1 AND deleted_at IS NULL
+         RETURNING id, phone_e164, name, role, banned_at, deleted_at",
+    )
+    .bind(account_id)
+    .bind(name)
+    .fetch_optional(pool)
+    .await?
+    .ok_or_else(|| AppError::NotFound("Akun tidak ditemukan.".to_owned()))?;
+    Ok(row)
+}
+
+/// Menganonimkan akun (UU PDP Delete/Anonymize) dan mencabut seluruh sesi & perangkat dalam 1 transaksi.
+pub async fn anonymize_account_and_revoke_sessions(
+    pool: &PgPool,
+    account_id: Uuid,
+) -> AppResult<()> {
+    let mut tx = pool.begin().await?;
+    let anonymized_phone = format!("deleted:{account_id}");
+
+    let res = sqlx::query(
+        "UPDATE identity.accounts
+         SET phone_e164 = $2,
+             name = 'Pengguna Dihapus',
+             deleted_at = NOW(),
+             updated_at = NOW()
+         WHERE id = $1 AND deleted_at IS NULL",
+    )
+    .bind(account_id)
+    .bind(anonymized_phone)
+    .execute(&mut *tx)
+    .await?;
+
+    if res.rows_affected() == 0 {
+        return Err(AppError::NotFound("Akun tidak ditemukan.".to_owned()));
+    }
+
+    sqlx::query(
+        "UPDATE identity.refresh_tokens
+         SET revoked_at = NOW()
+         WHERE account_id = $1 AND revoked_at IS NULL",
+    )
+    .bind(account_id)
+    .execute(&mut *tx)
+    .await?;
+
+    sqlx::query("DELETE FROM identity.devices WHERE account_id = $1")
+        .bind(account_id)
+        .execute(&mut *tx)
+        .await?;
+
+    sqlx::query("DELETE FROM identity.account_pins WHERE account_id = $1")
+        .bind(account_id)
+        .execute(&mut *tx)
+        .await?;
+
+    tx.commit().await?;
+    Ok(())
+}
+
+pub async fn insert_refresh_token(
+    pool: &PgPool,
+    account_id: Uuid,
+    audience: &str,
+    family_id: Uuid,
+    token_hash: &str,
+    expires_at: DateTime<Utc>,
+) -> AppResult<Uuid> {
+    let id: Uuid = sqlx::query_scalar(
+        "INSERT INTO identity.refresh_tokens (account_id, audience, family_id, token_hash, expires_at)
+         VALUES ($1, $2, $3, $4, $5)
+         RETURNING id",
+    )
+    .bind(account_id)
+    .bind(audience)
+    .bind(family_id)
+    .bind(token_hash)
+    .bind(expires_at)
+    .fetch_one(pool)
+    .await?;
+    Ok(id)
+}
+
+pub async fn find_refresh_token_by_hash(
+    pool: &PgPool,
+    token_hash: &str,
+) -> AppResult<Option<RefreshTokenRow>> {
+    let row = sqlx::query_as::<_, RefreshTokenRow>(
+        "SELECT id, account_id, audience, family_id, expires_at, revoked_at
+         FROM identity.refresh_tokens
+         WHERE token_hash = $1",
+    )
+    .bind(token_hash)
+    .fetch_optional(pool)
+    .await?;
+    Ok(row)
+}
+
+pub async fn revoke_refresh_token_family(pool: &PgPool, family_id: Uuid) -> AppResult<()> {
+    sqlx::query(
+        "UPDATE identity.refresh_tokens
+         SET revoked_at = NOW()
+         WHERE family_id = $1 AND revoked_at IS NULL",
+    )
+    .bind(family_id)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+pub async fn rotate_refresh_token(
+    pool: &PgPool,
+    old_token_id: Uuid,
+    account_id: Uuid,
+    audience: &str,
+    family_id: Uuid,
+    new_token_hash: &str,
+    new_expires_at: DateTime<Utc>,
+) -> AppResult<()> {
+    let mut tx = pool.begin().await?;
+
+    let updated = sqlx::query(
+        "UPDATE identity.refresh_tokens
+         SET revoked_at = NOW()
+         WHERE id = $1 AND revoked_at IS NULL",
+    )
+    .bind(old_token_id)
+    .execute(&mut *tx)
+    .await?;
+
+    if updated.rows_affected() == 0 {
+        return Err(AppError::Unauthorized);
+    }
+
+    sqlx::query(
+        "INSERT INTO identity.refresh_tokens (account_id, audience, family_id, token_hash, expires_at)
+         VALUES ($1, $2, $3, $4, $5)",
+    )
+    .bind(account_id)
+    .bind(audience)
+    .bind(family_id)
+    .bind(new_token_hash)
+    .bind(new_expires_at)
+    .execute(&mut *tx)
+    .await?;
+
+    tx.commit().await?;
+    Ok(())
+}
+
+pub async fn has_pin(pool: &PgPool, account_id: Uuid) -> AppResult<bool> {
+    let exists: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM identity.account_pins WHERE account_id = $1)",
+    )
+    .bind(account_id)
+    .fetch_one(pool)
+    .await?;
+    Ok(exists)
+}
+
+pub async fn upsert_account_pin(
+    pool: &PgPool,
+    account_id: Uuid,
+    argon2_hash: &str,
+) -> AppResult<()> {
+    sqlx::query(
+        "INSERT INTO identity.account_pins (account_id, argon2_hash, failed_attempts, locked_until)
+         VALUES ($1, $2, 0, NULL)
+         ON CONFLICT (account_id) DO UPDATE
+         SET argon2_hash = EXCLUDED.argon2_hash,
+             failed_attempts = 0,
+             locked_until = NULL,
+             updated_at = NOW()",
+    )
+    .bind(account_id)
+    .bind(argon2_hash)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+pub async fn find_account_pin(pool: &PgPool, account_id: Uuid) -> AppResult<Option<AccountPinRow>> {
+    let row = sqlx::query_as::<_, AccountPinRow>(
+        "SELECT account_id, argon2_hash, failed_attempts, locked_until
+         FROM identity.account_pins
+         WHERE account_id = $1",
+    )
+    .bind(account_id)
+    .fetch_optional(pool)
+    .await?;
+    Ok(row)
+}
+
+pub async fn record_pin_failure(
+    pool: &PgPool,
+    account_id: Uuid,
+    next_attempts: i32,
+    locked_until: Option<DateTime<Utc>>,
+) -> AppResult<()> {
+    sqlx::query(
+        "UPDATE identity.account_pins
+         SET failed_attempts = $2,
+             locked_until = $3,
+             updated_at = NOW()
+         WHERE account_id = $1",
+    )
+    .bind(account_id)
+    .bind(next_attempts)
+    .bind(locked_until)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+pub async fn reset_pin_failures(pool: &PgPool, account_id: Uuid) -> AppResult<()> {
+    sqlx::query(
+        "UPDATE identity.account_pins
+         SET failed_attempts = 0,
+             locked_until = NULL,
+             updated_at = NOW()
+         WHERE account_id = $1",
+    )
+    .bind(account_id)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+pub async fn list_user_consents(pool: &PgPool, account_id: Uuid) -> AppResult<Vec<UserConsentRow>> {
+    let rows = sqlx::query_as::<_, UserConsentRow>(
+        "SELECT id, kind, version, accepted_at, withdrawn_at
+         FROM identity.user_consents
+         WHERE account_id = $1
+         ORDER BY accepted_at DESC",
+    )
+    .bind(account_id)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows)
+}
+
+pub async fn upsert_user_consent(
+    pool: &PgPool,
+    account_id: Uuid,
+    kind: &str,
+    version: &str,
+) -> AppResult<UserConsentRow> {
+    let row = sqlx::query_as::<_, UserConsentRow>(
+        "INSERT INTO identity.user_consents (account_id, kind, version, accepted_at, withdrawn_at)
+         VALUES ($1, $2, $3, NOW(), NULL)
+         ON CONFLICT (account_id, kind, version) DO UPDATE
+         SET accepted_at = NOW(), withdrawn_at = NULL
+         RETURNING id, kind, version, accepted_at, withdrawn_at",
+    )
+    .bind(account_id)
+    .bind(kind)
+    .bind(version)
+    .fetch_one(pool)
+    .await?;
+    Ok(row)
+}
+
+pub async fn withdraw_user_consent(pool: &PgPool, account_id: Uuid, kind: &str) -> AppResult<()> {
+    let res = sqlx::query(
+        "UPDATE identity.user_consents
+         SET withdrawn_at = NOW()
+         WHERE account_id = $1 AND kind = $2 AND withdrawn_at IS NULL",
+    )
+    .bind(account_id)
+    .bind(kind)
+    .execute(pool)
+    .await?;
+
+    if res.rows_affected() == 0 {
+        return Err(AppError::NotFound(
+            "Persetujuan aktif untuk kategori ini tidak ditemukan.".to_owned(),
+        ));
+    }
+    Ok(())
+}
+
+pub async fn upsert_device(
+    pool: &PgPool,
+    push_token: &str,
+    account_id: Uuid,
+    audience: &str,
+    platform: &str,
+    device_id: &str,
+    integrity_verified: bool,
+) -> AppResult<()> {
+    sqlx::query(
+        "INSERT INTO identity.devices (push_token, account_id, audience, platform, device_id, integrity_verified_at)
+         VALUES ($1, $2, $3, $4, $5, CASE WHEN $6 THEN NOW() ELSE NULL END)
+         ON CONFLICT (push_token) DO UPDATE
+         SET account_id = EXCLUDED.account_id,
+             audience = EXCLUDED.audience,
+             platform = EXCLUDED.platform,
+             device_id = EXCLUDED.device_id,
+             integrity_verified_at = COALESCE(EXCLUDED.integrity_verified_at, identity.devices.integrity_verified_at),
+             updated_at = NOW()",
+    )
+    .bind(push_token)
+    .bind(account_id)
+    .bind(audience)
+    .bind(platform)
+    .bind(device_id)
+    .bind(integrity_verified)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+pub async fn delete_device(pool: &PgPool, account_id: Uuid, push_token: &str) -> AppResult<()> {
+    sqlx::query("DELETE FROM identity.devices WHERE push_token = $1 AND account_id = $2")
+        .bind(push_token)
+        .bind(account_id)
+        .execute(pool)
+        .await?;
+    Ok(())
+}

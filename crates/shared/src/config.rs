@@ -38,6 +38,11 @@ pub struct AppConfig {
     pub database_url: Option<String>,
     pub redis_url: Option<String>,
     pub otp_sender: String,
+    pub otp_pepper: String,
+    pub jwt_private_key_pem: Option<String>,
+    pub jwt_public_key_pem: Option<String>,
+    pub demo_login_phones: Vec<String>,
+    pub enforce_device_integrity: bool,
 }
 
 impl AppConfig {
@@ -59,11 +64,40 @@ impl AppConfig {
         let database_url = non_empty_env("DATABASE_URL");
         let redis_url = non_empty_env("REDIS_URL");
         let otp_sender = env::var("OTP_SENDER").unwrap_or_else(|_| "log".to_owned());
+        let otp_pepper =
+            non_empty_env("OTP_PEPPER").unwrap_or_else(|| "mintol-dev-otp-pepper".to_owned());
+        let jwt_private_key_pem = non_empty_env("JWT_PRIVATE_KEY_PEM");
+        let jwt_public_key_pem = non_empty_env("JWT_PUBLIC_KEY_PEM");
 
-        if app_env == AppEnv::Production && (database_url.is_none() || redis_url.is_none()) {
-            return Err(AppError::Internal(
-                "DATABASE_URL dan REDIS_URL wajib diisi di mode production.".to_owned(),
-            ));
+        let demo_login_phones = env::var("DEMO_LOGIN_PHONES")
+            .unwrap_or_default()
+            .split(',')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned)
+            .collect();
+
+        let enforce_device_integrity = env::var("ENFORCE_DEVICE_INTEGRITY")
+            .map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
+            .unwrap_or(app_env == AppEnv::Production);
+
+        if app_env == AppEnv::Production {
+            if database_url.is_none() || redis_url.is_none() {
+                return Err(AppError::Internal(
+                    "DATABASE_URL dan REDIS_URL wajib diisi di mode production.".to_owned(),
+                ));
+            }
+            if jwt_private_key_pem.is_none() || jwt_public_key_pem.is_none() {
+                return Err(AppError::Internal(
+                    "JWT_PRIVATE_KEY_PEM dan JWT_PUBLIC_KEY_PEM wajib diisi di mode production."
+                        .to_owned(),
+                ));
+            }
+            if otp_pepper == "mintol-dev-otp-pepper" {
+                return Err(AppError::Internal(
+                    "OTP_PEPPER wajib diganti pada mode production.".to_owned(),
+                ));
+            }
         }
 
         Ok(Self {
@@ -73,6 +107,11 @@ impl AppConfig {
             database_url,
             redis_url,
             otp_sender,
+            otp_pepper,
+            jwt_private_key_pem,
+            jwt_public_key_pem,
+            demo_login_phones,
+            enforce_device_integrity,
         })
     }
 
