@@ -24,8 +24,8 @@ Backend produksi **Mintol** (*Modular Monolith* 7 domain) menggunakan Rust (`Axu
    cargo run -p mintol-api
    ```
 4. Cek health endpoint:
-   - `GET http://localhost:3000/health`
-   - `GET http://localhost:3000/health/ready`
+   - `GET http://localhost:3100/health`
+   - `GET http://localhost:3100/health/ready`
 
 ## Quality Checks
 ```powershell
