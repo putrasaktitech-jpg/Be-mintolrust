@@ -1,0 +1,8 @@
+[package]
+name = "ledger_payments"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

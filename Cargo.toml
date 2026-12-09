@@ -1,0 +1,68 @@
+[workspace]
+resolver = "3"
+members = [
+    "bins/mintol-api",
+    "bins/mintol-worker",
+    "crates/shared",
+    "crates/adapters",
+    "crates/modules/identity",
+    "crates/modules/partner",
+    "crates/modules/catalog_pricing",
+    "crates/modules/orders_dispatch",
+    "crates/modules/realtime_comms",
+    "crates/modules/ledger_payments",
+    "crates/modules/trust_ops",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace.dependencies]
+# Runtime & Web
+tokio = { version = "1", features = ["full"] }
+axum = { version = "0.8", features = ["ws", "macros"] }
+tower-http = { version = "0.6", features = ["trace", "cors", "request-id", "limit"] }
+utoipa = { version = "5", features = ["axum_extras"] }
+
+# Serialization & Types
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+
+# Database & Cache
+sqlx = { version = "0.8", default-features = false, features = [
+    "runtime-tokio",
+    "tls-rustls",
+    "postgres",
+    "uuid",
+    "chrono",
+    "json",
+    "migrate",
+] }
+redis = { version = "0.27", features = ["tokio-comp", "connection-manager"] }
+
+# Config & Observability
+dotenvy = "0.15"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json", "fmt"] }
+
+# Shared internal crates
+shared = { path = "crates/shared" }
+identity = { path = "crates/modules/identity" }
+partner = { path = "crates/modules/partner" }
+catalog_pricing = { path = "crates/modules/catalog_pricing" }
+orders_dispatch = { path = "crates/modules/orders_dispatch" }
+realtime_comms = { path = "crates/modules/realtime_comms" }
+ledger_payments = { path = "crates/modules/ledger_payments" }
+trust_ops = { path = "crates/modules/trust_ops" }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "warn"

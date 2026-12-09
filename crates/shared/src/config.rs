@@ -1,0 +1,87 @@
+use std::env;
+
+use crate::error::AppError;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AppEnv {
+    Development,
+    Staging,
+    Production,
+}
+
+impl AppEnv {
+    #[must_use]
+    pub fn from_str_lossy(raw: &str) -> Self {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "production" | "prod" => Self::Production,
+            "staging" => Self::Staging,
+            _ => Self::Development,
+        }
+    }
+
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Development => "development",
+            Self::Staging => "staging",
+            Self::Production => "production",
+        }
+    }
+}
+
+/// Konfigurasi inti aplikasi yang dibaca dari environment variable.
+#[derive(Debug, Clone)]
+pub struct AppConfig {
+    pub app_env: AppEnv,
+    pub api_host: String,
+    pub api_port: u16,
+    pub database_url: Option<String>,
+    pub redis_url: Option<String>,
+    pub otp_sender: String,
+}
+
+impl AppConfig {
+    pub fn from_env() -> Result<Self, AppError> {
+        let _ = dotenvy::dotenv();
+
+        let app_env = env::var("APP_ENV")
+            .map(|v| AppEnv::from_str_lossy(&v))
+            .unwrap_or(AppEnv::Development);
+
+        let api_host = env::var("API_HOST").unwrap_or_else(|_| "0.0.0.0".to_owned());
+        let api_port = match env::var("API_PORT") {
+            Ok(raw) => raw.parse::<u16>().map_err(|_| {
+                AppError::Internal("API_PORT harus berupa angka port valid (0-65535).".to_owned())
+            })?,
+            Err(_) => 3000,
+        };
+
+        let database_url = non_empty_env("DATABASE_URL");
+        let redis_url = non_empty_env("REDIS_URL");
+        let otp_sender = env::var("OTP_SENDER").unwrap_or_else(|_| "log".to_owned());
+
+        if app_env == AppEnv::Production && (database_url.is_none() || redis_url.is_none()) {
+            return Err(AppError::Internal(
+                "DATABASE_URL dan REDIS_URL wajib diisi di mode production.".to_owned(),
+            ));
+        }
+
+        Ok(Self {
+            app_env,
+            api_host,
+            api_port,
+            database_url,
+            redis_url,
+            otp_sender,
+        })
+    }
+
+    #[must_use]
+    pub fn bind_addr(&self) -> String {
+        format!("{}:{}", self.api_host, self.api_port)
+    }
+}
+
+fn non_empty_env(key: &str) -> Option<String> {
+    env::var(key).ok().filter(|v| !v.trim().is_empty())
+}
