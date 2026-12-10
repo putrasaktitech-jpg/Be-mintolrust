@@ -6,7 +6,11 @@ pub mod repo;
 pub mod routes;
 pub mod service;
 
+pub use repo::MatchedCandidateRow;
 pub use routes::{PartnerApiDoc, router};
-pub use service::{PartnerService, can_receive_payout};
+pub use service::{
+    PartnerService, can_receive_payout, get_mitra_id_for_account, match_candidates_for_order,
+    penalize_mitra_quality,
+};
 
 pub const DOMAIN: &str = "partner";

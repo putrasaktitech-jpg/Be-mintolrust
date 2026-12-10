@@ -1,0 +1,731 @@
+use catalog_pricing::{CatalogService, QuoteItemInput, QuoteRequestInput, get_active_service_meta};
+use chrono::{DateTime, Duration, NaiveDate, Utc};
+use partner::{get_mitra_id_for_account, match_candidates_for_order, penalize_mitra_quality};
+use rand::Rng;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use shared::{AppError, AppResult, Rupiah};
+use sqlx::PgPool;
+use utoipa::ToSchema;
+use uuid::Uuid;
+
+use crate::{
+    repo::{self, NewOrderInsert, OrderExtraRow, OrderOfferRow, OrderPhotoRow, OrderRow},
+    state_machine::{
+        EXTRAS_COMMISSION_BPS, EXTRAS_MIN_RP, EXTRAS_PHOTO_REQUIRED_RP, NO_SHOW_WAIT_MINUTES,
+        OrderStatus, VisitSlot, compute_customer_cancel_fee, compute_search_expiry,
+    },
+};
+
+#[derive(Clone)]
+pub struct OrdersService {
+    pub pool: PgPool,
+    pub catalog: CatalogService,
+}
+
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+pub struct CreateOrderInput {
+    pub service_code: String,
+    pub variant_code: Option<String>,
+    pub units: Option<i32>,
+    pub items: Option<Vec<QuoteItemInput>>,
+    pub promo_code: Option<String>,
+    pub preferred_mitra_id: Option<Uuid>,
+    pub district_code: String,
+    pub lat: f64,
+    pub lng: f64,
+    pub dest_address_line: Option<String>,
+    pub dest_district_code: Option<String>,
+    pub dest_lat: Option<f64>,
+    pub dest_lng: Option<f64>,
+    pub visit_date: NaiveDate,
+    pub visit_slot: String,
+    pub partner_gender: Option<String>,
+    pub recipient_relation: Option<String>,
+    pub intake_json: Option<Value>,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct CustomerOrderDto {
+    pub id: Uuid,
+    pub code: String,
+    pub status: String,
+    pub service_code: String,
+    pub subtotal_rp: i64,
+    pub app_fee_rp: i64,
+    pub promo_discount_rp: i64,
+    pub extras_total_rp: i64,
+    pub locked_total_rp: i64,
+    pub start_code_4digit: String,
+    pub mitra_id: Option<Uuid>,
+    pub district_code: String,
+    pub visit_date: NaiveDate,
+    pub visit_slot: String,
+    pub warranty_until: Option<DateTime<Utc>>,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct MitraJobDto {
+    pub id: Uuid,
+    pub code: String,
+    pub status: String,
+    pub service_code: String,
+    pub mitra_share_rp: i64,
+    pub extras_total_rp: i64,
+    pub locked_total_rp: i64,
+    pub district_code: String,
+    pub visit_date: NaiveDate,
+    pub visit_slot: String,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct OfferDto {
+    pub id: Uuid,
+    pub order_id: Uuid,
+    pub status: String,
+    pub expires_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct OrderExtraDto {
+    pub id: Uuid,
+    pub order_id: Uuid,
+    pub description: String,
+    pub amount_rp: i64,
+    pub photo_r2_key: Option<String>,
+    pub status: String,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct OrderPhotoDto {
+    pub id: Uuid,
+    pub order_id: Uuid,
+    pub kind: String,
+    pub slot: String,
+    pub r2_key: String,
+}
+
+impl OrdersService {
+    pub async fn create_order(
+        &self,
+        customer_id: Uuid,
+        input: &CreateOrderInput,
+    ) -> AppResult<CustomerOrderDto> {
+        if repo::has_unpaid_cancellation_fee(&self.pool, customer_id).await? {
+            return Err(AppError::Conflict(
+                "Kamu masih memiliki tunggakan biaya pembatalan. Lunasi dulu sebelum membuat pesanan baru."
+                    .to_owned(),
+            ));
+        }
+
+        let district = input.district_code.trim();
+        if district.is_empty() {
+            return Err(AppError::Validation(
+                "Kecamatan alamat pesanan wajib diisi.".to_owned(),
+            ));
+        }
+
+        let slot = VisitSlot::parse(&input.visit_slot)?;
+        let search_expires_at = compute_search_expiry(input.visit_date, slot, Utc::now())?;
+        let service_meta = get_active_service_meta(&self.pool, &input.service_code).await?;
+
+        if service_meta.requires_same_gender_safety && input.partner_gender.is_none() {
+            return Err(AppError::Validation(
+                "Layanan ini membutuhkan pilihan preferensi gender mitra demi keamanan.".to_owned(),
+            ));
+        }
+
+        let quote = self
+            .catalog
+            .calculate_quote(&QuoteRequestInput {
+                service_code: input.service_code.clone(),
+                variant_code: input.variant_code.clone(),
+                units: input.units,
+                items: input.items.clone(),
+                promo_code: input.promo_code.clone(),
+            })
+            .await?;
+
+        let dest_lat_lng = match (input.dest_lat, input.dest_lng) {
+            (Some(la), Some(ln)) => Some((la, ln)),
+            _ => None,
+        };
+
+        let units = input.units.unwrap_or(1).max(1);
+        let price_per_unit = quote.subtotal_rp / i64::from(units);
+        let items_json = input
+            .items
+            .as_ref()
+            .and_then(|it| serde_json::to_value(it).ok())
+            .unwrap_or_else(|| serde_json::json!([]));
+
+        let order = repo::insert_order_with_outbox(
+            &self.pool,
+            &NewOrderInsert {
+                code: generate_order_code(),
+                customer_id,
+                preferred_mitra_id: input.preferred_mitra_id,
+                service_code: service_meta.code,
+                variant_code: input.variant_code.clone().unwrap_or_default(),
+                units,
+                price_per_unit_rp: price_per_unit,
+                items_json,
+                subtotal_rp: quote.subtotal_rp,
+                app_fee_rp: quote.app_fee_rp,
+                partner_commission_rp: quote.partner_commission_rp,
+                promo_discount_rp: quote.promo_discount_rp,
+                locked_total_rp: quote.locked_total_rp,
+                mitra_share_rp: quote.mitra_share_rp,
+                start_code_4digit: generate_start_code(),
+                district_code: district.to_owned(),
+                lat: input.lat,
+                lng: input.lng,
+                dest_address_line: input.dest_address_line.clone(),
+                dest_district_code: input.dest_district_code.clone(),
+                dest_lat_lng,
+                visit_date: input.visit_date,
+                visit_slot: slot.as_str().to_owned(),
+                search_expires_at,
+                partner_gender: input.partner_gender.clone(),
+                recipient_relation: input.recipient_relation.clone(),
+                intake_json: input
+                    .intake_json
+                    .clone()
+                    .unwrap_or_else(|| serde_json::json!({})),
+            },
+        )
+        .await?;
+
+        // Geo-Matching 4 Tahap & Penawaran Bertahap
+        if let Some(pref_id) = input.preferred_mitra_id {
+            let exclusive_ttl = Utc::now() + Duration::minutes(3);
+            let _ =
+                repo::insert_offers_batch(&self.pool, order.id, &[pref_id], exclusive_ttl).await?;
+        } else {
+            let candidates = match_candidates_for_order(
+                &self.pool,
+                &service_meta.category,
+                district,
+                input.lat,
+                input.lng,
+                input.partner_gender.as_deref(),
+                5,
+            )
+            .await?;
+
+            if !candidates.is_empty() {
+                let ids: Vec<Uuid> = candidates.into_iter().map(|c| c.mitra_id).collect();
+                let batch_ttl = Utc::now() + Duration::minutes(15);
+                let _ = repo::insert_offers_batch(&self.pool, order.id, &ids, batch_ttl).await?;
+            }
+        }
+
+        Ok(to_customer_dto(order))
+    }
+
+    pub async fn list_customer_orders(
+        &self,
+        customer_id: Uuid,
+    ) -> AppResult<Vec<CustomerOrderDto>> {
+        let rows = repo::list_customer_orders(&self.pool, customer_id).await?;
+        Ok(rows.into_iter().map(to_customer_dto).collect())
+    }
+
+    pub async fn get_customer_order(
+        &self,
+        customer_id: Uuid,
+        order_id: Uuid,
+    ) -> AppResult<CustomerOrderDto> {
+        let row = require_customer_order(&self.pool, customer_id, order_id).await?;
+        Ok(to_customer_dto(row))
+    }
+
+    pub async fn cancel_customer_order(
+        &self,
+        customer_id: Uuid,
+        order_id: Uuid,
+    ) -> AppResult<CustomerOrderDto> {
+        let row = require_customer_order(&self.pool, customer_id, order_id).await?;
+        let status = OrderStatus::parse(&row.status)?;
+        let prior_cancellations =
+            repo::count_customer_cancellations(&self.pool, customer_id).await?;
+
+        let (fee, waived) =
+            compute_customer_cancel_fee(status, row.departed_at, prior_cancellations, Utc::now())?;
+
+        let updated =
+            repo::cancel_order(&self.pool, order_id, "CUSTOMER", fee.as_i64(), waived, 0).await?;
+        Ok(to_customer_dto(updated))
+    }
+
+    pub async fn reschedule_customer_order(
+        &self,
+        customer_id: Uuid,
+        order_id: Uuid,
+        visit_date: NaiveDate,
+        visit_slot: &str,
+    ) -> AppResult<CustomerOrderDto> {
+        let _ = require_customer_order(&self.pool, customer_id, order_id).await?;
+        let slot = VisitSlot::parse(visit_slot)?;
+        let new_expiry = compute_search_expiry(visit_date, slot, Utc::now())?;
+
+        let updated = repo::reschedule_order(
+            &self.pool,
+            order_id,
+            customer_id,
+            visit_date,
+            slot.as_str(),
+            new_expiry,
+        )
+        .await?;
+        Ok(to_customer_dto(updated))
+    }
+
+    pub async fn list_mitra_offers(&self, mitra_account_id: Uuid) -> AppResult<Vec<OfferDto>> {
+        let mitra_id = get_mitra_id_for_account(&self.pool, mitra_account_id).await?;
+        let rows = repo::list_pending_offers_for_mitra(&self.pool, mitra_id).await?;
+        Ok(rows.into_iter().map(to_offer_dto).collect())
+    }
+
+    pub async fn accept_mitra_offer(
+        &self,
+        mitra_account_id: Uuid,
+        offer_id: Uuid,
+    ) -> AppResult<MitraJobDto> {
+        let mitra_id = get_mitra_id_for_account(&self.pool, mitra_account_id).await?;
+        let order = repo::accept_offer_atomic(&self.pool, offer_id, mitra_id).await?;
+        Ok(to_mitra_dto(order))
+    }
+
+    pub async fn decline_mitra_offer(
+        &self,
+        mitra_account_id: Uuid,
+        offer_id: Uuid,
+        reason: Option<&str>,
+    ) -> AppResult<()> {
+        let mitra_id = get_mitra_id_for_account(&self.pool, mitra_account_id).await?;
+        repo::decline_offer(&self.pool, offer_id, mitra_id, reason).await
+    }
+
+    pub async fn advance_mitra_job(
+        &self,
+        mitra_account_id: Uuid,
+        order_id: Uuid,
+        start_code: Option<&str>,
+    ) -> AppResult<MitraJobDto> {
+        let mitra_id = get_mitra_id_for_account(&self.pool, mitra_account_id).await?;
+        let order = require_mitra_order(&self.pool, mitra_id, order_id).await?;
+        let current = OrderStatus::parse(&order.status)?;
+        let next = current.next_mitra_step()?;
+
+        if next == OrderStatus::InProgress {
+            let supplied = start_code.map(str::trim).unwrap_or("");
+            if supplied != order.start_code_4digit {
+                return Err(AppError::Validation(
+                    "Kode mulai 4 digit dari pelanggan tidak sesuai.".to_owned(),
+                ));
+            }
+            let before_count =
+                repo::count_order_photos_by_kind(&self.pool, order.id, "BEFORE").await?;
+            if before_count == 0 {
+                return Err(AppError::Conflict(
+                    "Unggah minimal 1 foto kondisi sebelum kerja sebelum memulai pekerjaan."
+                        .to_owned(),
+                ));
+            }
+        }
+
+        if next == OrderStatus::AwaitingPayment {
+            let after_count =
+                repo::count_order_photos_by_kind(&self.pool, order.id, "AFTER").await?;
+            if after_count == 0 {
+                return Err(AppError::Conflict(
+                    "Unggah minimal 1 foto hasil sesudah kerja sebelum menyelesaikan pekerjaan."
+                        .to_owned(),
+                ));
+            }
+        }
+
+        let updated = repo::advance_order_status(
+            &self.pool,
+            order_id,
+            mitra_id,
+            current.as_str(),
+            next.as_str(),
+        )
+        .await?;
+        Ok(to_mitra_dto(updated))
+    }
+
+    pub async fn release_mitra_job(
+        &self,
+        mitra_account_id: Uuid,
+        order_id: Uuid,
+        reason: &str,
+    ) -> AppResult<()> {
+        let trimmed = reason.trim();
+        if trimmed.is_empty() {
+            return Err(AppError::Validation(
+                "Alasan pelepasan pekerjaan wajib diisi.".to_owned(),
+            ));
+        }
+        let mitra_id = get_mitra_id_for_account(&self.pool, mitra_account_id).await?;
+        let _ = repo::release_order(&self.pool, order_id, mitra_id, trimmed).await?;
+        // Penalti skor mutu -5 poin saat melepas order yang sudah diambil
+        penalize_mitra_quality(&self.pool, mitra_id, -5).await
+    }
+
+    pub async fn report_customer_no_show(
+        &self,
+        mitra_account_id: Uuid,
+        order_id: Uuid,
+    ) -> AppResult<MitraJobDto> {
+        let mitra_id = get_mitra_id_for_account(&self.pool, mitra_account_id).await?;
+        let order = require_mitra_order(&self.pool, mitra_id, order_id).await?;
+        if order.status != "ARRIVED" {
+            return Err(AppError::Conflict(
+                "Laporan pelanggan tidak di tempat hanya berlaku setelah status ARRIVED."
+                    .to_owned(),
+            ));
+        }
+
+        let arrived_at = order.arrived_at.ok_or_else(|| {
+            AppError::Internal("Timestamp arrived_at tidak ditemukan.".to_owned())
+        })?;
+        if (Utc::now() - arrived_at) < Duration::minutes(NO_SHOW_WAIT_MINUTES) {
+            return Err(AppError::Conflict(
+                "Tunggu minimal 10 menit di lokasi sebelum menandai pelanggan no-show.".to_owned(),
+            ));
+        }
+
+        let updated = repo::cancel_order(
+            &self.pool,
+            order_id,
+            "MITRA_NO_SHOW",
+            crate::state_machine::CANCEL_FEE_ARRIVED_RP,
+            false,
+            0,
+        )
+        .await?;
+        Ok(to_mitra_dto(updated))
+    }
+
+    pub async fn safety_cancel_mitra_job(
+        &self,
+        mitra_account_id: Uuid,
+        order_id: Uuid,
+    ) -> AppResult<MitraJobDto> {
+        let mitra_id = get_mitra_id_for_account(&self.pool, mitra_account_id).await?;
+        let order = require_mitra_order(&self.pool, mitra_id, order_id).await?;
+        if !matches!(order.status.as_str(), "ON_THE_WAY" | "ARRIVED") {
+            return Err(AppError::Conflict(
+                "Pembatalan keamanan hanya berlaku saat menuju lokasi atau sudah tiba.".to_owned(),
+            ));
+        }
+
+        let comp = if order.status == "ARRIVED" {
+            crate::state_machine::CANCEL_FEE_ARRIVED_RP
+        } else {
+            crate::state_machine::CANCEL_FEE_ON_THE_WAY_RP
+        };
+
+        let updated =
+            repo::cancel_order(&self.pool, order_id, "MITRA_SAFETY", 0, true, comp).await?;
+        Ok(to_mitra_dto(updated))
+    }
+
+    pub async fn add_job_photo(
+        &self,
+        mitra_account_id: Uuid,
+        order_id: Uuid,
+        kind: &str,
+        slot: &str,
+        r2_key: &str,
+    ) -> AppResult<OrderPhotoDto> {
+        let mitra_id = get_mitra_id_for_account(&self.pool, mitra_account_id).await?;
+        let _ = require_mitra_order(&self.pool, mitra_id, order_id).await?;
+
+        let norm_kind = match kind.trim().to_ascii_uppercase().as_str() {
+            "BEFORE" => "BEFORE",
+            "AFTER" => "AFTER",
+            _ => {
+                return Err(AppError::Validation(
+                    "Jenis foto pekerjaan harus BEFORE atau AFTER.".to_owned(),
+                ));
+            }
+        };
+        let key = r2_key.trim();
+        if key.is_empty() {
+            return Err(AppError::Validation("r2_key foto wajib diisi.".to_owned()));
+        }
+
+        let photo =
+            repo::insert_order_photo(&self.pool, order_id, norm_kind, slot.trim(), key).await?;
+        Ok(to_photo_dto(photo))
+    }
+
+    pub async fn propose_job_extra(
+        &self,
+        mitra_account_id: Uuid,
+        order_id: Uuid,
+        description: &str,
+        amount_rp: i64,
+        photo_r2_key: Option<&str>,
+    ) -> AppResult<OrderExtraDto> {
+        let mitra_id = get_mitra_id_for_account(&self.pool, mitra_account_id).await?;
+        let order = require_mitra_order(&self.pool, mitra_id, order_id).await?;
+        if !matches!(order.status.as_str(), "ARRIVED" | "IN_PROGRESS") {
+            return Err(AppError::Conflict(
+                "Biaya tambahan hanya dapat diajukan saat berada di lokasi atau bekerja."
+                    .to_owned(),
+            ));
+        }
+
+        let desc = description.trim();
+        if desc.is_empty() {
+            return Err(AppError::Validation(
+                "Keterangan biaya tambahan wajib diisi.".to_owned(),
+            ));
+        }
+        if amount_rp < EXTRAS_MIN_RP {
+            return Err(AppError::Validation(
+                "Biaya tambahan minimal Rp10.000.".to_owned(),
+            ));
+        }
+
+        let clean_photo = photo_r2_key.map(str::trim).filter(|s| !s.is_empty());
+        if amount_rp >= EXTRAS_PHOTO_REQUIRED_RP && clean_photo.is_none() {
+            return Err(AppError::Validation(
+                "Biaya tambahan >= Rp100.000 wajib melampirkan foto bukti.".to_owned(),
+            ));
+        }
+
+        let extra =
+            repo::insert_order_extra(&self.pool, order_id, desc, amount_rp, clean_photo).await?;
+        Ok(to_extra_dto(extra))
+    }
+
+    pub async fn approve_customer_extra(
+        &self,
+        customer_id: Uuid,
+        order_id: Uuid,
+        extra_id: Uuid,
+    ) -> AppResult<CustomerOrderDto> {
+        let order = require_customer_order(&self.pool, customer_id, order_id).await?;
+        let meta = get_active_service_meta(&self.pool, &order.service_code).await?;
+
+        let extra_row = sqlx::query_as::<_, OrderExtraRow>(
+            "SELECT id, order_id, description, amount_rp, photo_r2_key, status, created_at
+             FROM orders_dispatch.order_extras
+             WHERE id = $1 AND order_id = $2",
+        )
+        .bind(extra_id)
+        .bind(order_id)
+        .fetch_optional(&self.pool)
+        .await?
+        .ok_or_else(|| AppError::NotFound("Biaya tambahan tidak ditemukan.".to_owned()))?;
+
+        let commission = Rupiah(extra_row.amount_rp).checked_bps(EXTRAS_COMMISSION_BPS)?;
+        let (_, updated_order) = repo::approve_extra_tx(
+            &self.pool,
+            order_id,
+            extra_id,
+            commission.as_i64(),
+            meta.is_inspection,
+        )
+        .await?;
+        Ok(to_customer_dto(updated_order))
+    }
+
+    pub async fn decline_customer_extra(
+        &self,
+        customer_id: Uuid,
+        order_id: Uuid,
+        extra_id: Uuid,
+    ) -> AppResult<OrderExtraDto> {
+        let _ = require_customer_order(&self.pool, customer_id, order_id).await?;
+        let declined = repo::decline_extra(&self.pool, order_id, extra_id).await?;
+        Ok(to_extra_dto(declined))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub async fn submit_rating(
+        &self,
+        customer_id: Uuid,
+        order_id: Uuid,
+        stars: i32,
+        kebersihan: i32,
+        ketepatan: i32,
+        komunikasi: i32,
+        harga: i32,
+        tags: &[String],
+        comment: &str,
+    ) -> AppResult<Uuid> {
+        let order = require_customer_order(&self.pool, customer_id, order_id).await?;
+        if order.status != "COMPLETED" {
+            return Err(AppError::Conflict(
+                "Penilaian hanya dapat diberikan setelah pesanan selesai dibayar.".to_owned(),
+            ));
+        }
+        let mitra_id = order
+            .mitra_id
+            .ok_or_else(|| AppError::Internal("Mitra pada order selesai kosong.".to_owned()))?;
+
+        for score in [stars, kebersihan, ketepatan, komunikasi, harga] {
+            if !(1..=5).contains(&score) {
+                return Err(AppError::Validation(
+                    "Nilai rating harus antara 1 sampai 5.".to_owned(),
+                ));
+            }
+        }
+
+        repo::insert_rating(
+            &self.pool,
+            order_id,
+            mitra_id,
+            stars,
+            kebersihan,
+            ketepatan,
+            komunikasi,
+            harga,
+            tags,
+            comment.trim(),
+        )
+        .await
+    }
+
+    pub async fn submit_warranty_claim(
+        &self,
+        customer_id: Uuid,
+        order_id: Uuid,
+        description: &str,
+        photo_r2_keys: &[String],
+    ) -> AppResult<Uuid> {
+        let order = require_customer_order(&self.pool, customer_id, order_id).await?;
+        if order.status != "COMPLETED" {
+            return Err(AppError::Conflict(
+                "Klaim garansi hanya berlaku untuk pesanan yang sudah selesai.".to_owned(),
+            ));
+        }
+        if order.warranty_until.is_none_or(|until| until < Utc::now()) {
+            return Err(AppError::Conflict(
+                "Masa garansi untuk pesanan ini sudah berakhir.".to_owned(),
+            ));
+        }
+        let mitra_id = order
+            .mitra_id
+            .ok_or_else(|| AppError::Internal("Mitra pada order selesai kosong.".to_owned()))?;
+
+        let desc = description.trim();
+        if desc.is_empty() {
+            return Err(AppError::Validation(
+                "Deskripsi keluhan garansi wajib diisi.".to_owned(),
+            ));
+        }
+
+        repo::insert_warranty_claim(&self.pool, order_id, mitra_id, desc, photo_r2_keys).await
+    }
+}
+
+async fn require_customer_order(
+    pool: &PgPool,
+    customer_id: Uuid,
+    order_id: Uuid,
+) -> AppResult<OrderRow> {
+    let row = repo::find_order_by_id(pool, order_id)
+        .await?
+        .ok_or_else(|| AppError::NotFound("Pesanan tidak ditemukan.".to_owned()))?;
+    if row.customer_id != customer_id {
+        return Err(AppError::Forbidden);
+    }
+    Ok(row)
+}
+
+async fn require_mitra_order(pool: &PgPool, mitra_id: Uuid, order_id: Uuid) -> AppResult<OrderRow> {
+    let row = repo::find_order_by_id(pool, order_id)
+        .await?
+        .ok_or_else(|| AppError::NotFound("Pekerjaan tidak ditemukan.".to_owned()))?;
+    if row.mitra_id != Some(mitra_id) {
+        return Err(AppError::Forbidden);
+    }
+    Ok(row)
+}
+
+fn generate_order_code() -> String {
+    let mut rng = rand::rngs::OsRng;
+    let num: u32 = rng.gen_range(100_000..999_999);
+    format!("MTL-{num}")
+}
+
+fn generate_start_code() -> String {
+    let mut rng = rand::rngs::OsRng;
+    let num: u32 = rng.gen_range(0..10_000);
+    format!("{num:04}")
+}
+
+fn to_customer_dto(o: OrderRow) -> CustomerOrderDto {
+    CustomerOrderDto {
+        id: o.id,
+        code: o.code,
+        status: o.status,
+        service_code: o.service_code,
+        subtotal_rp: o.subtotal_rp,
+        app_fee_rp: o.app_fee_rp,
+        promo_discount_rp: o.promo_discount_rp,
+        extras_total_rp: o.extras_total_rp,
+        locked_total_rp: o.locked_total_rp,
+        start_code_4digit: o.start_code_4digit,
+        mitra_id: o.mitra_id,
+        district_code: o.district_code,
+        visit_date: o.visit_date,
+        visit_slot: o.visit_slot,
+        warranty_until: o.warranty_until,
+        created_at: o.created_at,
+    }
+}
+
+fn to_mitra_dto(o: OrderRow) -> MitraJobDto {
+    MitraJobDto {
+        id: o.id,
+        code: o.code,
+        status: o.status,
+        service_code: o.service_code,
+        mitra_share_rp: o.mitra_share_rp,
+        extras_total_rp: o.extras_total_rp,
+        locked_total_rp: o.locked_total_rp,
+        district_code: o.district_code,
+        visit_date: o.visit_date,
+        visit_slot: o.visit_slot,
+    }
+}
+
+fn to_offer_dto(o: OrderOfferRow) -> OfferDto {
+    OfferDto {
+        id: o.id,
+        order_id: o.order_id,
+        status: o.status,
+        expires_at: o.expires_at,
+    }
+}
+
+fn to_extra_dto(e: OrderExtraRow) -> OrderExtraDto {
+    OrderExtraDto {
+        id: e.id,
+        order_id: e.order_id,
+        description: e.description,
+        amount_rp: e.amount_rp,
+        photo_r2_key: e.photo_r2_key,
+        status: e.status,
+    }
+}
+
+fn to_photo_dto(p: OrderPhotoRow) -> OrderPhotoDto {
+    OrderPhotoDto {
+        id: p.id,
+        order_id: p.order_id,
+        kind: p.kind,
+        slot: p.slot,
+        r2_key: p.r2_key,
+    }
+}

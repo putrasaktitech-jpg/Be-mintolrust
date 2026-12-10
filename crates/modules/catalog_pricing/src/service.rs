@@ -59,7 +59,7 @@ pub struct WilayahDistrictDto {
     pub normalized_aliases: Vec<String>,
 }
 
-#[derive(Debug, Clone, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct QuoteItemInput {
     pub variant_code: String,
     pub units: i32,
@@ -258,6 +258,36 @@ impl CatalogService {
 
         repo::insert_service_demand(&self.pool, account_id, service_code.trim(), district).await
     }
+}
+
+#[derive(Debug, Clone)]
+pub struct ServiceMeta {
+    pub code: String,
+    pub category: String,
+    pub is_inspection: bool,
+    pub supports_destination: bool,
+    pub requires_same_gender_safety: bool,
+    pub warranty_days: i32,
+}
+
+/// Fungsi publik DOMA untuk `orders_dispatch` membaca metadata layanan tanpa query SQL langsung.
+pub async fn get_active_service_meta(pool: &PgPool, code: &str) -> AppResult<ServiceMeta> {
+    let row = repo::find_service_by_code(pool, code.trim())
+        .await?
+        .ok_or_else(|| AppError::NotFound("Layanan tidak ditemukan.".to_owned()))?;
+    if !row.is_active {
+        return Err(AppError::Conflict(
+            "Layanan ini belum tersedia saat ini.".to_owned(),
+        ));
+    }
+    Ok(ServiceMeta {
+        code: row.code,
+        category: row.category,
+        is_inspection: row.is_inspection,
+        supports_destination: row.supports_destination,
+        requires_same_gender_safety: row.requires_same_gender_safety,
+        warranty_days: row.warranty_days,
+    })
 }
 
 fn parse_variants(raw: &Value) -> AppResult<Vec<ServiceVariantDto>> {

@@ -1289,6 +1289,24 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 [[package]]
 name = "orders_dispatch"
 version = "0.1.0"
+dependencies = [
+ "axum",
+ "catalog_pricing",
+ "chrono",
+ "identity",
+ "partner",
+ "rand 0.8.8",
+ "serde",
+ "serde_json",
+ "shared",
+ "sqlx",
+ "tokio",
+ "tower",
+ "tracing",
+ "trust_ops",
+ "utoipa",
+ "uuid",
+]
 
 [[package]]
 name = "parking"

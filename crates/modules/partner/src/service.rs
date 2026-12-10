@@ -473,6 +473,39 @@ pub async fn can_receive_payout(pool: &PgPool, mitra_id: Uuid) -> AppResult<()> 
     Ok(())
 }
 
+/// Fungsi publik DOMA untuk `orders_dispatch` mengambil ID mitra dari `account_id` yang login.
+pub async fn get_mitra_id_for_account(pool: &PgPool, account_id: Uuid) -> AppResult<Uuid> {
+    let m = require_mitra_by_account(pool, account_id).await?;
+    Ok(m.id)
+}
+
+/// Fungsi publik DOMA untuk `orders_dispatch` mencari kandidat mitra terbaik.
+pub async fn match_candidates_for_order(
+    pool: &PgPool,
+    category: &str,
+    district_code: &str,
+    lat: f64,
+    lng: f64,
+    required_gender: Option<&str>,
+    limit: i64,
+) -> AppResult<Vec<repo::MatchedCandidateRow>> {
+    repo::find_matching_candidates(
+        pool,
+        category,
+        district_code,
+        lat,
+        lng,
+        required_gender,
+        limit,
+    )
+    .await
+}
+
+/// Fungsi publik DOMA untuk `orders_dispatch` menyesuaikan skor mutu mitra (mis. saat release order).
+pub async fn penalize_mitra_quality(pool: &PgPool, mitra_id: Uuid, delta: i32) -> AppResult<()> {
+    repo::adjust_quality_score(pool, mitra_id, delta).await
+}
+
 async fn require_mitra_by_account(pool: &PgPool, account_id: Uuid) -> AppResult<MitraRow> {
     repo::find_mitra_by_account_id(pool, account_id)
         .await?

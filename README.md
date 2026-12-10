@@ -10,7 +10,8 @@ Backend produksi **Mintol** (*Modular Monolith* 7 domain) menggunakan Rust (`Axu
 - [x] **`E1-2`** — Modul `partner` (impor idempoten 535 mitra Krayo, onboarding & e-KYC `api.co.id` + pre-check NIK + AES-256-GCM, SKCK, jadwal, rekening bank cooldown 24 jam via PIN, swafoto segar `<12 jam`)
 - [x] **`E1-4`** — Proxy Google Maps (`Places Autocomplete`, `Geocoding`, `Compute Routes` FieldMask + timeout 5 detik) + Redis Cache + Normalizer Kecamatan PostGIS
 - [ ] **`E1-5`** — **Seluruh BE Sprint 1 (`E1-1`..`E1-4`) selesai! Sekarang siap 100% bikin & sambungkan repo FE (`mintol-app` dari `Krayo-app`)!**
-- [ ] **`E2-1` .. `E2-4`** — Sprint 2 BE (`orders_dispatch`, `realtime_comms` WebSocket, `ledger_payments` DOKU + Double-Entry, `mintol-worker` + Gemini)
+- [x] **`E2-1`** — Modul `orders_dispatch` (State Machine, Geo-Matching 4 tahap, Atomic Accept Lock, PIN 4 digit + Foto Before/After, Extras, Reschedule/Cancel/Tunggakan, Rating & Garansi)
+- [ ] **`E2-2` .. `E2-4`** — Sprint 2 BE (`realtime_comms` WebSocket, `ledger_payments` DOKU + Double-Entry, `mintol-worker` + Gemini)
 
 ## Struktur Workspace
 - `bins/mintol-api` — HTTP REST API & WebSocket Gateway (`utoipa` OpenAPI `/openapi.json`, `/health`, `/health/ready`)
@@ -62,3 +63,4 @@ cargo audit --file Cargo.lock
 - Dokumentasi Auth & Identitas (`E1-1`): [docs/API-IDENTITY.md](docs/API-IDENTITY.md)
 - Dokumentasi Katalog, Harga, Promo & R2 Storage (`E1-3`): [docs/API-CATALOG-STORAGE.md](docs/API-CATALOG-STORAGE.md)
 - Dokumentasi Mitra, 535 Impor, e-KYC & Rekening (`E1-2`): [docs/API-PARTNER.md](docs/API-PARTNER.md)
+- Dokumentasi Order & Dispatch (`E2-1`): [docs/API-ORDERS.md](docs/API-ORDERS.md)

@@ -5,6 +5,7 @@ pub mod repo;
 pub mod routes;
 pub mod service;
 
+pub use repo::insert_outbox_event_tx;
 pub use routes::{TrustOpsApiDoc, router};
 pub use service::{StorageBuckets, TrustOpsService};
 

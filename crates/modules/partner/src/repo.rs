@@ -505,3 +505,78 @@ pub async fn approve_mitra_status(pool: &PgPool, mitra_id: Uuid) -> AppResult<Mi
     .ok_or_else(|| AppError::NotFound("Data mitra tidak ditemukan.".to_owned()))?;
     Ok(row)
 }
+
+#[derive(Debug, Clone, FromRow)]
+pub struct MatchedCandidateRow {
+    pub mitra_id: Uuid,
+    pub account_id: Option<Uuid>,
+    pub name: String,
+    pub quality_score: i32,
+    pub distance_meters: f64,
+}
+
+/// Pencocokan kandidat mitra 4 tahap (kualifikasi + status + PostGIS 15 km + ranking skor mutu).
+pub async fn find_matching_candidates(
+    pool: &PgPool,
+    category: &str,
+    district_code: &str,
+    lat: f64,
+    lng: f64,
+    required_gender: Option<&str>,
+    limit: i64,
+) -> AppResult<Vec<MatchedCandidateRow>> {
+    let rows = sqlx::query_as::<_, MatchedCandidateRow>(
+        "SELECT id AS mitra_id,
+                account_id,
+                name,
+                quality_score,
+                COALESCE(
+                    ST_Distance(
+                        current_location,
+                        ST_SetSRID(ST_MakePoint($2, $3), 4326)::geography
+                    ),
+                    0.0
+                ) AS distance_meters
+         FROM partner.mitras
+         WHERE status = 'ACTIVE'
+           AND is_online = TRUE
+           AND $1 = ANY(categories)
+           AND ($4::text IS NULL OR gender = $4)
+           AND (
+               current_location IS NULL
+               OR ST_DWithin(
+                   current_location,
+                   ST_SetSRID(ST_MakePoint($2, $3), 4326)::geography,
+                   15000
+               )
+           )
+         ORDER BY
+           (district_code = $5) DESC,
+           quality_score DESC,
+           distance_meters ASC
+         LIMIT $6",
+    )
+    .bind(category)
+    .bind(lng)
+    .bind(lat)
+    .bind(required_gender)
+    .bind(district_code)
+    .bind(limit)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows)
+}
+
+pub async fn adjust_quality_score(pool: &PgPool, mitra_id: Uuid, delta: i32) -> AppResult<()> {
+    sqlx::query(
+        "UPDATE partner.mitras
+         SET quality_score = GREATEST(0, LEAST(100, quality_score + $2)),
+             updated_at = NOW()
+         WHERE id = $1",
+    )
+    .bind(mitra_id)
+    .bind(delta)
+    .execute(pool)
+    .await?;
+    Ok(())
+}

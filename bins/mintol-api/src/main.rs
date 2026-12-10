@@ -8,6 +8,7 @@ use adapters::{
 use axum::{Json, Router, extract::State, http::StatusCode, response::IntoResponse, routing::get};
 use catalog_pricing::{CatalogApiDoc, CatalogService, MapsApiDoc, MapsProxyService};
 use identity::{IdentityApiDoc, IdentityConfig, IdentityService, JwtKeys, OtpRateLimitConfig};
+use orders_dispatch::{OrdersApiDoc, OrdersService};
 use partner::{PartnerApiDoc, PartnerService};
 use serde::Serialize;
 use shared::{AppConfig, AppError, init_tracing};
@@ -112,6 +113,7 @@ async fn openapi_json() -> Json<utoipa::openapi::OpenApi> {
     doc.merge(IdentityApiDoc::openapi());
     doc.merge(CatalogApiDoc::openapi());
     doc.merge(MapsApiDoc::openapi());
+    doc.merge(OrdersApiDoc::openapi());
     doc.merge(PartnerApiDoc::openapi());
     doc.merge(TrustOpsApiDoc::openapi());
     Json(doc)
@@ -199,6 +201,7 @@ struct DomainRouters {
     identity: Option<Arc<IdentityService>>,
     catalog: Option<Arc<CatalogService>>,
     maps: Option<Arc<MapsProxyService>>,
+    orders: Option<Arc<OrdersService>>,
     partner: Option<Arc<PartnerService>>,
     trust_ops: Option<Arc<TrustOpsService>>,
     jwt: JwtKeys,
@@ -218,6 +221,10 @@ fn build_router(state: Arc<AppState>, domains: DomainRouters) -> Router {
     }
     if let Some(svc) = domains.maps {
         v1 = v1.merge(catalog_pricing::maps_router(svc));
+        has_v1 = true;
+    }
+    if let Some(svc) = domains.orders {
+        v1 = v1.merge(orders_dispatch::router(svc, domains.jwt.clone()));
         has_v1 = true;
     }
     if let Some(svc) = domains.partner {
@@ -328,6 +335,13 @@ async fn main() -> Result<(), AppError> {
         .as_ref()
         .map(|pool| Arc::new(CatalogService { pool: pool.clone() }));
 
+    let orders_service = catalog_service.as_ref().map(|cat| {
+        Arc::new(OrdersService {
+            pool: cat.pool.clone(),
+            catalog: (**cat).clone(),
+        })
+    });
+
     let maps_service = match (&state.db, &state.redis) {
         (Some(pool), Some(redis)) => Some(Arc::new(MapsProxyService {
             pool: pool.clone(),
@@ -364,6 +378,7 @@ async fn main() -> Result<(), AppError> {
             identity: identity_service,
             catalog: catalog_service,
             maps: maps_service,
+            orders: orders_service,
             partner: partner_service,
             trust_ops: trust_ops_service,
             jwt,
@@ -417,6 +432,7 @@ mod tests {
             identity: None,
             catalog: None,
             maps: None,
+            orders: None,
             partner: None,
             trust_ops: None,
             jwt: JwtKeys::generate_ephemeral().unwrap(),
@@ -496,6 +512,8 @@ mod tests {
         assert!(text.contains("/v1/maps/search"));
         assert!(text.contains("/v1/maps/reverse"));
         assert!(text.contains("/v1/maps/route"));
+        assert!(text.contains("/v1/customer/orders"));
+        assert!(text.contains("/v1/mitra/offers/{id}/accept"));
     }
 
     #[tokio::test]

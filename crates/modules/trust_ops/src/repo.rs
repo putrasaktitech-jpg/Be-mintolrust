@@ -75,3 +75,24 @@ pub async fn list_remote_configs(pool: &PgPool) -> AppResult<Vec<RemoteConfigRow
     .await?;
     Ok(rows)
 }
+
+/// Menulis event ke tabel `trust_ops.outbox_events` di dalam transaksi DB pemanggil
+/// agar perubahan state bisnis dan antrean worker bersifat atomik (Transactional Outbox).
+pub async fn insert_outbox_event_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    topic: &str,
+    priority: &str,
+    payload_json: &Value,
+) -> AppResult<Uuid> {
+    let id: Uuid = sqlx::query_scalar(
+        "INSERT INTO trust_ops.outbox_events (topic, priority, payload_json, status)
+         VALUES ($1, $2, $3, 'PENDING')
+         RETURNING id",
+    )
+    .bind(topic)
+    .bind(priority)
+    .bind(payload_json)
+    .fetch_one(&mut **tx)
+    .await?;
+    Ok(id)
+}

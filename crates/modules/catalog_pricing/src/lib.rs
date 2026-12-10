@@ -13,6 +13,9 @@ pub use calculator::{
 };
 pub use maps_service::MapsProxyService;
 pub use routes::{CatalogApiDoc, MapsApiDoc, maps_router, router};
-pub use service::CatalogService;
+pub use service::{
+    CatalogService, QuoteDto, QuoteItemInput, QuoteRequestInput, ServiceMeta,
+    get_active_service_meta,
+};
 
 pub const DOMAIN: &str = "catalog_pricing";
