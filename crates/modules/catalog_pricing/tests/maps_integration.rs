@@ -68,7 +68,13 @@ impl MapsProvider for CountingMapsProvider {
     }
 }
 
-async fn setup_maps_app(district_override: Option<String>) -> (axum::Router, Arc<AtomicUsize>) {
+async fn setup_maps_app(
+    district_override: Option<String>,
+) -> (
+    axum::Router,
+    Arc<AtomicUsize>,
+    redis::aio::ConnectionManager,
+) {
     let config = AppConfig::from_env().unwrap();
     let db_url = config.database_url.expect("DATABASE_URL wajib ada");
     let redis_url = config.redis_url.expect("REDIS_URL wajib ada");
@@ -86,14 +92,18 @@ async fn setup_maps_app(district_override: Option<String>) -> (axum::Router, Arc
     let hits = Arc::new(AtomicUsize::new(0));
     let svc = Arc::new(MapsProxyService {
         pool,
-        redis,
+        redis: redis.clone(),
         maps: Arc::new(CountingMapsProvider {
             hits: Arc::clone(&hits),
             district_override,
         }),
     });
 
-    (axum::Router::new().nest("/v1", maps_router(svc)), hits)
+    (
+        axum::Router::new().nest("/v1", maps_router(svc)),
+        hits,
+        redis,
+    )
 }
 
 async fn get_json(app: &axum::Router, uri: &str) -> (StatusCode, Value) {
@@ -112,7 +122,7 @@ async fn get_json(app: &axum::Router, uri: &str) -> (StatusCode, Value) {
 #[tokio::test]
 #[ignore = "Memerlukan PostgreSQL dan Redis Docker lokal aktif"]
 async fn maps_second_request_served_from_redis_zero_google_hits() {
-    let (app, hits) = setup_maps_app(Some("Kec. Kebayoran Baru".to_owned())).await;
+    let (app, hits, mut redis) = setup_maps_app(Some("Kec. Kebayoran Baru".to_owned())).await;
     let unique_q = format!("Senopati%20{}", &Uuid::new_v4().to_string()[..6]);
 
     // 1. Search pertama -> hit Google 1x, kedua -> Redis (cached = true, hit tetap 1)
@@ -131,6 +141,15 @@ async fn maps_second_request_served_from_redis_zero_google_hits() {
     let offset = (Uuid::new_v4().as_u128() % 900) as f64 / 1_000_000.0;
     let lat = -6.2442 + offset;
     let lng = 106.7989 + offset;
+
+    let rev_key = format!("maps:rev:{lat:.4}:{lng:.4}");
+    let route_key = format!("maps:route:{lat:.4}:{lng:.4}:-6.2261:106.8510");
+    let _: i64 = redis::cmd("DEL")
+        .arg(&rev_key)
+        .arg(&route_key)
+        .query_async(&mut redis)
+        .await
+        .unwrap();
 
     let (st_rev1, rev1) = get_json(&app, &format!("/v1/maps/reverse?lat={lat}&lng={lng}")).await;
     assert_eq!(st_rev1, StatusCode::OK);
@@ -170,11 +189,17 @@ async fn maps_second_request_served_from_redis_zero_google_hits() {
 #[tokio::test]
 #[ignore = "Memerlukan PostgreSQL dan Redis Docker lokal aktif"]
 async fn reverse_geocode_falls_back_to_postgis_when_district_name_missing() {
-    let (app, _) = setup_maps_app(None).await;
+    let (app, _, mut redis) = setup_maps_app(None).await;
     // Koordinat dekat Tebet (-6.2261, 106.8510) dengan variasi unik
     let offset = (Uuid::new_v4().as_u128() % 500) as f64 / 1_000_000.0;
     let lat = -6.2261 + offset;
     let lng = 106.8510 + offset;
+    let rev_key = format!("maps:rev:{lat:.4}:{lng:.4}");
+    let _: i64 = redis::cmd("DEL")
+        .arg(&rev_key)
+        .query_async(&mut redis)
+        .await
+        .unwrap();
 
     let (st, res) = get_json(&app, &format!("/v1/maps/reverse?lat={lat}&lng={lng}")).await;
     assert_eq!(st, StatusCode::OK);

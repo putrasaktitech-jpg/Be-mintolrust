@@ -6,3 +6,26 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+adapters.workspace = true
+axum.workspace = true
+chrono.workspace = true
+futures-util = "0.3"
+identity.workspace = true
+orders_dispatch.workspace = true
+partner.workspace = true
+redis.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+shared.workspace = true
+sqlx.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+utoipa.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+catalog_pricing.workspace = true
+tokio-tungstenite = "0.29"
+tower = { version = "0.5", features = ["util"] }

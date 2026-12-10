@@ -11,6 +11,7 @@ pub mod service;
 
 pub use jwt::{AuthUser, JwtKeys};
 pub use rate_limit::OtpRateLimitConfig;
+pub use repo::list_push_tokens_for_account;
 pub use routes::{IdentityApiDoc, router};
 pub use service::{IdentityConfig, IdentityService, verify_account_pin};
 

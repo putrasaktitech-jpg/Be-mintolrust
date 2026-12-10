@@ -483,3 +483,16 @@ pub async fn delete_device(pool: &PgPool, account_id: Uuid, push_token: &str) ->
         .await?;
     Ok(())
 }
+
+pub async fn list_push_tokens_for_account(
+    pool: &PgPool,
+    account_id: Uuid,
+) -> AppResult<Vec<String>> {
+    let rows = sqlx::query_scalar::<_, String>(
+        "SELECT push_token FROM identity.devices WHERE account_id = $1 ORDER BY updated_at DESC",
+    )
+    .bind(account_id)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows)
+}

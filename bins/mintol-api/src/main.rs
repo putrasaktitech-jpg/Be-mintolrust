@@ -1,15 +1,17 @@
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 
 use adapters::{
-    ApiCoIdEkyc, CitcallOtpSender, EkycProvider, FallbackOtpSender, GoogleMapsClient,
-    LocalMockEkycProvider, LocalMockMapsProvider, LocalMockObjectStorage, LogOtpSender,
-    MapsProvider, MetaWaOtpSender, ObjectStorage, OtpSender, R2ObjectStorage,
+    ApiCoIdEkyc, CitcallOtpSender, EkycProvider, FallbackOtpSender, FcmPushProvider,
+    GoogleMapsClient, LocalMockEkycProvider, LocalMockMapsProvider, LocalMockObjectStorage,
+    LogOtpSender, LogPushProvider, MapsProvider, MetaWaOtpSender, ObjectStorage, OtpSender,
+    PushProvider, R2ObjectStorage,
 };
 use axum::{Json, Router, extract::State, http::StatusCode, response::IntoResponse, routing::get};
 use catalog_pricing::{CatalogApiDoc, CatalogService, MapsApiDoc, MapsProxyService};
 use identity::{IdentityApiDoc, IdentityConfig, IdentityService, JwtKeys, OtpRateLimitConfig};
 use orders_dispatch::{OrdersApiDoc, OrdersService};
 use partner::{PartnerApiDoc, PartnerService};
+use realtime_comms::{RealtimeApiDoc, RealtimeHub, RealtimeService};
 use serde::Serialize;
 use shared::{AppConfig, AppError, init_tracing};
 use sqlx::{PgPool, migrate::Migrator, postgres::PgPoolOptions};
@@ -22,6 +24,7 @@ static MIGRATOR: Migrator = sqlx::migrate!("../../migrations");
 #[derive(Clone)]
 struct AppState {
     db: Option<PgPool>,
+    redis_client: Option<redis::Client>,
     redis: Option<redis::aio::ConnectionManager>,
 }
 
@@ -115,6 +118,7 @@ async fn openapi_json() -> Json<utoipa::openapi::OpenApi> {
     doc.merge(MapsApiDoc::openapi());
     doc.merge(OrdersApiDoc::openapi());
     doc.merge(PartnerApiDoc::openapi());
+    doc.merge(RealtimeApiDoc::openapi());
     doc.merge(TrustOpsApiDoc::openapi());
     Json(doc)
 }
@@ -197,12 +201,34 @@ fn build_maps_provider(config: &AppConfig) -> Arc<dyn MapsProvider> {
     }
 }
 
+fn build_push_provider() -> Arc<dyn PushProvider> {
+    match (
+        std::env::var("FCM_ENDPOINT").ok().filter(|v| !v.is_empty()),
+        std::env::var("FCM_AUTH_TOKEN")
+            .ok()
+            .filter(|v| !v.is_empty()),
+    ) {
+        (Some(endpoint), Some(token)) => match FcmPushProvider::new(endpoint, token) {
+            Ok(client) => Arc::new(client),
+            Err(err) => {
+                tracing::warn!(error = %err, "gagal inisialisasi FcmPushProvider, pakai LogPushProvider");
+                Arc::new(LogPushProvider)
+            }
+        },
+        _ => {
+            tracing::warn!("FCM_ENDPOINT belum diisi; memakai LogPushProvider (khusus dev)");
+            Arc::new(LogPushProvider)
+        }
+    }
+}
+
 struct DomainRouters {
     identity: Option<Arc<IdentityService>>,
     catalog: Option<Arc<CatalogService>>,
     maps: Option<Arc<MapsProxyService>>,
     orders: Option<Arc<OrdersService>>,
     partner: Option<Arc<PartnerService>>,
+    realtime: Option<Arc<RealtimeService>>,
     trust_ops: Option<Arc<TrustOpsService>>,
     jwt: JwtKeys,
 }
@@ -229,6 +255,10 @@ fn build_router(state: Arc<AppState>, domains: DomainRouters) -> Router {
     }
     if let Some(svc) = domains.partner {
         v1 = v1.merge(partner::router(svc, domains.jwt.clone()));
+        has_v1 = true;
+    }
+    if let Some(svc) = domains.realtime {
+        v1 = v1.merge(realtime_comms::router(svc, domains.jwt.clone()));
         has_v1 = true;
     }
     if let Some(svc) = domains.trust_ops {
@@ -272,24 +302,28 @@ async fn connect_dependencies(config: &AppConfig) -> Result<AppState, AppError> 
         None => None,
     };
 
-    let redis = match &config.redis_url {
+    let (redis_client, redis) = match &config.redis_url {
         Some(url) => match redis::Client::open(url.as_str()) {
-            Ok(client) => match redis::aio::ConnectionManager::new(client).await {
-                Ok(manager) => Some(manager),
+            Ok(client) => match redis::aio::ConnectionManager::new(client.clone()).await {
+                Ok(manager) => (Some(client), Some(manager)),
                 Err(err) => {
                     tracing::warn!(error = %err, "redis connection manager gagal dibuat saat startup");
-                    None
+                    (Some(client), None)
                 }
             },
             Err(err) => {
                 tracing::warn!(error = %err, "format REDIS_URL tidak valid");
-                None
+                (None, None)
             }
         },
-        None => None,
+        None => (None, None),
     };
 
-    Ok(AppState { db, redis })
+    Ok(AppState {
+        db,
+        redis_client,
+        redis,
+    })
 }
 
 async fn shutdown_signal() {
@@ -361,6 +395,19 @@ async fn main() -> Result<(), AppError> {
         })
     });
 
+    let realtime_service = match (&state.db, &state.redis_client, &state.redis) {
+        (Some(pool), Some(redis_client), Some(redis)) => {
+            let hub = RealtimeHub::new(redis_client.clone(), redis.clone());
+            drop(hub.spawn_pubsub_listener());
+            Some(Arc::new(RealtimeService {
+                pool: pool.clone(),
+                hub,
+                push: build_push_provider(),
+            }))
+        }
+        _ => None,
+    };
+
     let trust_ops_service = state.db.as_ref().map(|pool| {
         Arc::new(TrustOpsService {
             pool: pool.clone(),
@@ -380,6 +427,7 @@ async fn main() -> Result<(), AppError> {
             maps: maps_service,
             orders: orders_service,
             partner: partner_service,
+            realtime: realtime_service,
             trust_ops: trust_ops_service,
             jwt,
         },
@@ -434,6 +482,7 @@ mod tests {
             maps: None,
             orders: None,
             partner: None,
+            realtime: None,
             trust_ops: None,
             jwt: JwtKeys::generate_ephemeral().unwrap(),
         }
@@ -443,6 +492,7 @@ mod tests {
     async fn health_endpoint_returns_ok() {
         let state = Arc::new(AppState {
             db: None,
+            redis_client: None,
             redis: None,
         });
         let app = build_router(state, empty_domains());
@@ -464,6 +514,7 @@ mod tests {
     async fn health_ready_returns_503_when_dependencies_missing() {
         let state = Arc::new(AppState {
             db: None,
+            redis_client: None,
             redis: None,
         });
         let app = build_router(state, empty_domains());
@@ -485,6 +536,7 @@ mod tests {
     async fn openapi_endpoint_includes_all_v1_paths() {
         let state = Arc::new(AppState {
             db: None,
+            redis_client: None,
             redis: None,
         });
         let app = build_router(state, empty_domains());
@@ -514,6 +566,9 @@ mod tests {
         assert!(text.contains("/v1/maps/route"));
         assert!(text.contains("/v1/customer/orders"));
         assert!(text.contains("/v1/mitra/offers/{id}/accept"));
+        assert!(text.contains("/v1/orders/{id}/messages"));
+        assert!(text.contains("/v1/orders/{id}/location"));
+        assert!(text.contains("/v1/notifications"));
     }
 
     #[tokio::test]
