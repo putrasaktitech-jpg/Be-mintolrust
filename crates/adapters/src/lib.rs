@@ -14,6 +14,11 @@ pub mod r2_storage;
 pub mod wa_meta;
 
 pub use citcall::CitcallOtpSender;
+pub use doku::{
+    CheckoutResult, CreateCheckoutInput, DisbursementInput, DisbursementResult, DokuSnapClient,
+    LocalSimulatorPaymentProvider, PaymentInquiryStatus, build_snap_symmetric_string_to_sign,
+    sign_snap_hmac_sha512,
+};
 pub use ekyc_apicoid::{ApiCoIdEkyc, EkycVerifyInput, EkycVerifyResult, LocalMockEkycProvider};
 pub use gmaps::{
     GoogleMapsClient, LocalMockMapsProvider, MapPlaceSuggestion, MapReverseResult, MapRouteResult,
@@ -84,8 +89,18 @@ impl OtpSender for FallbackOtpSender {
     }
 }
 
+#[async_trait]
 pub trait PaymentProvider: Send + Sync {
     fn provider_name(&self) -> &'static str;
+    async fn create_checkout(&self, input: CreateCheckoutInput) -> AppResult<CheckoutResult>;
+    async fn verify_webhook_signature(
+        &self,
+        timestamp: &str,
+        body_bytes: &[u8],
+        signature_b64: &str,
+    ) -> AppResult<()>;
+    async fn re_inquire(&self, external_ref: &str) -> AppResult<PaymentInquiryStatus>;
+    async fn disburse_bifast(&self, input: DisbursementInput) -> AppResult<DisbursementResult>;
 }
 
 #[async_trait]

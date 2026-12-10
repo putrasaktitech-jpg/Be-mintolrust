@@ -1,14 +1,16 @@
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 
 use adapters::{
-    ApiCoIdEkyc, CitcallOtpSender, EkycProvider, FallbackOtpSender, FcmPushProvider,
-    GoogleMapsClient, LocalMockEkycProvider, LocalMockMapsProvider, LocalMockObjectStorage,
-    LogOtpSender, LogPushProvider, MapsProvider, MetaWaOtpSender, ObjectStorage, OtpSender,
-    PushProvider, R2ObjectStorage,
+    ApiCoIdEkyc, CitcallOtpSender, DokuSnapClient, EkycProvider, FallbackOtpSender,
+    FcmPushProvider, GoogleMapsClient, LocalMockEkycProvider, LocalMockMapsProvider,
+    LocalMockObjectStorage, LocalSimulatorPaymentProvider, LogOtpSender, LogPushProvider,
+    MapsProvider, MetaWaOtpSender, ObjectStorage, OtpSender, PaymentProvider, PushProvider,
+    R2ObjectStorage,
 };
 use axum::{Json, Router, extract::State, http::StatusCode, response::IntoResponse, routing::get};
 use catalog_pricing::{CatalogApiDoc, CatalogService, MapsApiDoc, MapsProxyService};
 use identity::{IdentityApiDoc, IdentityConfig, IdentityService, JwtKeys, OtpRateLimitConfig};
+use ledger_payments::{LedgerApiDoc, LedgerService};
 use orders_dispatch::{OrdersApiDoc, OrdersService};
 use partner::{PartnerApiDoc, PartnerService};
 use realtime_comms::{RealtimeApiDoc, RealtimeHub, RealtimeService};
@@ -119,6 +121,7 @@ async fn openapi_json() -> Json<utoipa::openapi::OpenApi> {
     doc.merge(OrdersApiDoc::openapi());
     doc.merge(PartnerApiDoc::openapi());
     doc.merge(RealtimeApiDoc::openapi());
+    doc.merge(LedgerApiDoc::openapi());
     doc.merge(TrustOpsApiDoc::openapi());
     Json(doc)
 }
@@ -222,6 +225,42 @@ fn build_push_provider() -> Arc<dyn PushProvider> {
     }
 }
 
+fn build_payment_provider() -> Arc<dyn PaymentProvider> {
+    let base_url = std::env::var("DOKU_BASE_URL")
+        .ok()
+        .filter(|v| !v.is_empty());
+    let client_id = std::env::var("DOKU_CLIENT_ID")
+        .ok()
+        .filter(|v| !v.is_empty());
+    let secret_key = std::env::var("DOKU_SECRET_KEY")
+        .ok()
+        .filter(|v| !v.is_empty());
+    let priv_pem = std::env::var("DOKU_PRIVATE_KEY_PEM")
+        .ok()
+        .filter(|v| !v.is_empty());
+    let pub_pem = std::env::var("DOKU_PUBLIC_KEY_PEM")
+        .ok()
+        .filter(|v| !v.is_empty());
+
+    match (base_url, client_id, secret_key, priv_pem) {
+        (Some(url), Some(cid), Some(sec), Some(priv_key)) => {
+            match DokuSnapClient::new(url, cid, sec, priv_key, pub_pem) {
+                Ok(client) => Arc::new(client),
+                Err(err) => {
+                    tracing::warn!(error = %err, "gagal inisialisasi DokuSnapClient, pakai simulator");
+                    Arc::new(LocalSimulatorPaymentProvider::default())
+                }
+            }
+        }
+        _ => {
+            tracing::warn!(
+                "DOKU_BASE_URL/credentials belum lengkap; memakai LocalSimulatorPaymentProvider (khusus dev)"
+            );
+            Arc::new(LocalSimulatorPaymentProvider::default())
+        }
+    }
+}
+
 struct DomainRouters {
     identity: Option<Arc<IdentityService>>,
     catalog: Option<Arc<CatalogService>>,
@@ -229,6 +268,7 @@ struct DomainRouters {
     orders: Option<Arc<OrdersService>>,
     partner: Option<Arc<PartnerService>>,
     realtime: Option<Arc<RealtimeService>>,
+    ledger: Option<Arc<LedgerService>>,
     trust_ops: Option<Arc<TrustOpsService>>,
     jwt: JwtKeys,
 }
@@ -259,6 +299,10 @@ fn build_router(state: Arc<AppState>, domains: DomainRouters) -> Router {
     }
     if let Some(svc) = domains.realtime {
         v1 = v1.merge(realtime_comms::router(svc, domains.jwt.clone()));
+        has_v1 = true;
+    }
+    if let Some(svc) = domains.ledger {
+        v1 = v1.merge(ledger_payments::router(svc, domains.jwt.clone()));
         has_v1 = true;
     }
     if let Some(svc) = domains.trust_ops {
@@ -408,6 +452,13 @@ async fn main() -> Result<(), AppError> {
         _ => None,
     };
 
+    let ledger_service = state.db.as_ref().map(|pool| {
+        Arc::new(LedgerService {
+            pool: pool.clone(),
+            payment: build_payment_provider(),
+        })
+    });
+
     let trust_ops_service = state.db.as_ref().map(|pool| {
         Arc::new(TrustOpsService {
             pool: pool.clone(),
@@ -428,6 +479,7 @@ async fn main() -> Result<(), AppError> {
             orders: orders_service,
             partner: partner_service,
             realtime: realtime_service,
+            ledger: ledger_service,
             trust_ops: trust_ops_service,
             jwt,
         },
@@ -483,6 +535,7 @@ mod tests {
             orders: None,
             partner: None,
             realtime: None,
+            ledger: None,
             trust_ops: None,
             jwt: JwtKeys::generate_ephemeral().unwrap(),
         }
@@ -569,6 +622,10 @@ mod tests {
         assert!(text.contains("/v1/orders/{id}/messages"));
         assert!(text.contains("/v1/orders/{id}/location"));
         assert!(text.contains("/v1/notifications"));
+        assert!(text.contains("/v1/customer/orders/{id}/pay"));
+        assert!(text.contains("/v1/webhooks/doku"));
+        assert!(text.contains("/v1/mitra/wallet"));
+        assert!(text.contains("/v1/admin/reconciliation"));
     }
 
     #[tokio::test]

@@ -1,4 +1,13 @@
 //! Domain `ledger_payments`: Double-Entry Ledger, DOKU Checkout/Webhook, Batch Payout & Rekonsiliasi Harian.
 //! Aturan DOMA: seluruh mutasi uang wajib melalui jurnal berpasangan dan `IdempotencyKey`.
 
+pub mod ledger;
+pub mod repo;
+pub mod routes;
+pub mod service;
+
+pub use ledger::{LedgerPosting, build_order_payment_postings, post_balanced_journal_tx};
+pub use routes::{LedgerApiDoc, router};
+pub use service::LedgerService;
+
 pub const DOMAIN: &str = "ledger_payments";

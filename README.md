@@ -12,7 +12,8 @@ Backend produksi **Mintol** (*Modular Monolith* 7 domain) menggunakan Rust (`Axu
 - [ ] **`E1-5`** — **Seluruh BE Sprint 1 (`E1-1`..`E1-4`) selesai! Sekarang siap 100% bikin & sambungkan repo FE (`mintol-app` dari `Krayo-app`)!**
 - [x] **`E2-1`** — Modul `orders_dispatch` (State Machine, Geo-Matching 4 tahap, Atomic Accept Lock, PIN 4 digit + Foto Before/After, Extras, Reschedule/Cancel/Tunggakan, Rating & Garansi)
 - [x] **`E2-2`** — Modul `realtime_comms` (WebSocket `/v1/ws` + Redis Pub/Sub lintas-node, Filter Sensor Chat Anti-Bypass, Push FCM/APNs & Inbox Notifikasi)
-- [ ] **`E2-3` .. `E2-4`** — Sprint 2 BE (`ledger_payments` DOKU + Double-Entry, `mintol-worker` + Gemini)
+- [x] **`E2-3`** — Modul `ledger_payments` (DOKU SNAP RSA/HMAC + Simulator, Double-Entry Ledger *append-only* idempoten, Payout BI-Fast Cooldown 24j & Rekonsiliasi Harian)
+- [ ] **`E2-4`** — Worker latar `mintol-worker` (`trust_ops.outbox_events` priority queue, AI Gemini Flash-Lite Proof/Diagnosa & fallback aturan, retention cron)
 
 ## Struktur Workspace
 - `bins/mintol-api` — HTTP REST API & WebSocket Gateway (`utoipa` OpenAPI `/openapi.json`, `/health`, `/health/ready`)
@@ -66,3 +67,4 @@ cargo audit --file Cargo.lock
 - Dokumentasi Mitra, 535 Impor, e-KYC & Rekening (`E1-2`): [docs/API-PARTNER.md](docs/API-PARTNER.md)
 - Dokumentasi Order & Dispatch (`E2-1`): [docs/API-ORDERS.md](docs/API-ORDERS.md)
 - Dokumentasi Realtime WebSocket, Chat & Push (`E2-2`): [docs/API-REALTIME.md](docs/API-REALTIME.md)
+- Dokumentasi Pembayaran DOKU & Double-Entry Ledger (`E2-3`): [docs/API-LEDGER-PAYMENTS.md](docs/API-LEDGER-PAYMENTS.md)

@@ -9,8 +9,8 @@ pub mod service;
 pub use repo::MatchedCandidateRow;
 pub use routes::{PartnerApiDoc, router};
 pub use service::{
-    PartnerService, can_receive_payout, get_mitra_id_for_account, match_candidates_for_order,
-    penalize_mitra_quality,
+    PartnerService, VerifiedPayoutBankDto, can_receive_payout, get_mitra_id_for_account,
+    get_verified_payout_bank, match_candidates_for_order, penalize_mitra_quality,
 };
 
 pub const DOMAIN: &str = "partner";

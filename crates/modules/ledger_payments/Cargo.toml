@@ -6,3 +6,24 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+adapters.workspace = true
+axum.workspace = true
+catalog_pricing.workspace = true
+chrono.workspace = true
+identity.workspace = true
+orders_dispatch.workspace = true
+partner.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+shared.workspace = true
+sqlx.workspace = true
+tracing.workspace = true
+trust_ops.workspace = true
+utoipa.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true
+tower = { version = "0.5", features = ["util"] }

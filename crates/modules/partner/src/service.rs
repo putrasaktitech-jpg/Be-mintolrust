@@ -455,9 +455,26 @@ impl PartnerService {
     }
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct VerifiedPayoutBankDto {
+    pub bank_code: String,
+    pub account_number: String,
+    pub account_number_masked: String,
+    pub holder_name: String,
+}
+
 /// Fungsi publik lintas-modul (Aturan DOMA) untuk `ledger_payments`:
 /// memastikan mitra memiliki rekening aktif dan tidak sedang dalam masa `cooldown 24 jam`.
 pub async fn can_receive_payout(pool: &PgPool, mitra_id: Uuid) -> AppResult<()> {
+    let _ = get_verified_payout_bank(pool, mitra_id).await?;
+    Ok(())
+}
+
+/// Mengambil detail rekening pencairan mitra yang sudah lolos cek `cooldown 24 jam`.
+pub async fn get_verified_payout_bank(
+    pool: &PgPool,
+    mitra_id: Uuid,
+) -> AppResult<VerifiedPayoutBankDto> {
     let bank = repo::find_active_bank_account(pool, mitra_id)
         .await?
         .ok_or_else(|| {
@@ -470,7 +487,14 @@ pub async fn can_receive_payout(pool: &PgPool, mitra_id: Uuid) -> AppResult<()> 
                 .to_owned(),
         ));
     }
-    Ok(())
+
+    let masked = mask_account_number(&bank.account_number);
+    Ok(VerifiedPayoutBankDto {
+        bank_code: bank.bank_code,
+        account_number: bank.account_number,
+        account_number_masked: masked,
+        holder_name: bank.holder_name,
+    })
 }
 
 /// Fungsi publik DOMA untuk `orders_dispatch` mengambil ID mitra dari `account_id` yang login.
