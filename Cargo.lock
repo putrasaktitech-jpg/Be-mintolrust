@@ -7,15 +7,19 @@ name = "adapters"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "base64 0.22.1",
  "chrono",
  "hex",
  "hmac",
  "reqwest",
+ "ring",
  "serde",
+ "serde_json",
  "sha2",
  "shared",
  "tokio",
  "tracing",
+ "uuid",
 ]
 
 [[package]]
@@ -1066,6 +1070,25 @@ dependencies = [
 [[package]]
 name = "ledger_payments"
 version = "0.1.0"
+dependencies = [
+ "adapters",
+ "axum",
+ "catalog_pricing",
+ "chrono",
+ "identity",
+ "orders_dispatch",
+ "partner",
+ "serde",
+ "serde_json",
+ "shared",
+ "sqlx",
+ "tokio",
+ "tower",
+ "tracing",
+ "trust_ops",
+ "utoipa",
+ "uuid",
+]
 
 [[package]]
 name = "libc"
@@ -1194,9 +1217,14 @@ dependencies = [
 name = "mintol-worker"
 version = "0.1.0"
 dependencies = [
+ "adapters",
+ "identity",
+ "orders_dispatch",
  "shared",
+ "sqlx",
  "tokio",
  "tracing",
+ "trust_ops",
 ]
 
 [[package]]
@@ -1635,6 +1663,27 @@ dependencies = [
 [[package]]
 name = "realtime_comms"
 version = "0.1.0"
+dependencies = [
+ "adapters",
+ "axum",
+ "catalog_pricing",
+ "chrono",
+ "futures-util",
+ "identity",
+ "orders_dispatch",
+ "partner",
+ "redis",
+ "serde",
+ "serde_json",
+ "shared",
+ "sqlx",
+ "tokio",
+ "tokio-tungstenite",
+ "tower",
+ "tracing",
+ "utoipa",
+ "uuid",
+]
 
 [[package]]
 name = "redis"
@@ -2593,13 +2642,17 @@ version = "0.1.0"
 dependencies = [
  "adapters",
  "axum",
+ "catalog_pricing",
+ "chrono",
  "identity",
+ "orders_dispatch",
  "serde",
  "serde_json",
  "shared",
  "sqlx",
  "tokio",
  "tower",
+ "tracing",
  "utoipa",
  "uuid",
 ]
