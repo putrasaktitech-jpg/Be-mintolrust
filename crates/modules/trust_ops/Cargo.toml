@@ -10,14 +10,18 @@ workspace = true
 [dependencies]
 adapters.workspace = true
 axum.workspace = true
+chrono.workspace = true
 identity.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 shared.workspace = true
 sqlx.workspace = true
+tracing.workspace = true
 utoipa.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+catalog_pricing.workspace = true
+orders_dispatch.workspace = true
 tokio.workspace = true
 tower = { version = "0.5", features = ["util"] }

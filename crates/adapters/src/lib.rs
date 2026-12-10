@@ -20,6 +20,10 @@ pub use doku::{
     sign_snap_hmac_sha512,
 };
 pub use ekyc_apicoid::{ApiCoIdEkyc, EkycVerifyInput, EkycVerifyResult, LocalMockEkycProvider};
+pub use gemini::{
+    DiagnosisTurnInput, DiagnosisTurnResult, GeminiFlashLiteClient, ProofJudgmentInput,
+    ProofJudgmentResult, ResilientAiProvider, RuleBasedAiFallback,
+};
 pub use gmaps::{
     GoogleMapsClient, LocalMockMapsProvider, MapPlaceSuggestion, MapReverseResult, MapRouteResult,
 };
@@ -127,8 +131,12 @@ pub trait MapsProvider: Send + Sync {
     ) -> AppResult<MapRouteResult>;
 }
 
+#[async_trait]
 pub trait AiVisionProvider: Send + Sync {
     fn provider_name(&self) -> &'static str;
+    async fn judge_work_photo(&self, input: ProofJudgmentInput) -> AppResult<ProofJudgmentResult>;
+    async fn diagnose_complaint(&self, input: DiagnosisTurnInput)
+    -> AppResult<DiagnosisTurnResult>;
 }
 
 pub trait ObjectStorage: Send + Sync {

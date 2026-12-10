@@ -8,6 +8,11 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+adapters.workspace = true
+identity.workspace = true
+orders_dispatch.workspace = true
 shared.workspace = true
+sqlx.workspace = true
 tokio.workspace = true
 tracing.workspace = true
+trust_ops.workspace = true

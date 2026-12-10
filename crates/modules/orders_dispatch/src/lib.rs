@@ -7,7 +7,8 @@ pub mod service;
 pub mod state_machine;
 
 pub use repo::{
-    find_order_by_id, mark_cancellation_fee_paid_tx, mark_order_completed_tx, mark_tip_paid_tx,
+    expire_stale_searching_orders, find_order_by_id, mark_cancellation_fee_paid_tx,
+    mark_order_completed_tx, mark_tip_paid_tx, set_order_photo_ai_verdict,
 };
 pub use routes::{OrdersApiDoc, router};
 pub use service::OrdersService;

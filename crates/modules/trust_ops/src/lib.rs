@@ -1,10 +1,12 @@
 //! Domain `trust_ops`: Media R2, AI Gemini Proof/Diagnosa, `outbox_events`, `remote_configs`, Tiket CS & Audit Log.
 //! Aturan DOMA: hanya modul ini yang boleh mengakses tabel milik domain `trust_ops`.
 
+pub mod outbox;
 pub mod repo;
 pub mod routes;
 pub mod service;
 
+pub use outbox::{WorkerDeps, process_next_outbox_event};
 pub use repo::insert_outbox_event_tx;
 pub use routes::{TrustOpsApiDoc, router};
 pub use service::{StorageBuckets, TrustOpsService};

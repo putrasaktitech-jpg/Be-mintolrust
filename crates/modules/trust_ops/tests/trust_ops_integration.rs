@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use adapters::R2ObjectStorage;
+use adapters::{R2ObjectStorage, ResilientAiProvider};
 use axum::{
     body::{Body, to_bytes},
     http::{Method, Request, StatusCode},
@@ -35,6 +35,7 @@ async fn setup_app() -> (axum::Router, JwtKeys) {
             "TEST_AK",
             "TEST_SK",
         )),
+        ai: Arc::new(ResilientAiProvider::new(None)),
         buckets: StorageBuckets {
             kyc_bucket: "mintol-private-kyc".to_owned(),
             media_bucket: "mintol-job-media".to_owned(),

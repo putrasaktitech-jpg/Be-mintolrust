@@ -11,7 +11,9 @@ use shared::{AppResult, ErrorResponse};
 use utoipa::{OpenApi, ToSchema};
 use uuid::Uuid;
 
-use crate::service::{PresignUploadDto, PublicConfigDto, SignedDownloadDto, TrustOpsService};
+use crate::service::{
+    DiagnosisSessionDto, PresignUploadDto, PublicConfigDto, SignedDownloadDto, TrustOpsService,
+};
 
 #[derive(Clone)]
 pub struct TrustOpsRouterState {
@@ -32,6 +34,12 @@ pub struct PresignUploadBody {
     pub size_bytes: i64,
 }
 
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct DiagnosisBody {
+    pub session_id: Option<Uuid>,
+    pub complaint: String,
+}
+
 #[derive(Debug, Serialize, ToSchema)]
 pub struct UploadConfirmDto {
     pub media_id: Uuid,
@@ -40,13 +48,21 @@ pub struct UploadConfirmDto {
 
 #[derive(OpenApi)]
 #[openapi(
-    paths(presign_upload, confirm_upload, get_upload_url, get_config),
+    paths(
+        presign_upload,
+        confirm_upload,
+        get_upload_url,
+        get_config,
+        customer_diagnosis
+    ),
     components(schemas(
         PresignUploadBody,
         PresignUploadDto,
         UploadConfirmDto,
         SignedDownloadDto,
         PublicConfigDto,
+        DiagnosisBody,
+        DiagnosisSessionDto,
         ErrorResponse
     ))
 )]
@@ -57,6 +73,7 @@ pub fn router(service: Arc<TrustOpsService>, jwt: JwtKeys) -> Router {
 
     Router::new()
         .route("/config", get(get_config))
+        .route("/customer/diagnosis", post(customer_diagnosis))
         .route("/uploads/presign", post(presign_upload))
         .route("/uploads/{id}/confirm", post(confirm_upload))
         .route("/uploads/{id}/url", get(get_upload_url))
@@ -143,6 +160,28 @@ async fn get_upload_url(
     let res = state
         .service
         .signed_download_url(user.account_id, &user.role, id)
+        .await?;
+    Ok(Json(res))
+}
+
+#[utoipa::path(
+    post,
+    path = "/v1/customer/diagnosis",
+    tag = "ai_diagnosis",
+    request_body = DiagnosisBody,
+    responses(
+        (status = 200, description = "Rekomendasi layanan dari AI Gemini Flash-Lite atau rule fallback", body = DiagnosisSessionDto),
+        (status = 409, description = "Batas 2 giliran konsultasi AI tercapai", body = ErrorResponse)
+    )
+)]
+async fn customer_diagnosis(
+    State(state): State<TrustOpsRouterState>,
+    user: AuthUser,
+    Json(body): Json<DiagnosisBody>,
+) -> AppResult<Json<DiagnosisSessionDto>> {
+    let res = state
+        .service
+        .diagnose_customer_complaint(user.account_id, body.session_id, &body.complaint)
         .await?;
     Ok(Json(res))
 }

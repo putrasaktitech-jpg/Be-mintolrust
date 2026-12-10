@@ -909,3 +909,51 @@ pub async fn mark_cancellation_fee_paid_tx(
     .await?;
     Ok(())
 }
+
+/// Sweeper latar (`E2-4`): menandai order `SEARCHING` yang sudah melewati `search_expires_at` menjadi `EXPIRED`.
+pub async fn expire_stale_searching_orders(pool: &PgPool) -> AppResult<u64> {
+    let mut tx = pool.begin().await?;
+
+    let expired_ids: Vec<Uuid> = sqlx::query_scalar(
+        "UPDATE orders_dispatch.orders
+         SET status = 'EXPIRED', updated_at = NOW()
+         WHERE status = 'SEARCHING' AND search_expires_at < NOW()
+         RETURNING id",
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+
+    if !expired_ids.is_empty() {
+        sqlx::query(
+            "UPDATE orders_dispatch.order_offers
+             SET status = 'EXPIRED', responded_at = NOW()
+             WHERE order_id = ANY($1) AND status = 'PENDING'",
+        )
+        .bind(&expired_ids)
+        .execute(&mut *tx)
+        .await?;
+    }
+
+    tx.commit().await?;
+    Ok(expired_ids.len() as u64)
+}
+
+/// Fungsi lintas-modul untuk `trust_ops`/`mintol-worker` mencatat hasil verdict AI foto kerja.
+pub async fn set_order_photo_ai_verdict(
+    pool: &PgPool,
+    order_id: Uuid,
+    kind: &str,
+    verdict: &str,
+) -> AppResult<u64> {
+    let res = sqlx::query(
+        "UPDATE orders_dispatch.order_photos
+         SET ai_verdict = $3
+         WHERE order_id = $1 AND kind = $2",
+    )
+    .bind(order_id)
+    .bind(kind)
+    .bind(verdict)
+    .execute(pool)
+    .await?;
+    Ok(res.rows_affected())
+}

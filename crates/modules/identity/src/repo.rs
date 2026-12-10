@@ -496,3 +496,22 @@ pub async fn list_push_tokens_for_account(
     .await?;
     Ok(rows)
 }
+
+/// Cron retensi UU PDP (`E2-4`): membersihkan tantangan OTP kedaluwarsa dan refresh token yang sudah dicabut/kedaluwarsa.
+pub async fn purge_expired_otps_and_sessions(pool: &PgPool) -> AppResult<u64> {
+    let r1 = sqlx::query(
+        "DELETE FROM identity.otp_challenges WHERE expires_at < NOW() - INTERVAL '7 days'",
+    )
+    .execute(pool)
+    .await?;
+
+    let r2 = sqlx::query(
+        "DELETE FROM identity.refresh_tokens
+         WHERE (revoked_at IS NOT NULL AND revoked_at < NOW() - INTERVAL '30 days')
+            OR expires_at < NOW() - INTERVAL '30 days'",
+    )
+    .execute(pool)
+    .await?;
+
+    Ok(r1.rows_affected() + r2.rows_affected())
+}

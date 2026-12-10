@@ -76,6 +76,26 @@ pub async fn list_remote_configs(pool: &PgPool) -> AppResult<Vec<RemoteConfigRow
     Ok(rows)
 }
 
+#[derive(Debug, Clone, FromRow)]
+pub struct OutboxEventRow {
+    pub id: Uuid,
+    pub topic: String,
+    pub priority: String,
+    pub payload_json: Value,
+    pub attempts: i32,
+}
+
+#[derive(Debug, Clone, FromRow)]
+pub struct DiagnosisSessionRow {
+    pub id: Uuid,
+    pub account_id: Uuid,
+    pub engine: String,
+    pub entries_json: Value,
+    pub recommended_service: Option<String>,
+    pub ai_turns: i32,
+    pub prefill_json: Value,
+}
+
 /// Menulis event ke tabel `trust_ops.outbox_events` di dalam transaksi DB pemanggil
 /// agar perubahan state bisnis dan antrean worker bersifat atomik (Transactional Outbox).
 pub async fn insert_outbox_event_tx(
@@ -95,4 +115,161 @@ pub async fn insert_outbox_event_tx(
     .fetch_one(&mut **tx)
     .await?;
     Ok(id)
+}
+
+/// Mengambil 1 job paling prioritas (`CRITICAL > HIGH > NORMAL > LOW`) dengan `SKIP LOCKED`.
+pub async fn claim_next_outbox_event(pool: &PgPool) -> AppResult<Option<OutboxEventRow>> {
+    let mut tx = pool.begin().await?;
+
+    let row = sqlx::query_as::<_, OutboxEventRow>(
+        "SELECT id, topic, priority, payload_json, attempts
+         FROM trust_ops.outbox_events
+         WHERE status = 'PENDING' AND next_run_at <= NOW()
+         ORDER BY CASE priority
+             WHEN 'CRITICAL' THEN 1
+             WHEN 'HIGH' THEN 2
+             WHEN 'NORMAL' THEN 3
+             ELSE 4
+         END ASC, created_at ASC
+         LIMIT 1
+         FOR UPDATE SKIP LOCKED",
+    )
+    .fetch_optional(&mut *tx)
+    .await?;
+
+    if let Some(ref ev) = row {
+        sqlx::query(
+            "UPDATE trust_ops.outbox_events
+             SET status = 'PROCESSING', attempts = attempts + 1, updated_at = NOW()
+             WHERE id = $1",
+        )
+        .bind(ev.id)
+        .execute(&mut *tx)
+        .await?;
+    }
+
+    tx.commit().await?;
+    Ok(row)
+}
+
+pub async fn mark_outbox_done(pool: &PgPool, event_id: Uuid) -> AppResult<()> {
+    sqlx::query(
+        "UPDATE trust_ops.outbox_events
+         SET status = 'DONE', updated_at = NOW()
+         WHERE id = $1",
+    )
+    .bind(event_id)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+pub async fn schedule_outbox_retry(
+    pool: &PgPool,
+    event_id: Uuid,
+    current_attempts: i32,
+    err_msg: &str,
+) -> AppResult<()> {
+    if current_attempts >= 5 {
+        sqlx::query(
+            "UPDATE trust_ops.outbox_events
+             SET status = 'DEAD', last_error = $2, updated_at = NOW()
+             WHERE id = $1",
+        )
+        .bind(event_id)
+        .bind(err_msg)
+        .execute(pool)
+        .await?;
+    } else {
+        let backoff_secs = i64::from(current_attempts.max(1)) * 15;
+        sqlx::query(
+            "UPDATE trust_ops.outbox_events
+             SET status = 'PENDING',
+                 last_error = $2,
+                 next_run_at = NOW() + ($3 * INTERVAL '1 second'),
+                 updated_at = NOW()
+             WHERE id = $1",
+        )
+        .bind(event_id)
+        .bind(err_msg)
+        .bind(backoff_secs)
+        .execute(pool)
+        .await?;
+    }
+    Ok(())
+}
+
+pub async fn find_diagnosis_session(
+    pool: &PgPool,
+    session_id: Uuid,
+    account_id: Uuid,
+) -> AppResult<Option<DiagnosisSessionRow>> {
+    let row = sqlx::query_as::<_, DiagnosisSessionRow>(
+        "SELECT id, account_id, engine, entries_json, recommended_service, ai_turns, prefill_json
+         FROM trust_ops.diagnosis_sessions
+         WHERE id = $1 AND account_id = $2",
+    )
+    .bind(session_id)
+    .bind(account_id)
+    .fetch_optional(pool)
+    .await?;
+    Ok(row)
+}
+
+pub async fn create_diagnosis_session(
+    pool: &PgPool,
+    account_id: Uuid,
+    engine: &str,
+    entries_json: &Value,
+    recommended_service: Option<&str>,
+    ai_turns: i32,
+    prefill_json: &Value,
+) -> AppResult<DiagnosisSessionRow> {
+    let row = sqlx::query_as::<_, DiagnosisSessionRow>(
+        "INSERT INTO trust_ops.diagnosis_sessions (
+            account_id, engine, entries_json, recommended_service, ai_turns, prefill_json
+         )
+         VALUES ($1, $2, $3, $4, $5, $6)
+         RETURNING id, account_id, engine, entries_json, recommended_service, ai_turns, prefill_json",
+    )
+    .bind(account_id)
+    .bind(engine)
+    .bind(entries_json)
+    .bind(recommended_service)
+    .bind(ai_turns)
+    .bind(prefill_json)
+    .fetch_one(pool)
+    .await?;
+    Ok(row)
+}
+
+pub async fn update_diagnosis_session(
+    pool: &PgPool,
+    session_id: Uuid,
+    engine: &str,
+    entries_json: &Value,
+    recommended_service: Option<&str>,
+    ai_turns: i32,
+    prefill_json: &Value,
+) -> AppResult<DiagnosisSessionRow> {
+    let row = sqlx::query_as::<_, DiagnosisSessionRow>(
+        "UPDATE trust_ops.diagnosis_sessions
+         SET engine = $2,
+             entries_json = $3,
+             recommended_service = $4,
+             ai_turns = $5,
+             prefill_json = $6,
+             updated_at = NOW()
+         WHERE id = $1
+         RETURNING id, account_id, engine, entries_json, recommended_service, ai_turns, prefill_json",
+    )
+    .bind(session_id)
+    .bind(engine)
+    .bind(entries_json)
+    .bind(recommended_service)
+    .bind(ai_turns)
+    .bind(prefill_json)
+    .fetch_one(pool)
+    .await?;
+    Ok(row)
 }

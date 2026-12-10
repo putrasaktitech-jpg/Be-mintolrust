@@ -143,7 +143,7 @@ async fn maps_second_request_served_from_redis_zero_google_hits() {
     let lng = 106.7989 + offset;
 
     let rev_key = format!("maps:rev:{lat:.4}:{lng:.4}");
-    let route_key = format!("maps:route:{lat:.4}:{lng:.4}:-6.2261:106.8510");
+    let route_key = format!("maps:route:{lat:.4},{lng:.4}:-6.2261,106.8510");
     let _: i64 = redis::cmd("DEL")
         .arg(&rev_key)
         .arg(&route_key)

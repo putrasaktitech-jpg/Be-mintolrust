@@ -1,11 +1,11 @@
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 
 use adapters::{
-    ApiCoIdEkyc, CitcallOtpSender, DokuSnapClient, EkycProvider, FallbackOtpSender,
-    FcmPushProvider, GoogleMapsClient, LocalMockEkycProvider, LocalMockMapsProvider,
-    LocalMockObjectStorage, LocalSimulatorPaymentProvider, LogOtpSender, LogPushProvider,
-    MapsProvider, MetaWaOtpSender, ObjectStorage, OtpSender, PaymentProvider, PushProvider,
-    R2ObjectStorage,
+    AiVisionProvider, ApiCoIdEkyc, CitcallOtpSender, DokuSnapClient, EkycProvider,
+    FallbackOtpSender, FcmPushProvider, GeminiFlashLiteClient, GoogleMapsClient,
+    LocalMockEkycProvider, LocalMockMapsProvider, LocalMockObjectStorage,
+    LocalSimulatorPaymentProvider, LogOtpSender, LogPushProvider, MapsProvider, MetaWaOtpSender,
+    ObjectStorage, OtpSender, PaymentProvider, PushProvider, R2ObjectStorage, ResilientAiProvider,
 };
 use axum::{Json, Router, extract::State, http::StatusCode, response::IntoResponse, routing::get};
 use catalog_pricing::{CatalogApiDoc, CatalogService, MapsApiDoc, MapsProxyService};
@@ -223,6 +223,20 @@ fn build_push_provider() -> Arc<dyn PushProvider> {
             Arc::new(LogPushProvider)
         }
     }
+}
+
+fn build_ai_provider() -> Arc<dyn AiVisionProvider> {
+    let gemini = std::env::var("GEMINI_API_KEY")
+        .ok()
+        .filter(|v| !v.trim().is_empty())
+        .and_then(|key| match GeminiFlashLiteClient::new(key) {
+            Ok(c) => Some(c),
+            Err(err) => {
+                tracing::warn!(error = %err, "gagal inisialisasi GeminiFlashLiteClient");
+                None
+            }
+        });
+    Arc::new(ResilientAiProvider::new(gemini))
 }
 
 fn build_payment_provider() -> Arc<dyn PaymentProvider> {
@@ -463,6 +477,7 @@ async fn main() -> Result<(), AppError> {
         Arc::new(TrustOpsService {
             pool: pool.clone(),
             storage: Arc::clone(&storage),
+            ai: build_ai_provider(),
             buckets: StorageBuckets {
                 kyc_bucket: config.r2_bucket_kyc.clone(),
                 media_bucket: config.r2_bucket_media.clone(),
@@ -626,6 +641,7 @@ mod tests {
         assert!(text.contains("/v1/webhooks/doku"));
         assert!(text.contains("/v1/mitra/wallet"));
         assert!(text.contains("/v1/admin/reconciliation"));
+        assert!(text.contains("/v1/customer/diagnosis"));
     }
 
     #[tokio::test]
