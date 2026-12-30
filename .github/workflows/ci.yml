@@ -37,6 +37,39 @@ jobs:
       - name: Run unit & workspace tests
         run: cargo test --workspace
 
+  integration:
+    name: Integration Tests (Postgres + Redis)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: mintol
+          POSTGRES_PASSWORD: mintol_ci
+          POSTGRES_DB: mintol_ci
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U mintol" --health-interval 5s
+          --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+    env:
+      DATABASE_URL: postgres://mintol:mintol_ci@localhost:5432/mintol_ci
+      REDIS_URL: redis://localhost:6379
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Run integration tests
+        run: cargo test --workspace -- --ignored
+
   security-scan:
     name: Cargo Audit & Secret Scan
     runs-on: ubuntu-latest

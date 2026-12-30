@@ -11,7 +11,10 @@ pub mod service;
 
 pub use jwt::{AuthUser, JwtKeys};
 pub use rate_limit::OtpRateLimitConfig;
-pub use repo::{list_push_tokens_for_account, purge_expired_otps_and_sessions};
+pub use repo::{
+    ensure_superadmin, get_account_phone_hash, list_push_tokens_for_account,
+    purge_expired_otps_and_sessions,
+};
 pub use routes::{IdentityApiDoc, router};
 pub use service::{IdentityConfig, IdentityService, verify_account_pin};
 

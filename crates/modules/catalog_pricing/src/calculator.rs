@@ -6,6 +6,17 @@ pub const APP_FEE_TIER2_BPS: i64 = 500; // 5%
 pub const APP_FEE_MIN_RP: i64 = 5_000;
 pub const PARTNER_COMMISSION_BPS: i64 = 800; // 8%
 pub const WARRANTY_RESERVE_RP: i64 = 1_000;
+/// Biaya DOKU terburuk per transaksi: VA BCA Rp4.500 + PPN 11%. Sesuaikan dengan kontrak DOKU.
+pub const DOKU_MIN_COST_RP: i64 = 4_995;
+/// QRIS 0,7% + PPN 11%, dibulatkan ke atas.
+pub const DOKU_QRIS_COST_BPS: i64 = 78;
+
+/// Cadangan biaya DOKU untuk sebuah tagihan, diambil dari kanal termahal yang ditawarkan.
+pub fn doku_cost_reserve(total: Rupiah) -> AppResult<Rupiah> {
+    Ok(total
+        .checked_bps(DOKU_QRIS_COST_BPS)?
+        .max(Rupiah(DOKU_MIN_COST_RP)))
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct QuoteBreakdown {
@@ -104,7 +115,7 @@ pub fn calculate_quote_breakdown(
 }
 
 /// Menghitung potongan promo dan memverifikasi *Zero-Loss Guardrail*
-/// (anggaran bulanan tidak jebol dan margin bersih platform tetap >= `min_net_margin_rp`).
+/// (anggaran bulanan tidak jebol dan margin setelah cadangan garansi & biaya DOKU tetap >= `min_net_margin_rp`).
 pub fn evaluate_promo_with_guardrail(
     subtotal: Rupiah,
     app_fee: Rupiah,
@@ -137,7 +148,9 @@ pub fn evaluate_promo_with_guardrail(
 
     let platform_gross = app_fee.checked_add(partner_commission)?;
     let after_discount = platform_gross.checked_sub(discount)?;
-    let net_margin = after_discount.checked_sub(Rupiah(WARRANTY_RESERVE_RP))?;
+    let net_margin = after_discount
+        .checked_sub(Rupiah(WARRANTY_RESERVE_RP))?
+        .checked_sub(doku_cost_reserve(gross_customer)?)?;
 
     if net_margin.as_i64() < rule.min_net_margin_rp {
         return Err(AppError::Conflict(
@@ -188,7 +201,7 @@ mod tests {
         };
         assert!(evaluate_promo_with_guardrail(subtotal, app_fee, commission, &bad_rule).is_err());
 
-        // Diskon 10.000 -> net margin 7.000 >= 2.000 -> lolos!
+        // Diskon 10.000 -> net margin 18.000 - 10.000 - 1.000 - 4.995 = 2.005 >= 2.000 -> lolos!
         let ok_rule = PromoRule {
             kind: PromoKind::FixedRp,
             value: 10_000,

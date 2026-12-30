@@ -1,0 +1,441 @@
+//! Pencairan saldo mitra. Prinsipnya: setiap item hanya pernah dikirim SATU kali, dan hasil yang
+//! belum pasti (timeout, 5xx) tetap `SENT` sampai DOKU atau admin memastikan hasil akhirnya.
+
+use adapters::{
+    BankAccountInput, DisbursementInput, DisbursementOutcome, DisbursementStatusInput,
+    holder_names_match, normalize_bank_code,
+};
+use chrono::{FixedOffset, NaiveDate, Utc};
+use partner::{VerifiedPayoutBankDto, get_verified_payout_bank, record_payout_bank_verdict};
+use serde::Deserialize;
+use shared::{AppError, AppResult};
+use trust_ops::{insert_admin_audit_log_tx, insert_outbox_event_tx};
+use utoipa::ToSchema;
+use uuid::Uuid;
+
+use crate::{
+    ledger::{BIFAST_FEE_RP, build_payout_postings, mitra_payable_code, post_balanced_journal_tx},
+    repo::{self, NewPayoutItem, PayoutBatchRow, PayoutItemRow},
+    service::{
+        DEFAULT_MIN_PAYOUT_RP, LedgerService, PayoutBatchSummaryDto, PayoutItemDto,
+        to_payout_item_dto,
+    },
+};
+
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+pub struct ResolvePayoutItemRequest {
+    /// `true` bila dashboard DOKU menunjukkan dana sudah terkirim, `false` bila gagal/dana kembali.
+    pub transferred: bool,
+    /// Nomor referensi atau catatan bukti dari dashboard DOKU.
+    pub evidence: String,
+}
+
+fn today_wib() -> NaiveDate {
+    let now = Utc::now();
+    FixedOffset::east_opt(7 * 3600).map_or_else(
+        || now.date_naive(),
+        |wib| now.with_timezone(&wib).date_naive(),
+    )
+}
+
+fn payout_ref(item_id: Uuid) -> String {
+    format!("PO-{}", item_id.simple())
+}
+
+impl LedgerService {
+    /// Membuat batch pencairan; mitra tanpa rekening siap (mis. cooldown 24 jam) dilewati.
+    pub async fn create_weekly_payout_batch(
+        &self,
+        admin_account_id: Uuid,
+        period_start: NaiveDate,
+        period_end: NaiveDate,
+        min_payout_rp: Option<i64>,
+    ) -> AppResult<PayoutBatchSummaryDto> {
+        self.ensure_payout_enabled()?;
+        if period_start > period_end || period_end > today_wib() {
+            return Err(AppError::Validation(
+                "Periode tidak valid: awal harus sebelum akhir dan akhir tidak boleh di masa depan."
+                    .to_owned(),
+            ));
+        }
+        let min_rp = min_payout_rp.unwrap_or(DEFAULT_MIN_PAYOUT_RP).max(10_000);
+
+        let mut tx = self.pool.begin().await?;
+        repo::advisory_lock_tx(&mut tx, "payout-batch").await?;
+        let candidates = repo::list_eligible_mitra_balances_tx(&mut tx, period_end, min_rp).await?;
+
+        let mut included = Vec::new();
+        let mut skipped_cooldown_count = 0_usize;
+        for candidate in candidates {
+            match get_verified_payout_bank(&self.pool, candidate.mitra_id).await {
+                Ok(bank) => included.push(NewPayoutItem {
+                    mitra_id: candidate.mitra_id,
+                    amount_rp: candidate.available_balance_rp,
+                    bank_code: bank.bank_code,
+                    account_number_masked: bank.account_number_masked,
+                }),
+                Err(AppError::Conflict(_) | AppError::NotFound(_)) => skipped_cooldown_count += 1,
+                Err(err) => return Err(err),
+            }
+        }
+        if included.is_empty() {
+            return Err(AppError::Conflict(
+                "Tidak ada mitra yang memenuhi syarat pencairan (saldo cukup, rekening siap, dan tidak ada pencairan berjalan)."
+                    .to_owned(),
+            ));
+        }
+
+        let (batch, items) = repo::insert_payout_batch_tx(
+            &mut tx,
+            period_start,
+            period_end,
+            admin_account_id,
+            &included,
+        )
+        .await?;
+        insert_admin_audit_log_tx(
+            &mut tx,
+            admin_account_id,
+            "/admin/payout-batches",
+            batch.id,
+            &serde_json::json!({
+                "count": items.len(),
+                "total_rp": items.iter().map(|item| item.amount_rp).sum::<i64>(),
+            }),
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(to_batch_dto(batch, items, skipped_cooldown_count))
+    }
+
+    pub async fn get_payout_batch(&self, batch_id: Uuid) -> AppResult<PayoutBatchSummaryDto> {
+        let batch = repo::find_payout_batch(&self.pool, batch_id)
+            .await?
+            .ok_or_else(|| AppError::NotFound("Batch payout tidak ditemukan.".to_owned()))?;
+        let items = repo::list_batch_items(&self.pool, batch_id).await?;
+        Ok(to_batch_dto(batch, items, 0))
+    }
+
+    /// Mengirim item `PENDING` pada batch. Aman dipanggil berulang atau bersamaan.
+    pub async fn process_payout_batch(
+        &self,
+        admin_account_id: Uuid,
+        batch_id: Uuid,
+    ) -> AppResult<PayoutBatchSummaryDto> {
+        self.ensure_payout_enabled()?;
+        let batch = repo::find_payout_batch(&self.pool, batch_id)
+            .await?
+            .ok_or_else(|| AppError::NotFound("Batch payout tidak ditemukan.".to_owned()))?;
+        if !matches!(batch.status.as_str(), "APPROVED" | "PROCESSING") {
+            return self.get_payout_batch(batch_id).await;
+        }
+
+        let mut tx = self.pool.begin().await?;
+        insert_admin_audit_log_tx(
+            &mut tx,
+            admin_account_id,
+            "/admin/payout-batches/{id}/process",
+            batch_id,
+            &serde_json::json!({}),
+        )
+        .await?;
+        tx.commit().await?;
+
+        for item in repo::list_batch_items(&self.pool, batch_id).await? {
+            if item.status != "PENDING" {
+                continue;
+            }
+            // Masalah pada satu mitra tidak boleh menghentikan pencairan mitra lain.
+            if let Err(err) = self.send_payout_item(&item).await {
+                tracing::error!(error = %err, item_id = %item.id, "item pencairan belum selesai");
+                repo::note_payout_item(&self.pool, item.id, "Kendala sementara, perlu dicek ulang")
+                    .await?;
+            }
+        }
+        repo::refresh_batch_status(&self.pool, batch_id).await?;
+        self.get_payout_batch(batch_id).await
+    }
+
+    async fn send_payout_item(&self, item: &PayoutItemRow) -> AppResult<()> {
+        let bank = match get_verified_payout_bank(&self.pool, item.mitra_id).await {
+            Ok(bank) => bank,
+            Err(AppError::Conflict(reason) | AppError::NotFound(reason)) => {
+                return self.fail_payout_item(item, "PENDING", &reason).await;
+            }
+            Err(err) => return Err(err),
+        };
+        let Some(bank_code) = normalize_bank_code(&bank.bank_code) else {
+            return self
+                .fail_payout_item(item, "PENDING", "Bank belum didukung untuk pencairan")
+                .await;
+        };
+        let balance =
+            repo::get_mitra_wallet_balance(&self.pool, &mitra_payable_code(item.mitra_id)).await?;
+        if balance.available_balance_rp < item.amount_rp {
+            return self
+                .fail_payout_item(item, "PENDING", "Saldo mitra berubah dan tidak lagi cukup")
+                .await;
+        }
+
+        let inquiry = self
+            .payment
+            .inquire_bank_account(BankAccountInput {
+                bank_code: bank_code.to_owned(),
+                account_number: bank.account_number.clone(),
+                holder_name: bank.holder_name.clone(),
+                amount_rp: item.amount_rp,
+            })
+            .await?;
+        let name_matches = holder_names_match(&bank.holder_name, &inquiry.holder_name);
+        record_payout_bank_verdict(
+            &self.pool,
+            item.mitra_id,
+            &bank.account_number,
+            name_matches,
+        )
+        .await?;
+        if !name_matches {
+            return self
+                .fail_payout_item(
+                    item,
+                    "PENDING",
+                    "Nama pemilik rekening di bank berbeda dari data mitra",
+                )
+                .await;
+        }
+
+        let claimed = repo::claim_payout_item(
+            &self.pool,
+            item.id,
+            bank_code,
+            &bank.account_number,
+            &bank.account_number_masked,
+            inquiry.fee_rp.unwrap_or(BIFAST_FEE_RP),
+        )
+        .await?;
+        if !claimed {
+            return Ok(()); // Proses lain sudah mengirim item ini.
+        }
+
+        self.transfer_claimed_item(item, bank_code, bank, inquiry.session_id)
+            .await
+    }
+
+    async fn transfer_claimed_item(
+        &self,
+        item: &PayoutItemRow,
+        bank_code: &str,
+        bank: VerifiedPayoutBankDto,
+        session_id: String,
+    ) -> AppResult<()> {
+        let outcome = self
+            .payment
+            .disburse(DisbursementInput {
+                external_ref: payout_ref(item.id),
+                bank_code: bank_code.to_owned(),
+                account_number: bank.account_number,
+                holder_name: bank.holder_name,
+                beneficiary_phone: bank.phone_e164,
+                amount_rp: item.amount_rp,
+                session_id,
+            })
+            .await
+            .unwrap_or_else(|err| DisbursementOutcome::Pending {
+                reason: err.to_string(),
+            });
+        self.record_outcome(item, outcome).await
+    }
+
+    async fn record_outcome(
+        &self,
+        item: &PayoutItemRow,
+        outcome: DisbursementOutcome,
+    ) -> AppResult<()> {
+        match outcome {
+            DisbursementOutcome::Settled { provider_ref } => {
+                let reference = provider_ref.unwrap_or_else(|| payout_ref(item.id));
+                self.settle_payout_item(item.id, &reference, None).await
+            }
+            DisbursementOutcome::Rejected { reason } => {
+                self.fail_payout_item(item, "SENT", &reason).await
+            }
+            DisbursementOutcome::Pending { reason } => {
+                tracing::warn!(item_id = %item.id, reason, "hasil transfer belum pasti");
+                repo::note_payout_item(&self.pool, item.id, &reason).await
+            }
+        }
+    }
+
+    async fn settle_payout_item(
+        &self,
+        item_id: Uuid,
+        reference: &str,
+        audit: Option<(Uuid, &ResolvePayoutItemRequest)>,
+    ) -> AppResult<()> {
+        let mut tx = self.pool.begin().await?;
+        if !repo::mark_payout_item_settled_tx(&mut tx, item_id, reference).await? {
+            return Ok(());
+        }
+        // Dibaca ulang karena biaya transfer baru diketahui saat item diklaim.
+        let item = repo::find_payout_item(&self.pool, item_id)
+            .await?
+            .ok_or_else(|| AppError::NotFound("Item payout tidak ditemukan.".to_owned()))?;
+        let postings = build_payout_postings(
+            item.mitra_id,
+            item.amount_rp,
+            item.fee_rp.unwrap_or(BIFAST_FEE_RP),
+        )?;
+        post_balanced_journal_tx(
+            &mut tx,
+            &format!("payout:{}:{}", item.batch_id, item.id),
+            "PAYOUT",
+            item.id,
+            &format!("Pencairan BI-Fast mitra {}", item.mitra_id),
+            &postings,
+        )
+        .await?;
+        if let Some((admin_id, request)) = audit {
+            audit_resolution(&mut tx, admin_id, item_id, request).await?;
+        }
+        let account_id = get_verified_payout_bank(&self.pool, item.mitra_id)
+            .await
+            .ok()
+            .and_then(|bank| bank.account_id);
+        insert_outbox_event_tx(
+            &mut tx,
+            "PAYOUT_SETTLED",
+            "HIGH",
+            &serde_json::json!({
+                "batch_id": item.batch_id,
+                "item_id": item.id,
+                "mitra_id": item.mitra_id,
+                "account_id": account_id,
+                "amount_rp": item.amount_rp,
+            }),
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    async fn fail_payout_item(
+        &self,
+        item: &PayoutItemRow,
+        from_status: &str,
+        reason: &str,
+    ) -> AppResult<()> {
+        let mut tx = self.pool.begin().await?;
+        repo::mark_payout_item_failed_tx(&mut tx, item.id, from_status, reason).await?;
+        tx.commit().await?;
+        tracing::warn!(item_id = %item.id, reason, "pencairan mitra gagal, saldo tetap utuh");
+        Ok(())
+    }
+
+    /// Memastikan hasil akhir transfer yang belum pasti lewat cek status DOKU (dipanggil worker).
+    pub async fn poll_sent_payouts(&self) -> AppResult<usize> {
+        if !self.payment.payout_enabled() {
+            return Ok(0);
+        }
+        let items = repo::list_sent_items_to_poll(&self.pool).await?;
+        for item in &items {
+            let outcome = self
+                .payment
+                .inquire_disbursement(DisbursementStatusInput {
+                    external_ref: payout_ref(item.id),
+                    bank_code: item.bank_code.clone(),
+                    account_number: item.bank_account_number.clone().unwrap_or_default(),
+                })
+                .await
+                .unwrap_or_else(|err| DisbursementOutcome::Pending {
+                    reason: err.to_string(),
+                });
+            self.record_outcome(item, outcome).await?;
+            repo::refresh_batch_status(&self.pool, item.batch_id).await?;
+        }
+        Ok(items.len())
+    }
+
+    /// Keputusan manual admin untuk item yang tak kunjung pasti, berdasarkan dashboard DOKU.
+    pub async fn resolve_payout_item(
+        &self,
+        admin_account_id: Uuid,
+        item_id: Uuid,
+        request: &ResolvePayoutItemRequest,
+    ) -> AppResult<PayoutItemDto> {
+        let evidence = request.evidence.trim();
+        if evidence.len() < 5 {
+            return Err(AppError::Validation(
+                "Isi bukti dari dashboard DOKU (minimal 5 karakter).".to_owned(),
+            ));
+        }
+        let item = repo::find_payout_item(&self.pool, item_id)
+            .await?
+            .ok_or_else(|| AppError::NotFound("Item payout tidak ditemukan.".to_owned()))?;
+        if item.status != "SENT" {
+            return Err(AppError::Conflict(
+                "Hanya pencairan yang hasilnya belum pasti yang bisa diputuskan manual.".to_owned(),
+            ));
+        }
+
+        if request.transferred {
+            self.settle_payout_item(item_id, evidence, Some((admin_account_id, request)))
+                .await?;
+        } else {
+            let mut tx = self.pool.begin().await?;
+            if repo::mark_payout_item_failed_tx(&mut tx, item_id, "SENT", evidence).await? {
+                audit_resolution(&mut tx, admin_account_id, item_id, request).await?;
+            }
+            tx.commit().await?;
+        }
+        repo::refresh_batch_status(&self.pool, item.batch_id).await?;
+        repo::find_payout_item(&self.pool, item_id)
+            .await?
+            .map(to_payout_item_dto)
+            .ok_or_else(|| AppError::NotFound("Item payout tidak ditemukan.".to_owned()))
+    }
+
+    fn ensure_payout_enabled(&self) -> AppResult<()> {
+        if self.payment.payout_enabled() {
+            Ok(())
+        } else {
+            Err(AppError::Conflict(
+                "Pencairan belum aktif karena data Kirim DOKU belum lengkap.".to_owned(),
+            ))
+        }
+    }
+}
+
+async fn audit_resolution(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    admin_id: Uuid,
+    item_id: Uuid,
+    request: &ResolvePayoutItemRequest,
+) -> AppResult<()> {
+    insert_admin_audit_log_tx(
+        tx,
+        admin_id,
+        "/admin/payout-items/{id}/resolve",
+        item_id,
+        &serde_json::json!({
+            "transferred": request.transferred,
+            "evidence": request.evidence,
+        }),
+    )
+    .await
+}
+
+fn to_batch_dto(
+    batch: PayoutBatchRow,
+    items: Vec<PayoutItemRow>,
+    skipped_cooldown_count: usize,
+) -> PayoutBatchSummaryDto {
+    PayoutBatchSummaryDto {
+        id: batch.id,
+        period_start: batch.period_start,
+        period_end: batch.period_end,
+        status: batch.status,
+        included_count: items.len(),
+        skipped_cooldown_count,
+        items: items.into_iter().map(to_payout_item_dto).collect(),
+    }
+}

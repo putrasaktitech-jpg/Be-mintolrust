@@ -72,7 +72,7 @@ impl RealtimeService {
             return Ok(("MITRA", order));
         }
 
-        if user.role.eq_ignore_ascii_case("ADMIN") {
+        if matches!(user.role.as_str(), "SUPERADMIN" | "OPS_MITRA" | "CS") {
             return Ok(("SYSTEM", order));
         }
 

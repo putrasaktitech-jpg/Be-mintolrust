@@ -103,11 +103,22 @@ impl IdentityService {
         )
         .await?;
 
-        let is_demo = self
-            .config
-            .demo_login_phones
-            .iter()
-            .any(|p| p == &phone_e164);
+        // Panel admin: OTP hanya dikirim ke nomor staf terdaftar. Balasan tetap sama agar
+        // orang luar tidak bisa menebak nomor mana yang merupakan staf.
+        if audience == "admin"
+            && repo::find_staff_account_by_phone(&self.pool, &phone_e164)
+                .await?
+                .is_none()
+        {
+            return Ok(());
+        }
+
+        let is_demo = audience != "admin"
+            && self
+                .config
+                .demo_login_phones
+                .iter()
+                .any(|p| p == &phone_e164);
         let code = if is_demo {
             "123456".to_owned()
         } else {
@@ -172,12 +183,13 @@ impl IdentityService {
 
         repo::mark_otp_consumed(&self.pool, challenge.id).await?;
 
-        let default_role = if audience == "mitra" {
-            "MITRA"
-        } else {
-            "CUSTOMER"
+        let account = match audience {
+            "admin" => repo::find_staff_account_by_phone(&self.pool, &phone_e164)
+                .await?
+                .ok_or(AppError::Forbidden)?,
+            "mitra" => repo::upsert_account_by_phone(&self.pool, &phone_e164, "MITRA").await?,
+            _ => repo::upsert_account_by_phone(&self.pool, &phone_e164, "CUSTOMER").await?,
         };
-        let account = repo::upsert_account_by_phone(&self.pool, &phone_e164, default_role).await?;
         ensure_account_active(&account)?;
 
         self.issue_session(account.id, &account.role, audience)
@@ -458,8 +470,9 @@ fn validate_public_audience(audience: &str) -> AppResult<&'static str> {
     match audience.trim().to_ascii_lowercase().as_str() {
         "customer" => Ok("customer"),
         "mitra" => Ok("mitra"),
+        "admin" => Ok("admin"),
         _ => Err(AppError::Validation(
-            "Audience harus bernilai 'customer' atau 'mitra'.".to_owned(),
+            "Audience harus bernilai 'customer', 'mitra', atau 'admin'.".to_owned(),
         )),
     }
 }

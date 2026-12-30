@@ -580,3 +580,37 @@ pub async fn adjust_quality_score(pool: &PgPool, mitra_id: Uuid, delta: i32) -> 
     .await?;
     Ok(())
 }
+
+pub async fn find_mitra_by_id(pool: &PgPool, mitra_id: Uuid) -> AppResult<Option<MitraRow>> {
+    let row = sqlx::query_as::<_, MitraRow>(
+        "SELECT id, phone_e164, account_id, name, gender, status, quality_score,
+                categories, services, work_days, work_start, work_end, off_from, off_until,
+                is_online, district_code, last_selfie_at, last_selfie_r2_key,
+                terms_version, terms_accepted_at, criova_technician_id
+         FROM partner.mitras
+         WHERE id = $1",
+    )
+    .bind(mitra_id)
+    .fetch_optional(pool)
+    .await?;
+    Ok(row)
+}
+
+pub async fn set_active_bank_status(
+    pool: &PgPool,
+    mitra_id: Uuid,
+    account_number: &str,
+    status: &str,
+) -> AppResult<()> {
+    sqlx::query(
+        "UPDATE partner.mitra_bank_accounts
+         SET status = $3, updated_at = NOW()
+         WHERE mitra_id = $1 AND account_number = $2 AND is_active = TRUE",
+    )
+    .bind(mitra_id)
+    .bind(account_number)
+    .bind(status)
+    .execute(pool)
+    .await?;
+    Ok(())
+}

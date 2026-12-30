@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use adapters::{EkycProvider, EkycVerifyInput, ObjectStorage};
+use adapters::{EkycProvider, EkycVerifyInput, ObjectStorage, normalize_bank_code};
 use chrono::{DateTime, Duration, NaiveDate, Utc};
 use identity::{phone::normalize_indonesian_phone, verify_account_pin};
 use serde::{Deserialize, Serialize};
@@ -377,8 +377,13 @@ impl PartnerService {
             ));
         }
 
+        // Disimpan sebagai kode BI 3 digit karena itulah yang diminta DOKU saat transfer.
+        let bank = normalize_bank_code(&bank).ok_or_else(|| {
+            AppError::Validation("Bank tersebut belum didukung untuk pencairan.".to_owned())
+        })?;
+
         let saved =
-            repo::replace_bank_account_with_cooldown(&self.pool, mitra.id, &bank, &acc_num, holder)
+            repo::replace_bank_account_with_cooldown(&self.pool, mitra.id, bank, &acc_num, holder)
                 .await?;
 
         Ok(BankAccountDto {
@@ -461,6 +466,8 @@ pub struct VerifiedPayoutBankDto {
     pub account_number: String,
     pub account_number_masked: String,
     pub holder_name: String,
+    pub phone_e164: String,
+    pub account_id: Option<Uuid>,
 }
 
 /// Fungsi publik lintas-modul (Aturan DOMA) untuk `ledger_payments`:
@@ -475,6 +482,14 @@ pub async fn get_verified_payout_bank(
     pool: &PgPool,
     mitra_id: Uuid,
 ) -> AppResult<VerifiedPayoutBankDto> {
+    let mitra = repo::find_mitra_by_id(pool, mitra_id)
+        .await?
+        .ok_or_else(|| AppError::NotFound("Mitra tidak ditemukan.".to_owned()))?;
+    if matches!(mitra.status.as_str(), "SUSPENDED" | "BANNED") {
+        return Err(AppError::Conflict(
+            "Pencairan ditahan karena akun mitra sedang ditangguhkan.".to_owned(),
+        ));
+    }
     let bank = repo::find_active_bank_account(pool, mitra_id)
         .await?
         .ok_or_else(|| {
@@ -488,13 +503,32 @@ pub async fn get_verified_payout_bank(
         ));
     }
 
+    if bank.status == "REJECTED" {
+        return Err(AppError::Conflict(
+            "Rekening pencairan ditolak bank. Mitra perlu memperbarui data rekening.".to_owned(),
+        ));
+    }
+
     let masked = mask_account_number(&bank.account_number);
     Ok(VerifiedPayoutBankDto {
         bank_code: bank.bank_code,
         account_number: bank.account_number,
         account_number_masked: masked,
         holder_name: bank.holder_name,
+        phone_e164: mitra.phone_e164,
+        account_id: mitra.account_id,
     })
+}
+
+/// Fungsi publik DOMA untuk `ledger_payments`: menyimpan hasil cek nama rekening dari bank.
+pub async fn record_payout_bank_verdict(
+    pool: &PgPool,
+    mitra_id: Uuid,
+    account_number: &str,
+    verified: bool,
+) -> AppResult<()> {
+    let status = if verified { "VERIFIED" } else { "REJECTED" };
+    repo::set_active_bank_status(pool, mitra_id, account_number, status).await
 }
 
 /// Fungsi publik DOMA untuk `orders_dispatch` mengambil ID mitra dari `account_id` yang login.

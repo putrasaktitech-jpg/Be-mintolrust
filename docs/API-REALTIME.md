@@ -14,7 +14,7 @@ Modul `realtime_comms` menangani komunikasi real-time dua arah antara Customer d
 3. **Sensor Kontak Anti-Bypass (`mask_contacts`)**:
    - Pesan chat disaring sebelum `INSERT` ke `realtime_comms.order_messages`. Nomor telepon (`08...`, `+62...`), tautan eksternal (`https://`, `wa.me/`, `t.me/`, `bit.ly/`), dan alamat email diganti menjadi `[KONTAK DISENSOR]` dan menandai `contact_flagged = true`. Nominal harga Rupiah (misal `Rp 150.000`) tetap lolos tanpa terblokir.
 4. **Anti-IDOR**:
-   - Seluruh operasi `/v1/orders/{id}/*` dan `subscribe_order` memverifikasi lewat `orders_dispatch::find_order_by_id` bahwa pengguna adalah `customer_id`, `mitra_id` yang terpasang di order, atau `ADMIN`.
+   - Seluruh operasi `/v1/orders/{id}/*` dan `subscribe_order` memverifikasi lewat `orders_dispatch::find_order_by_id` bahwa pengguna adalah `customer_id`, `mitra_id` yang terpasang di order, atau staf admin (`SUPERADMIN`, `OPS_MITRA`, `CS`).
 
 ---
 

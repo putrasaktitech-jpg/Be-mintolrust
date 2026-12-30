@@ -1,7 +1,9 @@
 //! Domain `ledger_payments`: Double-Entry Ledger, DOKU Checkout/Webhook, Batch Payout & Rekonsiliasi Harian.
 //! Aturan DOMA: seluruh mutasi uang wajib melalui jurnal berpasangan dan `IdempotencyKey`.
 
+pub mod finance_admin;
 pub mod ledger;
+pub mod payouts;
 pub mod repo;
 pub mod routes;
 pub mod service;

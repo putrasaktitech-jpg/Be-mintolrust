@@ -26,3 +26,7 @@ Modul `identity` (`crates/modules/identity/`) mengelola seluruh siklus autentika
 - **Fungsi Publik DOMA (`verify_account_pin`):** Modul lain (`partner` saat ubah rekening, `ledger_payments`, dll.) wajib memanggil `identity::verify_account_pin(&pool, account_id, pin)` dan dilarang membaca tabel `identity.account_pins` secara langsung.
 - **Mode Lokal & Akun Demo Toko:** Set `OTP_SENDER=log` agar kode OTP dicetak ke terminal (`Rp0` biaya WA). Nomor yang terdaftar di `DEMO_LOGIN_PHONES` otomatis menggunakan OTP statis `123456`.
 - **Pengujian:** Unit test di `crates/modules/identity/src/*` dan **11 integration test** terhadap Postgres + Redis nyata di `crates/modules/identity/tests/identity_integration.rs` (`cargo test --workspace -- --ignored`).
+
+## Login Admin
+`audience: "admin"` hanya berlaku untuk nomor ber-role `SUPERADMIN`, `FINANCE`, `OPS_MITRA`, atau `CS`.
+Nomor lain mendapat balasan yang sama tetapi tidak dikirimi OTP. SUPERADMIN pertama dibuat dari `SUPERADMIN_PHONE`.

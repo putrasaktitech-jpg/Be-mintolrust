@@ -1,7 +1,7 @@
 use chrono::{DateTime, Utc};
 use serde_json::Value;
-use shared::AppResult;
-use sqlx::{FromRow, PgPool};
+use shared::{AppError, AppResult};
+use sqlx::{FromRow, PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
 #[derive(Debug, Clone, FromRow)]
@@ -176,18 +176,140 @@ pub async fn resolve_district(
     Ok(by_geo)
 }
 
+/// Awal bulan berjalan menurut WIB; anggaran promo otomatis kembali penuh setiap bulan.
+const MONTH_START_WIB: &str =
+    "(date_trunc('month', NOW() AT TIME ZONE 'Asia/Jakarta') AT TIME ZONE 'Asia/Jakarta')";
+
 pub async fn find_promo_by_code(pool: &PgPool, code: &str) -> AppResult<Option<PromoRow>> {
-    let row = sqlx::query_as::<_, PromoRow>(
-        "SELECT id, code, kind, value, max_discount_rp, monthly_budget_rp, budget_used_rp,
-                min_net_margin_rp, max_discount_per_phone_monthly_rp, quota_per_phone,
-                is_active, starts_at, ends_at
-         FROM catalog_pricing.promos
-         WHERE UPPER(code) = UPPER($1)",
-    )
-    .bind(code.trim())
-    .fetch_optional(pool)
-    .await?;
+    let sql = format!(
+        "SELECT p.id, p.code, p.kind, p.value, p.max_discount_rp, p.monthly_budget_rp,
+                (SELECT COALESCE(SUM(r.discount_rp), 0)::bigint
+                 FROM catalog_pricing.promo_redemptions r
+                 WHERE r.promo_id = p.id AND r.status IN ('RESERVED', 'USED')
+                   AND r.created_at >= {MONTH_START_WIB}) AS budget_used_rp,
+                p.min_net_margin_rp, p.max_discount_per_phone_monthly_rp, p.quota_per_phone,
+                p.is_active, p.starts_at, p.ends_at
+         FROM catalog_pricing.promos p
+         WHERE UPPER(p.code) = UPPER($1)"
+    );
+    let row = sqlx::query_as::<_, PromoRow>(&sql)
+        .bind(code.trim())
+        .fetch_optional(pool)
+        .await?;
     Ok(row)
+}
+
+pub struct PromoReservationInput {
+    pub code: String,
+    pub phone_hash: String,
+    pub account_id: Uuid,
+    pub order_id: Uuid,
+    pub discount_rp: i64,
+}
+
+/// Memesan jatah promo di transaksi pembuatan order. Baris promo dikunci sehingga anggaran
+/// dan kuota per nomor HP tidak bisa terlampaui oleh permintaan bersamaan.
+pub async fn reserve_promo_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    input: &PromoReservationInput,
+) -> AppResult<()> {
+    let promo: Option<(Uuid, i64, i64, i32)> = sqlx::query_as(
+        "SELECT id, monthly_budget_rp, max_discount_per_phone_monthly_rp, quota_per_phone
+         FROM catalog_pricing.promos
+         WHERE UPPER(code) = UPPER($1) AND is_active = TRUE
+           AND starts_at <= NOW() AND (ends_at IS NULL OR ends_at > NOW())
+         FOR UPDATE",
+    )
+    .bind(input.code.trim())
+    .fetch_optional(&mut **tx)
+    .await?;
+    let (promo_id, budget_rp, phone_cap_rp, quota) = promo.ok_or_else(|| {
+        AppError::Conflict("Kode promo sudah tidak berlaku atau kedaluwarsa.".to_owned())
+    })?;
+
+    let usage_sql = format!(
+        "SELECT COALESCE(SUM(discount_rp) FILTER (WHERE created_at >= {MONTH_START_WIB}), 0)::bigint,
+                COALESCE(SUM(discount_rp) FILTER (WHERE phone_hash = $2 AND created_at >= {MONTH_START_WIB}), 0)::bigint,
+                COUNT(*) FILTER (WHERE phone_hash = $2)
+         FROM catalog_pricing.promo_redemptions
+         WHERE promo_id = $1 AND status IN ('RESERVED', 'USED')"
+    );
+    let (month_used, phone_month_used, phone_count): (i64, i64, i64) = sqlx::query_as(&usage_sql)
+        .bind(promo_id)
+        .bind(&input.phone_hash)
+        .fetch_one(&mut **tx)
+        .await?;
+
+    let after_month = month_used
+        .checked_add(input.discount_rp)
+        .ok_or(AppError::ArithmeticOverflow)?;
+    let after_phone = phone_month_used
+        .checked_add(input.discount_rp)
+        .ok_or(AppError::ArithmeticOverflow)?;
+    if after_month > budget_rp {
+        return Err(AppError::Conflict(
+            "Kuota anggaran promo bulan ini sudah habis.".to_owned(),
+        ));
+    }
+    // 0 berarti tanpa batas nominal per nomor, sama seperti `max_discount_rp`.
+    if phone_count >= i64::from(quota) || (phone_cap_rp > 0 && after_phone > phone_cap_rp) {
+        return Err(AppError::Conflict(
+            "Jatah promo untuk nomor HP ini sudah habis.".to_owned(),
+        ));
+    }
+
+    sqlx::query(
+        "INSERT INTO catalog_pricing.promo_redemptions
+            (promo_id, phone_hash, account_id, order_id, discount_rp, status)
+         VALUES ($1, $2, $3, $4, $5, 'RESERVED')",
+    )
+    .bind(promo_id)
+    .bind(&input.phone_hash)
+    .bind(input.account_id)
+    .bind(input.order_id)
+    .bind(input.discount_rp)
+    .execute(&mut **tx)
+    .await?;
+    sqlx::query("UPDATE catalog_pricing.promos SET budget_used_rp = $2 WHERE id = $1")
+        .bind(promo_id)
+        .bind(after_month)
+        .execute(&mut **tx)
+        .await?;
+    Ok(())
+}
+
+/// Mengembalikan jatah promo saat order batal atau kedaluwarsa.
+pub async fn release_promo_redemptions_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    order_ids: &[Uuid],
+) -> AppResult<()> {
+    sqlx::query(
+        "UPDATE catalog_pricing.promo_redemptions
+         SET status = 'RELEASED', updated_at = NOW()
+         WHERE order_id = ANY($1) AND status = 'RESERVED'",
+    )
+    .bind(order_ids)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+/// Menandai promo terpakai saat order lunas, dengan diskon final (bisa lebih kecil dari reservasi).
+pub async fn mark_promo_redemption_used_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    order_id: Uuid,
+    final_discount_rp: i64,
+) -> AppResult<()> {
+    sqlx::query(
+        "UPDATE catalog_pricing.promo_redemptions
+         SET status = 'USED', discount_rp = $2, updated_at = NOW()
+         WHERE order_id = $1 AND status = 'RESERVED'",
+    )
+    .bind(order_id)
+    .bind(final_discount_rp)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
 }
 
 pub async fn insert_promo_claim(pool: &PgPool, promo_id: Uuid, account_id: Uuid) -> AppResult<()> {

@@ -17,10 +17,15 @@ SEARCHING ──(accept_offer_atomic)──▶ ASSIGNED ──▶ ON_THE_WAY ─
   - `ARRIVED -> IN_PROGRESS`: wajib cocok `start_code_4digit` dan minimal 1 foto `BEFORE`.
   - `IN_PROGRESS -> AWAITING_PAYMENT`: wajib minimal 1 foto `AFTER`.
 - **Extras & Pengecekan Awal**:
+  - Pekerjaan tidak bisa diselesaikan selama masih ada `extras` berstatus `PENDING`.
   - Minimal nominal `extras` = `Rp10.000`; nominal `>= Rp100.000` wajib melampirkan `photo_r2_key`.
   - Jasa tipe inspeksi/diagnosa membebaskan biaya pengecekan awal saat customer menyetujui `extras` perbaikan lanjutan.
 - **Reschedule & Tunggakan**:
   - Maksimal **1x reschedule** sebelum mitra berstatus `ON_THE_WAY`.
+  - Customer tidak bisa membuat order baru bila ada order `AWAITING_PAYMENT`, denda belum lunas, atau sudah punya 3 order berjalan.
+  - `safety-cancel`: kompensasi mitra pertama dalam 30 hari otomatis, berikutnya ditinjau admin.
+  - Kode mulai yang salah 5 kali mengunci percobaan selama 10 menit.
+  - Order yang dilepas atau tidak diterima mitra otomatis ditawarkan ke mitra lain.
   - Pembatalan saat `ON_THE_WAY` (> grace period 7 menit) atau `ARRIVED` mengenakan `cancellation_fee_rp` (`Rp10.000` / `Rp25.000`) dan memblokir pembuatan order baru hingga lunas.
 
 ---
@@ -52,3 +57,4 @@ SEARCHING ──(accept_offer_atomic)──▶ ASSIGNED ──▶ ON_THE_WAY ─
 | `POST` | `/v1/mitra/jobs/{id}/safety-cancel` | Pembatalan darurat alasan keselamatan kerja. |
 | `POST` | `/v1/mitra/jobs/{id}/photos` | Mengunggah metadata foto kerja (`BEFORE`, `AFTER`, `EXTRA`, `WARRANTY`). |
 | `POST` | `/v1/mitra/jobs/{id}/extras` | Mengajukan biaya tambahan perbaikan/material ke customer. |
+| `POST` | `/v1/mitra/jobs/{id}/extras/{extra_id}/withdraw` | Menarik kembali biaya tambahan yang belum dijawab customer. |

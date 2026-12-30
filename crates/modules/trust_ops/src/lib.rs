@@ -7,7 +7,7 @@ pub mod routes;
 pub mod service;
 
 pub use outbox::{WorkerDeps, process_next_outbox_event};
-pub use repo::insert_outbox_event_tx;
+pub use repo::{insert_admin_audit_log_tx, insert_outbox_event_tx, requeue_stuck_outbox_events};
 pub use routes::{TrustOpsApiDoc, router};
 pub use service::{StorageBuckets, TrustOpsService};
 

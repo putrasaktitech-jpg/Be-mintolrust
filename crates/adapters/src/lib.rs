@@ -1,8 +1,11 @@
 //! Client dan kontrak trait untuk vendor eksternal Mintol.
 //! Trait hanya dipakai pada batas vendor luar yang dapat berganti di masa depan.
 
+use std::sync::Arc;
+
 use async_trait::async_trait;
-use shared::AppResult;
+use shared::{AppConfig, AppEnv, AppError, AppResult};
+use uuid::Uuid;
 
 pub mod citcall;
 pub mod doku;
@@ -15,9 +18,11 @@ pub mod wa_meta;
 
 pub use citcall::CitcallOtpSender;
 pub use doku::{
-    CheckoutResult, CreateCheckoutInput, DisbursementInput, DisbursementResult, DokuSnapClient,
-    LocalSimulatorPaymentProvider, PaymentInquiryStatus, build_snap_symmetric_string_to_sign,
-    sign_snap_hmac_sha512,
+    BankAccountInput, BankAccountInquiry, CheckoutResult, CreateCheckoutInput, DisbursementInput,
+    DisbursementOutcome, DisbursementStatusInput, DokuClient, LocalSimulatorPaymentProvider,
+    NotificationHeaders, PaymentInquiry, PaymentInquiryStatus, PaymentNotification,
+    SIMULATOR_CLIENT_ID, SIMULATOR_PROVIDER, holder_names_match, normalize_bank_code,
+    sign_non_snap,
 };
 pub use ekyc_apicoid::{ApiCoIdEkyc, EkycVerifyInput, EkycVerifyResult, LocalMockEkycProvider};
 pub use gemini::{
@@ -96,15 +101,50 @@ impl OtpSender for FallbackOtpSender {
 #[async_trait]
 pub trait PaymentProvider: Send + Sync {
     fn provider_name(&self) -> &'static str;
+    fn payout_enabled(&self) -> bool;
     async fn create_checkout(&self, input: CreateCheckoutInput) -> AppResult<CheckoutResult>;
-    async fn verify_webhook_signature(
+    fn verify_notification(
         &self,
-        timestamp: &str,
-        body_bytes: &[u8],
-        signature_b64: &str,
-    ) -> AppResult<()>;
-    async fn re_inquire(&self, external_ref: &str) -> AppResult<PaymentInquiryStatus>;
-    async fn disburse_bifast(&self, input: DisbursementInput) -> AppResult<DisbursementResult>;
+        headers: &NotificationHeaders,
+        body: &[u8],
+    ) -> AppResult<PaymentNotification>;
+    async fn inquire_payment(&self, external_ref: &str) -> AppResult<PaymentInquiry>;
+    async fn inquire_bank_account(&self, input: BankAccountInput) -> AppResult<BankAccountInquiry>;
+    /// `Err` diperlakukan sama dengan `Pending`: hasil belum pasti, dilarang kirim ulang.
+    async fn disburse(&self, input: DisbursementInput) -> AppResult<DisbursementOutcome>;
+    async fn inquire_disbursement(
+        &self,
+        input: DisbursementStatusInput,
+    ) -> AppResult<DisbursementOutcome>;
+}
+
+/// Memilih penyedia pembayaran. Simulator hanya boleh dipakai di luar production.
+pub fn build_payment_provider(config: &AppConfig) -> AppResult<Arc<dyn PaymentProvider>> {
+    if let Some(doku) = &config.doku {
+        let client = DokuClient::new(doku)?;
+        if !client.payout_enabled() {
+            tracing::warn!(
+                "data Kirim DOKU belum lengkap: pembayaran aktif, pencairan mitra nonaktif"
+            );
+        }
+        return Ok(Arc::new(client));
+    }
+    match config.app_env {
+        AppEnv::Production => Err(AppError::Internal(
+            "Kredensial DOKU wajib diisi di production.".to_owned(),
+        )),
+        AppEnv::Staging => {
+            // Secret acak: staging bisa diakses publik, jadi notifikasi simulator tak boleh ditebak.
+            tracing::warn!("DOKU belum diisi; memakai simulator dengan secret acak (staging)");
+            Ok(Arc::new(LocalSimulatorPaymentProvider {
+                webhook_secret: format!("{}{}", Uuid::new_v4(), Uuid::new_v4()),
+            }))
+        }
+        AppEnv::Development => {
+            tracing::warn!("DOKU belum diisi; memakai simulator (khusus development)");
+            Ok(Arc::new(LocalSimulatorPaymentProvider::default()))
+        }
+    }
 }
 
 #[async_trait]
@@ -153,10 +193,7 @@ pub trait ObjectStorage: Send + Sync {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
-
-    use shared::AppError;
 
     use super::*;
 

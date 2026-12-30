@@ -659,3 +659,61 @@ async fn demo_login_phone_uses_static_otp_123456() {
 // Pastikan error AppError tetap dipakai di crate test agar warning unused import tidak muncul
 #[allow(dead_code)]
 fn _check_error_type(_e: AppError) {}
+
+#[tokio::test]
+#[ignore = "Memerlukan PostgreSQL dan Redis Docker lokal aktif"]
+async fn admin_login_only_works_for_registered_staff() {
+    let (app, pool, captured) = setup_test_service(true, false, vec![]).await;
+    let ip = format!("10.9.0.{}", Uuid::new_v4().as_u128() % 250 + 1);
+    let request = |phone: &str| {
+        json!({
+            "phone": phone, "audience": "admin", "device_id": format!("dev-{}", Uuid::new_v4())
+        })
+    };
+
+    // Orang luar mendapat balasan yang sama, tetapi tidak ada OTP terkirim dan akun tidak dibuat.
+    let stranger = unique_phone();
+    let (st, _) = call_json(
+        &app,
+        Method::POST,
+        "/v1/auth/otp/request",
+        None,
+        &ip,
+        Some(request(&stranger)),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(captured.lock().unwrap().is_none());
+
+    let owner = unique_phone();
+    identity::ensure_superadmin(&pool, &owner).await.unwrap();
+    let (st, _) = call_json(
+        &app,
+        Method::POST,
+        "/v1/auth/otp/request",
+        None,
+        &ip,
+        Some(request(&owner)),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let (_, code) = captured.lock().unwrap().clone().unwrap();
+    let (st, tokens) = call_json(
+        &app,
+        Method::POST,
+        "/v1/auth/otp/verify",
+        None,
+        &ip,
+        Some(json!({ "phone": owner, "audience": "admin", "code": code })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{tokens}");
+
+    let created: bool =
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM identity.accounts WHERE phone_e164 = $1)")
+            .bind(&stranger)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(!created);
+}

@@ -12,6 +12,10 @@ pub use calculator::{
     calculate_quote_breakdown, evaluate_promo_with_guardrail,
 };
 pub use maps_service::MapsProxyService;
+pub use repo::{
+    PromoReservationInput, mark_promo_redemption_used_tx, release_promo_redemptions_tx,
+    reserve_promo_tx,
+};
 pub use routes::{CatalogApiDoc, MapsApiDoc, maps_router, router};
 pub use service::{
     CatalogService, QuoteDto, QuoteItemInput, QuoteRequestInput, ServiceMeta,

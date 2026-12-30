@@ -11,6 +11,7 @@ pub use routes::{PartnerApiDoc, router};
 pub use service::{
     PartnerService, VerifiedPayoutBankDto, can_receive_payout, get_mitra_id_for_account,
     get_verified_payout_bank, match_candidates_for_order, penalize_mitra_quality,
+    record_payout_bank_verdict,
 };
 
 pub const DOMAIN: &str = "partner";

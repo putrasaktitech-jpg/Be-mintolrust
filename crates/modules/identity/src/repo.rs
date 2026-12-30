@@ -1,4 +1,5 @@
 use chrono::{DateTime, Utc};
+use sha2::{Digest, Sha256};
 use shared::{AppError, AppResult};
 use sqlx::{FromRow, PgPool};
 use uuid::Uuid;
@@ -514,4 +515,44 @@ pub async fn purge_expired_otps_and_sessions(pool: &PgPool) -> AppResult<u64> {
     .await?;
 
     Ok(r1.rows_affected() + r2.rows_affected())
+}
+
+/// Fungsi publik DOMA: sidik nomor HP akun aktif, dipakai membatasi promo per nomor.
+/// Tetap sama walau akun dihapus lalu didaftarkan ulang dengan nomor yang sama.
+pub async fn get_account_phone_hash(pool: &PgPool, account_id: Uuid) -> AppResult<Option<String>> {
+    let phone: Option<String> = sqlx::query_scalar(
+        "SELECT phone_e164 FROM identity.accounts WHERE id = $1 AND deleted_at IS NULL",
+    )
+    .bind(account_id)
+    .fetch_optional(pool)
+    .await?;
+    Ok(phone.map(|p| hex::encode(Sha256::digest(format!("mintol-promo:{p}")))))
+}
+
+pub async fn find_staff_account_by_phone(
+    pool: &PgPool,
+    phone_e164: &str,
+) -> AppResult<Option<AccountRow>> {
+    let row = sqlx::query_as::<_, AccountRow>(
+        "SELECT id, phone_e164, name, role, banned_at, deleted_at
+         FROM identity.accounts
+         WHERE phone_e164 = $1 AND role IN ('SUPERADMIN', 'FINANCE', 'OPS_MITRA', 'CS')",
+    )
+    .bind(phone_e164)
+    .fetch_optional(pool)
+    .await?;
+    Ok(row)
+}
+
+/// Menjamin nomor milik pemilik platform (`SUPERADMIN_PHONE`) berperan SUPERADMIN.
+pub async fn ensure_superadmin(pool: &PgPool, raw_phone: &str) -> AppResult<()> {
+    let phone_e164 = crate::phone::normalize_indonesian_phone(raw_phone)?;
+    sqlx::query(
+        "INSERT INTO identity.accounts (phone_e164, role) VALUES ($1, 'SUPERADMIN')
+         ON CONFLICT (phone_e164) DO UPDATE SET role = 'SUPERADMIN', updated_at = NOW()",
+    )
+    .bind(phone_e164)
+    .execute(pool)
+    .await?;
+    Ok(())
 }

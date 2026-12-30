@@ -112,7 +112,8 @@ pub struct OrderMessageDto {
         no_show_job,
         safety_cancel_job,
         add_job_photo,
-        propose_extra
+        propose_extra,
+        withdraw_extra
     ),
     components(schemas(
         CreateOrderInput,
@@ -163,6 +164,10 @@ pub fn router(service: Arc<OrdersService>, jwt: JwtKeys) -> Router {
         .route("/mitra/jobs/{id}/safety-cancel", post(safety_cancel_job))
         .route("/mitra/jobs/{id}/photos", post(add_job_photo))
         .route("/mitra/jobs/{id}/extras", post(propose_extra))
+        .route(
+            "/mitra/jobs/{id}/extras/{extra_id}/withdraw",
+            post(withdraw_extra),
+        )
         .with_state(state)
 }
 
@@ -539,6 +544,28 @@ async fn propose_extra(
             body.amount_rp,
             body.photo_r2_key.as_deref(),
         )
+        .await?;
+    Ok(Json(extra))
+}
+
+#[utoipa::path(
+    post,
+    path = "/v1/mitra/jobs/{id}/extras/{extra_id}/withdraw",
+    tag = "orders_mitra",
+    params(
+        ("id" = Uuid, Path, description = "ID pekerjaan"),
+        ("extra_id" = Uuid, Path, description = "ID biaya tambahan")
+    ),
+    responses((status = 200, description = "Pengajuan biaya tambahan ditarik", body = OrderExtraDto))
+)]
+async fn withdraw_extra(
+    State(state): State<OrdersRouterState>,
+    user: AuthUser,
+    Path((id, extra_id)): Path<(Uuid, Uuid)>,
+) -> AppResult<Json<OrderExtraDto>> {
+    let extra = state
+        .service
+        .withdraw_job_extra(user.account_id, id, extra_id)
         .await?;
     Ok(Json(extra))
 }

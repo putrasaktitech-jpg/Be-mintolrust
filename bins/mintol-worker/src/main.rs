@@ -1,14 +1,23 @@
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use adapters::{
     AiVisionProvider, FcmPushProvider, GeminiFlashLiteClient, LocalMockObjectStorage,
     LogPushProvider, ObjectStorage, PushProvider, R2ObjectStorage, ResilientAiProvider,
+    build_payment_provider,
 };
 use identity::purge_expired_otps_and_sessions;
-use orders_dispatch::{expire_stale_searching_orders, set_order_photo_ai_verdict};
-use shared::{AppConfig, AppError, init_tracing};
+use ledger_payments::LedgerService;
+use orders_dispatch::{
+    dispatch_pending_orders, expire_stale_searching_orders, set_order_photo_ai_verdict,
+};
+use shared::{AppConfig, AppError, init_tracing, shutdown_signal};
 use sqlx::{migrate::Migrator, postgres::PgPoolOptions};
-use trust_ops::{WorkerDeps, process_next_outbox_event};
+use trust_ops::{WorkerDeps, process_next_outbox_event, requeue_stuck_outbox_events};
+
+const RECONCILE_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 
 static MIGRATOR: Migrator = sqlx::migrate!("../../migrations");
 
@@ -43,6 +52,37 @@ fn build_object_storage(config: &AppConfig) -> Arc<dyn ObjectStorage> {
     ) {
         (Some(ep), Some(ak), Some(sk)) => Arc::new(R2ObjectStorage::new(ep, ak, sk)),
         _ => Arc::new(LocalMockObjectStorage),
+    }
+}
+
+/// Tugas uang: mengejar notifikasi DOKU yang hilang, memastikan hasil transfer mitra,
+/// membukukan kompensasi, dan rekonsiliasi harian.
+async fn run_finance_tasks(ledger: &LedgerService) {
+    match ledger.poll_open_invoices().await {
+        Ok(applied) if applied > 0 => {
+            tracing::warn!(
+                applied,
+                "pembayaran dibukukan lewat polling, notifikasi DOKU tidak sampai"
+            );
+        }
+        Ok(_) => {}
+        Err(err) => tracing::error!(error = %err, "polling tagihan DOKU gagal"),
+    }
+    if let Err(err) = ledger.poll_sent_payouts().await {
+        tracing::error!(error = %err, "cek status pencairan mitra gagal");
+    }
+    if let Err(err) = ledger.post_approved_compensations().await {
+        tracing::error!(error = %err, "pembukuan kompensasi keselamatan gagal");
+    }
+}
+
+async fn run_reconciliation(ledger: &LedgerService) {
+    match ledger.run_daily_reconciliation().await {
+        Ok(report) if report.healthy => tracing::info!("rekonsiliasi harian sehat"),
+        Ok(report) => {
+            tracing::error!(report = ?report, "rekonsiliasi harian menemukan masalah, perlu dicek");
+        }
+        Err(err) => tracing::error!(error = %err, "rekonsiliasi harian gagal dijalankan"),
     }
 }
 
@@ -107,6 +147,22 @@ async fn main() -> Result<(), AppError> {
         }
     });
 
+    let ledger = LedgerService {
+        pool: pool.clone(),
+        payment: build_payment_provider(&config)?,
+    };
+    let finance_task = tokio::spawn(async move {
+        let mut last_reconciled: Option<Instant> = None;
+        loop {
+            run_finance_tasks(&ledger).await;
+            if last_reconciled.is_none_or(|at| at.elapsed() >= RECONCILE_EVERY) {
+                run_reconciliation(&ledger).await;
+                last_reconciled = Some(Instant::now());
+            }
+            tokio::time::sleep(Duration::from_secs(60)).await;
+        }
+    });
+
     let sweeper_pool = pool.clone();
     let sweeper_task = tokio::spawn(async move {
         loop {
@@ -121,6 +177,13 @@ async fn main() -> Result<(), AppError> {
                 _ => {}
             }
 
+            if let Err(err) = dispatch_pending_orders(&sweeper_pool, None).await {
+                tracing::warn!(error = %err, "pencarian ulang mitra gagal");
+            }
+            if let Err(err) = requeue_stuck_outbox_events(&sweeper_pool).await {
+                tracing::warn!(error = %err, "pemulihan outbox macet gagal");
+            }
+
             if let Err(err) = purge_expired_otps_and_sessions(&sweeper_pool).await {
                 tracing::warn!(error = %err, "cron retensi UU PDP gagal");
             }
@@ -129,11 +192,9 @@ async fn main() -> Result<(), AppError> {
         }
     });
 
-    if let Err(err) = tokio::signal::ctrl_c().await {
-        tracing::error!(error = %err, "gagal mendengarkan sinyal Ctrl+C");
-    }
-
-    tracing::info!("sinyal shutdown diterima, menghentikan mintol-worker dengan aman");
+    shutdown_signal().await;
+    tracing::info!("menghentikan mintol-worker dengan aman");
+    finance_task.abort();
     outbox_task.abort();
     sweeper_task.abort();
     Ok(())

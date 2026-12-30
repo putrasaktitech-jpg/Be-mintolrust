@@ -103,6 +103,17 @@ pub struct AuthUser {
     pub audience: String,
 }
 
+impl AuthUser {
+    /// Mengizinkan hanya sesi admin (`audience = admin`) dengan salah satu role yang disebut.
+    pub fn require_admin_role(&self, allowed: &[&str]) -> AppResult<()> {
+        if self.audience == "admin" && allowed.contains(&self.role.as_str()) {
+            Ok(())
+        } else {
+            Err(AppError::Forbidden)
+        }
+    }
+}
+
 impl<S> FromRequestParts<S> for AuthUser
 where
     JwtKeys: FromRef<S>,

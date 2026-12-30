@@ -1,30 +1,47 @@
-# API Pembayaran DOKU SNAP, Double-Entry Ledger & Payout (`ledger_payments` — `E2-3`)
+# API Pembayaran DOKU, Double-Entry Ledger & Payout (`ledger_payments`)
 
-Modul `ledger_payments` menangani pembayaran pelanggan via DOKU SNAP (`QRIS`, `VA`, atau `SIMULATOR` Rp0 untuk dev), buku besar berganda (*Double-Entry Ledger*) yang bersifat *append-only*, pencairan saldo mitra mingguan via BI-Fast dengan pengamanan cooldown rekening 24 jam, serta rekonsiliasi harian.
+Pembayaran pelanggan memakai **DOKU Checkout (non-SNAP)** dan pencairan mitra memakai **Kirim DOKU
+(SNAP, BI-FAST)**. Buku besar bersifat *append-only*. Cara mengisi kredensial: [GO-LIVE.md](GO-LIVE.md).
 
 ## Aturan Integritas Keuangan
 
-1. **Zero-Sum Double-Entry (`post_balanced_journal_tx`)**:
-   - Setiap mutasi uang diverifikasi `SUM(debit_rp) == SUM(credit_rp)` sebelum ditulis dan dikunci dengan `idempotency_key` unik pada `ledger_payments.ledger_journals`.
-   - Tabel `ledger_payments.ledger_entries` dilindungi trigger PostgreSQL `trg_ledger_entries_append_only` yang menolak segala `UPDATE` maupun `DELETE`.
-2. **Alokasi Jurnal Pelunasan Order (`ORDER_PAYMENT`)**:
-   - **Debit**: `ASSET:DOKU_CLEARING` (`locked_total_rp`) + `EXPENSE:PROMO_SUBSIDY` (bila `promo_discount_rp > 0`).
-   - **Kredit**: `LIABILITY:MITRA_PAYABLE:{mitra_id}` (`mitra_share_rp`), `REVENUE:PARTNER_COMMISSION`, `REVENUE:EXTRAS_COMMISSION`, `RESERVE:WARRANTY_POOL` (Rp1.000), dan `REVENUE:PLATFORM_APP_FEE`.
-3. **Webhook Idempoten + Re-Inquiry**:
-   - `POST /v1/webhooks/doku` memverifikasi signature `X-SIGNATURE` (`RSA-SHA256` / `HMAC-SHA512` SNAP), melakukan **Re-Inquiry** ke API DOKU, lalu mengunci invoice `FOR UPDATE` sehingga kiriman duplikat berulang tetap hanya menghasilkan 1 jurnal ledger.
-4. **Cooldown Rekening 24 Jam pada BI-Fast Payout**:
-   - Pembuatan maupun eksekusi batch pencairan memanggil `partner::get_verified_payout_bank` sehingga mitra yang baru mengganti nomor rekening dalam 24 jam terakhir otomatis ditahan.
+1. **Jurnal seimbang.** Setiap mutasi diverifikasi `SUM(debit_rp) == SUM(credit_rp)` dan dikunci
+   `idempotency_key` unik. Trigger database menolak `UPDATE`/`DELETE` pada `ledger_entries`.
+2. **Jurnal pelunasan order.** Debit `ASSET:DOKU_CLEARING` + `EXPENSE:PROMO_SUBSIDY`; kredit
+   `LIABILITY:MITRA_PAYABLE:{mitra_id}`, `REVENUE:PARTNER_COMMISSION`, `REVENUE:EXTRAS_COMMISSION`,
+   `RESERVE:WARRANTY_POOL` (Rp1.000), dan `REVENUE:PLATFORM_APP_FEE`.
+3. **Notifikasi DOKU.** Header `Client-Id`, `Request-Id`, `Request-Timestamp`, `Signature` diverifikasi,
+   status ditanyakan ulang ke DOKU, lalu dibukukan sekali. Status selain `SUCCESS` diabaikan.
+   Bila DOKU belum menyatakan lunas, balasannya `502` agar DOKU mengirim ulang.
+4. **Notifikasi hilang.** `mintol-worker` menanyakan status tagihan terbuka tiap menit, dan tagihan
+   yang sudah ditutup sampai 24 jam setelah jatuh tempo.
+5. **Satu tagihan aktif.** Meminta tagihan lagi dengan metode sama mengembalikan tagihan yang sama;
+   ganti metode menutup tagihan lama.
+6. **Uang tak terpakai menjadi utang refund.** Bayar dobel, nominal beda, atau order sudah selesai:
+   dibukukan ke `LIABILITY:CUSTOMER_REFUND_PAYABLE` dan masuk antrean refund, tidak ke mitra.
+7. **Pencairan dikirim sekali.** Item diklaim `PENDING -> SENT` sebelum uang dikirim. Timeout atau
+   jawaban tidak jelas tetap `SENT` sampai cek status DOKU atau admin memastikannya.
+   Nama pemilik rekening dicocokkan dengan data bank sebelum transfer.
+8. **Rekening baru** ditahan 24 jam; mitra `SUSPENDED`/`BANNED` tidak bisa dicairkan.
 
----
+## Endpoint
 
-## Daftar Endpoint
+Semua endpoint admin mewajibkan sesi `audience=admin` dengan role `SUPERADMIN` atau `FINANCE`.
 
-| Method | Path | Role | Deskripsi |
+| Method | Path | Akses | Deskripsi |
 |---|---|---|---|
-| `POST` | `/v1/customer/orders/{id}/pay` | Customer | Membuat invoice DOKU (`QRIS` default, `VA`, atau `SIMULATOR`) untuk order/denda batal. |
-| `POST` | `/v1/customer/orders/{id}/tip` | Customer | Membuat invoice tip sukarela minimal Rp5.000 (100% hak mitra). |
-| `POST` | `/v1/webhooks/doku` | Publik (Signed) | Callback pelunasan DOKU SNAP (wajib `X-TIMESTAMP` & `X-SIGNATURE` valid). |
-| `GET` | `/v1/mitra/wallet` | Mitra | Saldo dompet aktual dari mutasi ledger serta riwayat payout mitra. |
-| `POST` | `/v1/admin/payout-batches` | Admin | Menyusun draft batch pencairan BI-Fast untuk mitra layak payout. |
-| `POST` | `/v1/admin/payout-batches/{id}/process` | Admin | Menyalurkan BI-Fast dan mencatat jurnal debit dompet mitra + biaya BI-Fast. |
-| `GET` | `/v1/admin/reconciliation` | Admin | Audit saldo harian (`unbalanced_journals == 0`, `clearing_discrepancy_rp == 0`). |
+| `POST` | `/v1/customer/orders/{id}/pay` | Customer | Tagihan order/denda (`QRIS` default, atau `VA`). Buka `checkout_url` untuk membayar. |
+| `POST` | `/v1/customer/orders/{id}/tip` | Customer | Tip Rp5.000 sampai Rp1.000.000, seluruhnya hak mitra. |
+| `POST` | `/v1/webhooks/doku` | DOKU | Notifikasi pembayaran bertanda tangan. |
+| `GET` | `/v1/mitra/wallet` | Mitra | Saldo, saldo dalam proses (`pending_payout_rp`), dan riwayat pencairan. |
+| `POST` | `/v1/admin/payout-batches` | Admin | Membuat batch; tanggal periode memakai WIB. |
+| `GET` | `/v1/admin/payout-batches/{id}` | Admin | Status batch dan alasan item gagal. |
+| `POST` | `/v1/admin/payout-batches/{id}/process` | Admin | Mengirim item `PENDING`; aman diulang. |
+| `POST` | `/v1/admin/payout-items/{id}/resolve` | Admin | Keputusan manual untuk item `SENT`. |
+| `GET` | `/v1/admin/refunds?status=OPEN` | Admin | Antrean uang yang harus dikembalikan. |
+| `POST` | `/v1/admin/orders/{id}/refunds` | Admin | Refund order; hak mitra tidak dipotong. |
+| `POST` | `/v1/admin/refunds/{id}/complete` | Admin | Menandai refund sudah ditransfer. |
+| `GET` | `/v1/admin/safety-compensations` | Admin | Kompensasi keselamatan yang menunggu tinjauan. |
+| `POST` | `/v1/admin/safety-compensations/{id}/review` | Admin | Setujui atau tolak kompensasi. |
+| `POST` | `/v1/admin/settlements` | Admin | Mencatat dana DOKU yang masuk rekening beserta potongannya. |
+| `GET` | `/v1/admin/reconciliation` | Admin | Laporan kesehatan pembukuan; juga dijalankan worker tiap hari. |

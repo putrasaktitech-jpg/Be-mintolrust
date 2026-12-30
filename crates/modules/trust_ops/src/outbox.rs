@@ -116,6 +116,7 @@ async fn dispatch_outbox_event(
         "ORDER_CREATED"
         | "ORDER_ASSIGNED"
         | "ORDER_STATUS_CHANGED"
+        | "EXTRA_PROPOSED"
         | "PAYMENT_SETTLED"
         | "PAYOUT_SETTLED" => {
             if let Some(account_str) = payload["customer_id"]
@@ -129,8 +130,8 @@ async fn dispatch_outbox_event(
                         .push
                         .send_push(PushPayload {
                             push_token: token,
-                            title: format!("Update Mintol: {topic}"),
-                            body: "Status pesanan atau transaksi Anda telah diperbarui.".to_owned(),
+                            title: push_title(topic).to_owned(),
+                            body: "Buka aplikasi Mintol untuk melihat detailnya.".to_owned(),
                             data_json: payload.clone(),
                         })
                         .await;
@@ -142,5 +143,16 @@ async fn dispatch_outbox_event(
             tracing::info!(topic, "topik outbox diakui tanpa aksi khusus tambahan");
             Ok(None)
         }
+    }
+}
+
+fn push_title(topic: &str) -> &'static str {
+    match topic {
+        "ORDER_CREATED" => "Pesanan kamu sudah kami terima",
+        "ORDER_ASSIGNED" => "Mitra sudah ditemukan",
+        "EXTRA_PROPOSED" => "Mitra mengajukan biaya tambahan",
+        "PAYMENT_SETTLED" => "Pembayaran berhasil",
+        "PAYOUT_SETTLED" => "Pencairan saldo berhasil",
+        _ => "Ada pembaruan pesanan kamu",
     }
 }

@@ -1,5 +1,8 @@
+use catalog_pricing::calculator::{WARRANTY_RESERVE_RP, doku_cost_reserve};
 use chrono::{DateTime, Duration, FixedOffset, NaiveDate, NaiveTime, Utc};
 use shared::{AppError, AppResult, Rupiah};
+
+use crate::repo::OrderRow;
 
 pub const CANCEL_FEE_ON_THE_WAY_RP: i64 = 10_000;
 pub const CANCEL_FEE_ARRIVED_RP: i64 = 25_000;
@@ -8,6 +11,65 @@ pub const NO_SHOW_WAIT_MINUTES: i64 = 10;
 pub const EXTRAS_MIN_RP: i64 = 10_000;
 pub const EXTRAS_PHOTO_REQUIRED_RP: i64 = 100_000;
 pub const EXTRAS_COMMISSION_BPS: i64 = 500; // 5%
+
+pub const MAX_ACTIVE_ORDERS_PER_CUSTOMER: i64 = 3;
+/// Kompensasi keselamatan otomatis per mitra per 30 hari; selebihnya ditinjau admin.
+pub const AUTO_SAFETY_COMPENSATIONS_PER_30_DAYS: i64 = 1;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OrderTotals {
+    pub subtotal_rp: i64,
+    pub partner_commission_rp: i64,
+    pub promo_discount_rp: i64,
+    pub extras_total_rp: i64,
+    pub mitra_share_rp: i64,
+    pub locked_total_rp: i64,
+}
+
+/// Menghitung ulang nominal order setelah biaya tambahan disetujui.
+/// Jasa inspeksi: biaya cek awal gugur, dan diskon promo dipangkas agar platform tidak merugi
+/// karena komisi atas biaya cek ikut hilang.
+pub fn compute_totals_after_extra(
+    order: &OrderRow,
+    extra_rp: i64,
+    is_inspection: bool,
+) -> AppResult<OrderTotals> {
+    let add = |a: i64, b: i64| a.checked_add(b).ok_or(AppError::ArithmeticOverflow);
+    let extras_total_rp = add(order.extras_total_rp, extra_rp)?;
+
+    let (subtotal_rp, partner_commission_rp, mitra_share_rp, promo_discount_rp) = if is_inspection {
+        let commission = Rupiah(extras_total_rp).checked_bps(EXTRAS_COMMISSION_BPS)?;
+        let billed = Rupiah(add(extras_total_rp, order.app_fee_rp)?);
+        let costs = add(WARRANTY_RESERVE_RP, doku_cost_reserve(billed)?.as_i64())?;
+        let affordable = add(order.app_fee_rp, commission.as_i64())?.saturating_sub(costs);
+        (
+            0,
+            0,
+            Rupiah(extras_total_rp).checked_sub(commission)?.as_i64(),
+            order.promo_discount_rp.min(affordable.max(0)),
+        )
+    } else {
+        let commission = Rupiah(extra_rp).checked_bps(EXTRAS_COMMISSION_BPS)?;
+        let net_extra = Rupiah(extra_rp).checked_sub(commission)?.as_i64();
+        (
+            order.subtotal_rp,
+            order.partner_commission_rp,
+            add(order.mitra_share_rp, net_extra)?,
+            order.promo_discount_rp,
+        )
+    };
+    let gross = add(add(subtotal_rp, extras_total_rp)?, order.app_fee_rp)?;
+    Ok(OrderTotals {
+        subtotal_rp,
+        partner_commission_rp,
+        promo_discount_rp,
+        extras_total_rp,
+        mitra_share_rp,
+        locked_total_rp: Rupiah(gross)
+            .checked_sub(Rupiah(promo_discount_rp))?
+            .as_i64(),
+    })
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OrderStatus {

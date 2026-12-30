@@ -1,11 +1,11 @@
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 
 use adapters::{
-    AiVisionProvider, ApiCoIdEkyc, CitcallOtpSender, DokuSnapClient, EkycProvider,
-    FallbackOtpSender, FcmPushProvider, GeminiFlashLiteClient, GoogleMapsClient,
-    LocalMockEkycProvider, LocalMockMapsProvider, LocalMockObjectStorage,
-    LocalSimulatorPaymentProvider, LogOtpSender, LogPushProvider, MapsProvider, MetaWaOtpSender,
-    ObjectStorage, OtpSender, PaymentProvider, PushProvider, R2ObjectStorage, ResilientAiProvider,
+    AiVisionProvider, ApiCoIdEkyc, CitcallOtpSender, EkycProvider, FallbackOtpSender,
+    FcmPushProvider, GeminiFlashLiteClient, GoogleMapsClient, LocalMockEkycProvider,
+    LocalMockMapsProvider, LocalMockObjectStorage, LogOtpSender, LogPushProvider, MapsProvider,
+    MetaWaOtpSender, ObjectStorage, OtpSender, PushProvider, R2ObjectStorage, ResilientAiProvider,
+    build_payment_provider,
 };
 use axum::{Json, Router, extract::State, http::StatusCode, response::IntoResponse, routing::get};
 use catalog_pricing::{CatalogApiDoc, CatalogService, MapsApiDoc, MapsProxyService};
@@ -15,7 +15,7 @@ use orders_dispatch::{OrdersApiDoc, OrdersService};
 use partner::{PartnerApiDoc, PartnerService};
 use realtime_comms::{RealtimeApiDoc, RealtimeHub, RealtimeService};
 use serde::Serialize;
-use shared::{AppConfig, AppError, init_tracing};
+use shared::{AppConfig, AppEnv, AppError, init_tracing, shutdown_signal};
 use sqlx::{PgPool, migrate::Migrator, postgres::PgPoolOptions};
 use tower_http::trace::TraceLayer;
 use trust_ops::{StorageBuckets, TrustOpsApiDoc, TrustOpsService};
@@ -239,42 +239,6 @@ fn build_ai_provider() -> Arc<dyn AiVisionProvider> {
     Arc::new(ResilientAiProvider::new(gemini))
 }
 
-fn build_payment_provider() -> Arc<dyn PaymentProvider> {
-    let base_url = std::env::var("DOKU_BASE_URL")
-        .ok()
-        .filter(|v| !v.is_empty());
-    let client_id = std::env::var("DOKU_CLIENT_ID")
-        .ok()
-        .filter(|v| !v.is_empty());
-    let secret_key = std::env::var("DOKU_SECRET_KEY")
-        .ok()
-        .filter(|v| !v.is_empty());
-    let priv_pem = std::env::var("DOKU_PRIVATE_KEY_PEM")
-        .ok()
-        .filter(|v| !v.is_empty());
-    let pub_pem = std::env::var("DOKU_PUBLIC_KEY_PEM")
-        .ok()
-        .filter(|v| !v.is_empty());
-
-    match (base_url, client_id, secret_key, priv_pem) {
-        (Some(url), Some(cid), Some(sec), Some(priv_key)) => {
-            match DokuSnapClient::new(url, cid, sec, priv_key, pub_pem) {
-                Ok(client) => Arc::new(client),
-                Err(err) => {
-                    tracing::warn!(error = %err, "gagal inisialisasi DokuSnapClient, pakai simulator");
-                    Arc::new(LocalSimulatorPaymentProvider::default())
-                }
-            }
-        }
-        _ => {
-            tracing::warn!(
-                "DOKU_BASE_URL/credentials belum lengkap; memakai LocalSimulatorPaymentProvider (khusus dev)"
-            );
-            Arc::new(LocalSimulatorPaymentProvider::default())
-        }
-    }
-}
-
 struct DomainRouters {
     identity: Option<Arc<IdentityService>>,
     catalog: Option<Arc<CatalogService>>,
@@ -384,19 +348,22 @@ async fn connect_dependencies(config: &AppConfig) -> Result<AppState, AppError> 
     })
 }
 
-async fn shutdown_signal() {
-    if let Err(err) = tokio::signal::ctrl_c().await {
-        tracing::error!(error = %err, "gagal mendengarkan sinyal Ctrl+C");
-    }
-    tracing::info!("sinyal shutdown diterima, menghentikan mintol-api dengan aman");
-}
-
 #[tokio::main]
 async fn main() -> Result<(), AppError> {
     let config = AppConfig::from_env()?;
     init_tracing(config.app_env);
 
     let state = Arc::new(connect_dependencies(&config).await?);
+    // Di production lebih baik gagal menyala daripada melayani sebagian fitur saja.
+    if config.app_env == AppEnv::Production && (state.db.is_none() || state.redis.is_none()) {
+        return Err(AppError::Internal(
+            "Postgres dan Redis wajib terhubung sebelum mintol-api melayani production.".to_owned(),
+        ));
+    }
+    if let (Some(pool), Some(phone)) = (&state.db, &config.superadmin_phone) {
+        identity::ensure_superadmin(pool, phone).await?;
+    }
+    let payment = build_payment_provider(&config)?;
     let jwt = build_jwt_keys(&config)?;
 
     let identity_service = match (&state.db, &state.redis) {
@@ -469,7 +436,7 @@ async fn main() -> Result<(), AppError> {
     let ledger_service = state.db.as_ref().map(|pool| {
         Arc::new(LedgerService {
             pool: pool.clone(),
-            payment: build_payment_provider(),
+            payment: Arc::clone(&payment),
         })
     });
 

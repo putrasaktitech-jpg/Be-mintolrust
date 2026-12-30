@@ -10,6 +10,7 @@ workspace = true
 [dependencies]
 adapters.workspace = true
 identity.workspace = true
+ledger_payments.workspace = true
 orders_dispatch.workspace = true
 shared.workspace = true
 sqlx.workspace = true

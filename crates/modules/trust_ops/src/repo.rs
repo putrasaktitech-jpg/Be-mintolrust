@@ -117,6 +117,39 @@ pub async fn insert_outbox_event_tx(
     Ok(id)
 }
 
+/// Mencatat tindakan admin yang menyentuh uang, atomik dengan perubahan datanya.
+pub async fn insert_admin_audit_log_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    actor_id: Uuid,
+    action: &str,
+    target_id: Uuid,
+    payload_json: &Value,
+) -> AppResult<()> {
+    sqlx::query(
+        "INSERT INTO trust_ops.admin_audit_logs (actor_id, method, path, target_id, payload_json)
+         VALUES ($1, 'POST', $2, $3, $4)",
+    )
+    .bind(actor_id)
+    .bind(action)
+    .bind(target_id.to_string())
+    .bind(payload_json)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+/// Mengembalikan event yang tersangkut `PROCESSING` karena worker mati di tengah jalan.
+pub async fn requeue_stuck_outbox_events(pool: &PgPool) -> AppResult<u64> {
+    let res = sqlx::query(
+        "UPDATE trust_ops.outbox_events
+         SET status = CASE WHEN attempts >= 5 THEN 'DEAD' ELSE 'PENDING' END, updated_at = NOW()
+         WHERE status = 'PROCESSING' AND updated_at < NOW() - INTERVAL '10 minutes'",
+    )
+    .execute(pool)
+    .await?;
+    Ok(res.rows_affected())
+}
+
 /// Mengambil 1 job paling prioritas (`CRITICAL > HIGH > NORMAL > LOW`) dengan `SKIP LOCKED`.
 pub async fn claim_next_outbox_event(pool: &PgPool) -> AppResult<Option<OutboxEventRow>> {
     let mut tx = pool.begin().await?;

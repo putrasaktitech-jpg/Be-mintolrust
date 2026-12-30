@@ -5,6 +5,9 @@ use uuid::Uuid;
 
 pub const WARRANTY_POOL_ALLOC_RP: i64 = 1_000;
 pub const BIFAST_FEE_RP: i64 = 2_500;
+pub const DOKU_CLEARING: &str = "ASSET:DOKU_CLEARING";
+pub const REFUND_PAYABLE: &str = "LIABILITY:CUSTOMER_REFUND_PAYABLE";
+pub const WARRANTY_POOL: &str = "RESERVE:WARRANTY_POOL";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LedgerPosting {
@@ -354,6 +357,93 @@ pub fn build_payout_postings(
     Ok(lines)
 }
 
+fn posting(code: &str, account_type: &str, debit_rp: i64, credit_rp: i64) -> LedgerPosting {
+    LedgerPosting {
+        account_code: code.to_owned(),
+        owner_id: None,
+        account_type: account_type.to_owned(),
+        debit_rp,
+        credit_rp,
+    }
+}
+
+/// Uang yang diterima tetapi tidak bisa dipakai membayar order: menjadi utang refund.
+pub fn build_unapplied_payment_postings(amount_rp: i64) -> AppResult<Vec<LedgerPosting>> {
+    let lines = vec![
+        posting(DOKU_CLEARING, "ASSET", amount_rp, 0),
+        posting(REFUND_PAYABLE, "LIABILITY", 0, amount_rp),
+    ];
+    validate_postings_balanced(&lines)?;
+    Ok(lines)
+}
+
+/// Refund keputusan admin: diambil dari cadangan garansi dulu, sisanya menjadi beban platform.
+pub fn build_order_refund_postings(
+    amount_rp: i64,
+    warranty_pool_rp: i64,
+) -> AppResult<Vec<LedgerPosting>> {
+    let from_pool = amount_rp.min(warranty_pool_rp.max(0));
+    let from_expense = amount_rp
+        .checked_sub(from_pool)
+        .ok_or(AppError::ArithmeticOverflow)?;
+    let mut lines = vec![posting(REFUND_PAYABLE, "LIABILITY", 0, amount_rp)];
+    if from_pool > 0 {
+        lines.push(posting(WARRANTY_POOL, "RESERVE", from_pool, 0));
+    }
+    if from_expense > 0 {
+        lines.push(posting(
+            "EXPENSE:CUSTOMER_REFUND",
+            "EXPENSE",
+            from_expense,
+            0,
+        ));
+    }
+    validate_postings_balanced(&lines)?;
+    Ok(lines)
+}
+
+pub fn build_refund_paid_postings(amount_rp: i64) -> AppResult<Vec<LedgerPosting>> {
+    let lines = vec![
+        posting(REFUND_PAYABLE, "LIABILITY", amount_rp, 0),
+        posting("ASSET:BANK_DISBURSEMENT", "ASSET", 0, amount_rp),
+    ];
+    validate_postings_balanced(&lines)?;
+    Ok(lines)
+}
+
+pub fn build_safety_compensation_postings(
+    mitra_id: Uuid,
+    amount_rp: i64,
+) -> AppResult<Vec<LedgerPosting>> {
+    let mut payable = posting(&mitra_payable_code(mitra_id), "LIABILITY", 0, amount_rp);
+    payable.owner_id = Some(mitra_id);
+    let lines = vec![
+        posting("EXPENSE:SAFETY_COMPENSATION", "EXPENSE", amount_rp, 0),
+        payable,
+    ];
+    validate_postings_balanced(&lines)?;
+    Ok(lines)
+}
+
+/// Dana DOKU yang sudah masuk rekening: bersih ke bank, potongan menjadi beban gateway.
+pub fn build_settlement_postings(gross_rp: i64, fee_rp: i64) -> AppResult<Vec<LedgerPosting>> {
+    let net_rp = gross_rp
+        .checked_sub(fee_rp)
+        .filter(|net| *net > 0)
+        .ok_or_else(|| {
+            AppError::Validation("Potongan DOKU harus lebih kecil dari nominal kotor.".to_owned())
+        })?;
+    let mut lines = vec![
+        posting("ASSET:BANK_DISBURSEMENT", "ASSET", net_rp, 0),
+        posting(DOKU_CLEARING, "ASSET", 0, gross_rp),
+    ];
+    if fee_rp > 0 {
+        lines.push(posting("EXPENSE:PAYMENT_GATEWAY_FEE", "EXPENSE", fee_rp, 0));
+    }
+    validate_postings_balanced(&lines)?;
+    Ok(lines)
+}
+
 #[cfg(test)]
 mod tests {
     use chrono::NaiveDate;
@@ -435,5 +525,23 @@ mod tests {
             },
         ];
         assert!(validate_postings_balanced(&bad).is_err());
+    }
+
+    #[test]
+    fn money_movements_outside_order_payment_always_balance() {
+        let id = Uuid::new_v4();
+        for lines in [
+            build_unapplied_payment_postings(110_000).unwrap(),
+            build_order_refund_postings(50_000, 1_000).unwrap(),
+            build_order_refund_postings(50_000, 80_000).unwrap(),
+            build_order_refund_postings(50_000, -10).unwrap(),
+            build_refund_paid_postings(50_000).unwrap(),
+            build_safety_compensation_postings(id, 25_000).unwrap(),
+            build_settlement_postings(110_000, 5_000).unwrap(),
+            build_settlement_postings(110_000, 0).unwrap(),
+        ] {
+            validate_postings_balanced(&lines).unwrap();
+        }
+        assert!(build_settlement_postings(5_000, 5_000).is_err());
     }
 }
