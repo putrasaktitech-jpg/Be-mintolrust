@@ -330,7 +330,7 @@ mod tests {
             tip_rp: 0,
             tip_paid_at: None,
             start_code_4digit: String::new(),
-            district_code: "3174010".to_owned(),
+            district_code: "31.74.07".to_owned(),
             visit_date: now.date_naive(),
             visit_slot: slot.to_owned(),
             rescheduled_at: None,

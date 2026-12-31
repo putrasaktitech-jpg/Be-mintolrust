@@ -22,6 +22,8 @@ Seluruh tabel PostgreSQL 16 + PostGIS di `migrations/` dipisahkan ke dalam **7 s
 | `0010_production_money_safety.sql` | `ledger_payments`, `orders_dispatch` | Tabel `refunds`, satu tagihan aktif per order, satu pencairan aktif per mitra, status kompensasi keselamatan, penguncian kode mulai. |
 | `0011_doku_embedded_wallet.sql` | `ledger_payments`, `orders_dispatch` | Tabel `wallet_links` (sambungan akun DOKU, token terenkripsi) dan `wallet_holds` (satu tahanan hidup per order), kolom `orders.wallet_status`, metode tagihan `WALLET`. |
 | `0012_app_account_addresses.sql` | `identity` | `customer_addresses` mendapat patokan, alamat utama, dan titik peta opsional; tabel `trusted_devices` (HP yang boleh masuk dengan PIN). |
+| `0013_app_catalog.sql` | `catalog_pricing` | Tabel `service_categories`, kolom `services.details_json` (standar kerja) dan `sort_order`, 239 layanan beserta harganya dari `krayo-api` (34 dijual). Dua layanan contoh dari `0009` tidak lagi dijual. |
+| `0014_kemendagri_district_codes.sql` | `catalog_pricing` | `wilayah_districts.bps_code` menjadi `code` berisi kode Kemendagri, sama dengan alamat pelanggan. |
 
 ---
 

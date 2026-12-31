@@ -25,6 +25,14 @@ async fn setup_app() -> (axum::Router, PgPool, JwtKeys) {
         .await
         .unwrap();
     MIGRATOR.run(&pool).await.unwrap();
+    // Layanan contoh dengan harga tetap untuk tes; di produksi keduanya tidak dijual.
+    sqlx::query(
+        "UPDATE catalog_pricing.services SET is_active = TRUE
+         WHERE code IN ('cuci-ac-split', 'inspeksi-ac')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
 
     let jwt = JwtKeys::generate_ephemeral().unwrap();
     let svc = Arc::new(CatalogService { pool: pool.clone() });
@@ -84,7 +92,7 @@ async fn catalog_services_categories_and_wilayah_search_work() {
     )
     .await;
     assert_eq!(st_w, StatusCode::OK);
-    assert_eq!(wilayah[0]["bps_code"], "3171010");
+    assert_eq!(wilayah[0]["code"], "31.74.07");
 }
 
 #[tokio::test]

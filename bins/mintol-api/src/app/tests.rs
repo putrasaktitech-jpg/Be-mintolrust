@@ -442,3 +442,41 @@ async fn public_data_is_served_without_login_and_unknown_paths_explain_themselve
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert!(body["message"].is_string());
 }
+
+#[tokio::test]
+#[ignore = "Memerlukan PostgreSQL dan Redis Docker lokal aktif"]
+async fn catalog_shows_only_services_on_sale() {
+    let phone = Phone::new().await;
+    let (status, services) = phone
+        .call(Method::GET, "/catalog/customer-services", None, Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{services}");
+    let services = services.as_array().unwrap();
+    assert_eq!(services.len(), 34);
+    let ac = &services[0];
+    assert_eq!(
+        (&ac["category"], &ac["variants"][0]["price"]),
+        (&json!("ac"), &json!(75_000))
+    );
+    assert!(!ac["includes"].as_array().unwrap().is_empty(), "{ac}");
+    // Layanan contoh dari masa awal tidak ikut dijual walau tes lain mengaktifkannya.
+    assert!(services.iter().all(|s| s["id"] != "cuci-ac-split"));
+
+    let (_, categories) = phone
+        .call(Method::GET, "/catalog/categories", None, Value::Null)
+        .await;
+    let paused = categories.as_array().unwrap().iter();
+    let massage = paused.clone().find(|c| c["id"] == "pijat").unwrap();
+    assert_eq!(massage["open"], false);
+
+    let mitra = phone.login("mitra").await;
+    let (status, _) = phone
+        .call(
+            Method::GET,
+            "/customer/services",
+            Some(&mitra.access),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+}

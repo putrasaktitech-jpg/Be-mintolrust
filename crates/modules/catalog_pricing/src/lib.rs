@@ -3,6 +3,7 @@
 
 pub mod calculator;
 pub mod maps_service;
+pub mod menu;
 pub mod repo;
 pub mod routes;
 pub mod service;
@@ -13,6 +14,11 @@ pub use calculator::{
     calculate_quote_breakdown, evaluate_promo_with_guardrail,
 };
 pub use maps_service::MapsProxyService;
+pub use menu::{
+    CartLine, CartQuote, CategoryInfo, FeePart, IntakeField, PricedLine, ServiceDetails,
+    ServiceInfo, fee_breakdown, find_services, list_open_services, list_service_categories,
+    quote_cart,
+};
 pub use repo::{
     PromoReservationInput, mark_promo_redemption_used_tx, release_promo_redemptions_tx,
     reserve_promo_tx,

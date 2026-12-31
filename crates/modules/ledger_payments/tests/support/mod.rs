@@ -130,6 +130,14 @@ pub async fn send_webhook(
 }
 
 pub async fn seed_mitra_with_bank(pool: &PgPool, cooldown_active: bool) -> (Uuid, Uuid) {
+    // Layanan contoh dengan harga tetap untuk tes; di produksi keduanya tidak dijual.
+    sqlx::query(
+        "UPDATE catalog_pricing.services SET is_active = TRUE
+         WHERE code IN ('cuci-ac-split', 'inspeksi-ac')",
+    )
+    .execute(pool)
+    .await
+    .unwrap();
     let acc_id = Uuid::new_v4();
     let mitra_id = Uuid::new_v4();
     let suffix = mitra_id.as_u128() % 900_000_000;
@@ -143,7 +151,7 @@ pub async fn seed_mitra_with_bank(pool: &PgPool, cooldown_active: bool) -> (Uuid
          ) VALUES (
             $1, $2, $3, 'Mitra Ledger', 'L', 'ACTIVE', 100,
             ARRAY['servis-ac'], ARRAY['cuci-ac-split'], ARRAY[1,2,3,4,5,6,7], 0, 23, TRUE,
-            '3171010', ST_SetSRID(ST_MakePoint(106.7989, -6.2442), 4326), NOW()
+            '31.74.07', ST_SetSRID(ST_MakePoint(106.7989, -6.2442), 4326), NOW()
          )",
     )
     .bind(mitra_id)
@@ -196,7 +204,7 @@ pub async fn seed_order_awaiting_payment(
             "variant_code": "0.5-1pk",
             "units": 1,
             "preferred_mitra_id": mitra_id,
-            "district_code": "3171010",
+            "district_code": "31.74.07",
             "lat": -6.2442,
             "lng": 106.7989,
             "visit_date": today_wib(),

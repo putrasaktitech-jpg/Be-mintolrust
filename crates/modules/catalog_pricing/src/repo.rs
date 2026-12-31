@@ -23,7 +23,7 @@ pub struct ServiceRow {
 
 #[derive(Debug, Clone, FromRow)]
 pub struct DistrictRow {
-    pub bps_code: String,
+    pub code: String,
     pub province: String,
     pub regency: String,
     pub district: String,
@@ -87,7 +87,7 @@ pub async fn search_wilayah(pool: &PgPool, query: Option<&str>) -> AppResult<Vec
             let normalized = normalize_district_query(q);
             let like_pat = format!("%{q}%");
             sqlx::query_as::<_, DistrictRow>(
-                "SELECT bps_code, province, regency, district, normalized_aliases
+                "SELECT code, province, regency, district, normalized_aliases
                  FROM catalog_pricing.wilayah_districts
                  WHERE district ILIKE $1
                     OR regency ILIKE $1
@@ -102,7 +102,7 @@ pub async fn search_wilayah(pool: &PgPool, query: Option<&str>) -> AppResult<Vec
         }
         None => {
             sqlx::query_as::<_, DistrictRow>(
-                "SELECT bps_code, province, regency, district, normalized_aliases
+                "SELECT code, province, regency, district, normalized_aliases
                  FROM catalog_pricing.wilayah_districts
                  ORDER BY province ASC, regency ASC, district ASC
                  LIMIT 100",
@@ -143,7 +143,7 @@ pub async fn resolve_district(
     if let Some(raw) = district_name.map(str::trim).filter(|s| !s.is_empty()) {
         let normalized = normalize_district_query(raw);
         let by_name = sqlx::query_as::<_, DistrictRow>(
-            "SELECT bps_code, province, regency, district, normalized_aliases
+            "SELECT code, province, regency, district, normalized_aliases
              FROM catalog_pricing.wilayah_districts
              WHERE $1 = ANY(normalized_aliases) OR LOWER(district) = $1
              LIMIT 1",
@@ -158,7 +158,7 @@ pub async fn resolve_district(
     }
 
     let by_geo = sqlx::query_as::<_, DistrictRow>(
-        "SELECT bps_code, province, regency, district, normalized_aliases
+        "SELECT code, province, regency, district, normalized_aliases
          FROM catalog_pricing.wilayah_districts
          WHERE ST_DWithin(
              center_point,

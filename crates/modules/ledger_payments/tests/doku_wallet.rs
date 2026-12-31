@@ -343,7 +343,7 @@ impl World {
                 &customer,
                 json!({
                     "service_code": "cuci-ac-split", "units": 1,
-                    "preferred_mitra_id": self.mitra.1, "district_code": "3171010",
+                    "preferred_mitra_id": self.mitra.1, "district_code": "31.74.07",
                     "lat": -6.2442, "lng": 106.7989,
                     "visit_date": visit_date, "visit_slot": slot
                 }),

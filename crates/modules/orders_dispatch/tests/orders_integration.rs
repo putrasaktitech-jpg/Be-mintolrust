@@ -28,6 +28,14 @@ async fn setup_app() -> (axum::Router, PgPool, JwtKeys) {
         .await
         .unwrap();
     MIGRATOR.run(&pool).await.unwrap();
+    // Layanan contoh dengan harga tetap untuk tes; di produksi keduanya tidak dijual.
+    sqlx::query(
+        "UPDATE catalog_pricing.services SET is_active = TRUE
+         WHERE code IN ('cuci-ac-split', 'inspeksi-ac')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
 
     let jwt = JwtKeys::generate_ephemeral().unwrap();
     let catalog = CatalogService { pool: pool.clone() };
@@ -109,7 +117,7 @@ async fn race_condition_10_parallel_threads_accept_same_order_only_1_succeeds() 
     // Seed 10 mitra aktif agar siap menerima offer untuk 1 order yang sama
     let mut mitras = Vec::with_capacity(10);
     for _ in 0..10 {
-        mitras.push(seed_active_mitra(&pool, "3171010").await);
+        mitras.push(seed_active_mitra(&pool, "31.74.07").await);
     }
 
     let today = Utc::now().date_naive();
@@ -122,7 +130,7 @@ async fn race_condition_10_parallel_threads_accept_same_order_only_1_succeeds() 
             "service_code": "cuci-ac-split",
             "variant_code": "0.5-1pk",
             "units": 1,
-            "district_code": "3171010",
+            "district_code": "31.74.07",
             "lat": -6.2442,
             "lng": 106.7989,
             "visit_date": today.to_string(),
@@ -199,7 +207,7 @@ async fn full_lifecycle_before_after_photos_start_code_and_extras() {
     let cust_tok = jwt
         .sign_access_token(customer_id, "CUSTOMER", "customer")
         .unwrap();
-    let (mitra_acc, mitra_id) = seed_active_mitra(&pool, "3171070").await;
+    let (mitra_acc, mitra_id) = seed_active_mitra(&pool, "31.74.01").await;
     let mitra_tok = jwt.sign_access_token(mitra_acc, "MITRA", "mitra").unwrap();
 
     let today = Utc::now().date_naive();
@@ -213,7 +221,7 @@ async fn full_lifecycle_before_after_photos_start_code_and_extras() {
             "variant_code": "0.5-1pk",
             "units": 1,
             "preferred_mitra_id": mitra_id,
-            "district_code": "3171070",
+            "district_code": "31.74.01",
             "lat": -6.2261,
             "lng": 106.8510,
             "visit_date": today.to_string(),
@@ -393,7 +401,7 @@ async fn inspection_service_waives_initial_check_fee_on_extra_approval() {
     let cust_tok = jwt
         .sign_access_token(customer_id, "CUSTOMER", "customer")
         .unwrap();
-    let (mitra_acc, mitra_id) = seed_active_mitra(&pool, "3171010").await;
+    let (mitra_acc, mitra_id) = seed_active_mitra(&pool, "31.74.07").await;
     let mitra_tok = jwt.sign_access_token(mitra_acc, "MITRA", "mitra").unwrap();
 
     let today = Utc::now().date_naive();
@@ -407,7 +415,7 @@ async fn inspection_service_waives_initial_check_fee_on_extra_approval() {
             "variant_code": "standard",
             "units": 1,
             "preferred_mitra_id": mitra_id,
-            "district_code": "3171010",
+            "district_code": "31.74.07",
             "lat": -6.2442,
             "lng": 106.7989,
             "visit_date": today.to_string(),
@@ -483,7 +491,7 @@ async fn reschedule_once_and_cancellation_fee_arrears_block_new_orders() {
     let cust_tok = jwt
         .sign_access_token(customer_id, "CUSTOMER", "customer")
         .unwrap();
-    let (mitra_acc, mitra_id) = seed_active_mitra(&pool, "3171010").await;
+    let (mitra_acc, mitra_id) = seed_active_mitra(&pool, "31.74.07").await;
     let mitra_tok = jwt.sign_access_token(mitra_acc, "MITRA", "mitra").unwrap();
 
     let tomorrow = (Utc::now() + chrono::Duration::days(1)).date_naive();
@@ -497,7 +505,7 @@ async fn reschedule_once_and_cancellation_fee_arrears_block_new_orders() {
             "variant_code": "0.5-1pk",
             "units": 1,
             "preferred_mitra_id": mitra_id,
-            "district_code": "3171010",
+            "district_code": "31.74.07",
             "lat": -6.2442,
             "lng": 106.7989,
             "visit_date": tomorrow.to_string(),
@@ -557,7 +565,7 @@ async fn reschedule_once_and_cancellation_fee_arrears_block_new_orders() {
             "variant_code": "0.5-1pk",
             "units": 1,
             "preferred_mitra_id": mitra_id,
-            "district_code": "3171010",
+            "district_code": "31.74.07",
             "lat": -6.2442,
             "lng": 106.7989,
             "visit_date": today.to_string(),
@@ -615,7 +623,7 @@ async fn reschedule_once_and_cancellation_fee_arrears_block_new_orders() {
             "service_code": "cuci-ac-split",
             "variant_code": "0.5-1pk",
             "units": 1,
-            "district_code": "3171010",
+            "district_code": "31.74.07",
             "lat": -6.2442,
             "lng": 106.7989,
             "visit_date": today.to_string(),
@@ -647,7 +655,7 @@ async fn anti_idor_blocks_non_owner_customer_and_mitra() {
             "service_code": "cuci-ac-split",
             "variant_code": "0.5-1pk",
             "units": 1,
-            "district_code": "3171010",
+            "district_code": "31.74.07",
             "lat": -6.2442,
             "lng": 106.7989,
             "visit_date": today.to_string(),

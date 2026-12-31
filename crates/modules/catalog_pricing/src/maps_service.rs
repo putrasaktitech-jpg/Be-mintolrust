@@ -37,7 +37,7 @@ pub struct MapsSearchDto {
 pub struct MapsReverseDto {
     pub address_line: String,
     pub district_name: Option<String>,
-    pub district_bps_code: Option<String>,
+    pub district_code: Option<String>,
     pub lat: f64,
     pub lng: f64,
     pub cached: bool,
@@ -126,7 +126,7 @@ impl MapsProxyService {
                 .as_ref()
                 .map(|d| d.district.clone())
                 .or(res.district_name),
-            district_bps_code: matched.map(|d| d.bps_code),
+            district_code: matched.map(|d| d.code),
             lat: res.lat,
             lng: res.lng,
             cached: false,

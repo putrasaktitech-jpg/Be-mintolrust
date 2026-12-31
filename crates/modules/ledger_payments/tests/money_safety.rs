@@ -188,7 +188,7 @@ impl World {
                 &token,
                 json!({
                     "service_code": service, "units": 1, "promo_code": promo,
-                    "preferred_mitra_id": mitra_id, "district_code": "3171010",
+                    "preferred_mitra_id": mitra_id, "district_code": "31.74.07",
                     "lat": -6.2442, "lng": 106.7989,
                     "visit_date": today_wib(), "visit_slot": "ASAP"
                 }),

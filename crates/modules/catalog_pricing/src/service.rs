@@ -55,7 +55,7 @@ pub struct CatalogCategoryDto {
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct WilayahDistrictDto {
-    pub bps_code: String,
+    pub code: String,
     pub province: String,
     pub regency: String,
     pub district: String,
@@ -142,7 +142,7 @@ impl CatalogService {
         Ok(rows
             .into_iter()
             .map(|r| WilayahDistrictDto {
-                bps_code: r.bps_code,
+                code: r.code,
                 province: r.province,
                 regency: r.regency,
                 district: r.district,
@@ -299,7 +299,7 @@ pub async fn get_active_service_meta(pool: &PgPool, code: &str) -> AppResult<Ser
     })
 }
 
-fn parse_variants(raw: &Value) -> AppResult<Vec<ServiceVariantDto>> {
+pub(crate) fn parse_variants(raw: &Value) -> AppResult<Vec<ServiceVariantDto>> {
     let arr = raw.as_array().ok_or_else(|| {
         AppError::Internal("Format variants_json layanan tidak valid.".to_owned())
     })?;
@@ -332,7 +332,7 @@ fn parse_variants(raw: &Value) -> AppResult<Vec<ServiceVariantDto>> {
     Ok(out)
 }
 
-const MAX_UNITS: i32 = 20;
+pub(crate) const MAX_UNITS: i32 = 20;
 
 fn compute_subtotal_from_variants(
     variants: &[ServiceVariantDto],

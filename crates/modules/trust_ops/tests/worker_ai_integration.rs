@@ -77,7 +77,7 @@ async fn outbox_priority_queue_drains_critical_before_high_normal_low_and_checks
          ) VALUES (
             $1, $2, $3, 'cuci-ac-split', '0.5-1pk', 1, 100000,
             'IN_PROGRESS', 100000, 10000, 8000, 0,
-            110000, 92000, '1234', '3171010', ST_SetSRID(ST_MakePoint(106.7989, -6.2442), 4326)::geography,
+            110000, 92000, '1234', '31.74.07', ST_SetSRID(ST_MakePoint(106.7989, -6.2442), 4326)::geography,
             $4, 'ASAP', NOW() + INTERVAL '15 minutes'
          )",
     )
@@ -220,7 +220,7 @@ async fn customer_diagnosis_enforces_2_turns_and_sweeper_expires_stale_orders() 
          ) VALUES (
             $1, $2, $3, 'cuci-ac-split', '0.5-1pk', 1, 100000,
             'SEARCHING', 100000, 10000, 8000, 0,
-            110000, 92000, '9999', '3171010', ST_SetSRID(ST_MakePoint(106.7989, -6.2442), 4326)::geography,
+            110000, 92000, '9999', '31.74.07', ST_SetSRID(ST_MakePoint(106.7989, -6.2442), 4326)::geography,
             $4, 'ASAP', NOW() - INTERVAL '5 minutes'
          )",
     )

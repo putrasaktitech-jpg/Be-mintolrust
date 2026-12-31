@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use chrono::{DateTime, NaiveDate, Utc};
 use shared::{AppError, AppResult};
 use sqlx::{FromRow, PgPool};
@@ -613,4 +615,14 @@ pub async fn set_active_bank_status(
     .execute(pool)
     .await?;
     Ok(())
+}
+
+/// Fungsi publik DOMA: kategori yang punya mitra aktif. Kategori tanpa mitra tidak bisa dipesan.
+pub async fn list_active_categories(pool: &PgPool) -> AppResult<HashSet<String>> {
+    let rows: Vec<String> = sqlx::query_scalar(
+        "SELECT DISTINCT unnest(categories) FROM partner.mitras WHERE status = 'ACTIVE'",
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows.into_iter().collect())
 }

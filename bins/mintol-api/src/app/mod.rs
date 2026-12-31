@@ -3,6 +3,7 @@
 
 mod account;
 mod addresses;
+mod catalog;
 mod config;
 mod public;
 #[cfg(test)]
@@ -12,13 +13,15 @@ use std::sync::Arc;
 
 use axum::{
     Json, Router,
-    extract::{FromRef, FromRequest, Request, rejection::JsonRejection},
+    extract::{FromRef, FromRequest, FromRequestParts, Request, rejection::JsonRejection},
+    http::request::Parts,
     routing::{get, patch, post},
 };
-use identity::{IdentityService, JwtKeys};
+use identity::{AuthUser, IdentityService, JwtKeys};
 use serde::de::DeserializeOwned;
-use shared::AppError;
+use shared::{AppError, AppResult};
 use sqlx::PgPool;
+use uuid::Uuid;
 
 pub use config::PublicConfig;
 
@@ -37,6 +40,29 @@ impl AppApi {
 impl FromRef<AppApi> for JwtKeys {
     fn from_ref(state: &AppApi) -> Self {
         state.identity.jwt.clone()
+    }
+}
+
+/// Akun yang masuk lewat aplikasi pelanggan; sesi mitra ditolak.
+struct Customer;
+
+impl FromRequestParts<AppApi> for Customer {
+    type Rejection = AppError;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppApi,
+    ) -> Result<Self, Self::Rejection> {
+        account_for(parts, state, "customer").await.map(|_| Self)
+    }
+}
+
+async fn account_for(parts: &mut Parts, state: &AppApi, audience: &str) -> AppResult<Uuid> {
+    let user = AuthUser::from_request_parts(parts, state).await?;
+    if user.audience == audience {
+        Ok(user.account_id)
+    } else {
+        Err(AppError::Forbidden)
     }
 }
 
@@ -78,6 +104,14 @@ pub fn router(state: AppApi) -> Router {
         )
         .route("/catalog/ac-types", get(public::ac_types))
         .route("/catalog/app-fee", get(public::app_fee))
+        .route("/catalog/categories", get(catalog::categories))
+        .route("/catalog/services", get(catalog::services))
+        .route(
+            "/catalog/customer-services",
+            get(catalog::customer_services),
+        )
+        .route("/catalog/payout-channels", get(catalog::payout_channels))
+        .route("/customer/services", get(catalog::signed_in_services))
         .route("/auth/otp/request", post(account::request_otp))
         .route("/auth/otp/verify", post(account::verify_otp))
         .route("/auth/refresh", post(account::refresh))

@@ -6,7 +6,10 @@ pub mod repo;
 pub mod routes;
 pub mod service;
 
-pub use repo::{MatchedCandidateRow, MitraRow, find_mitra_by_account_id, find_mitra_by_phone};
+pub use repo::{
+    MatchedCandidateRow, MitraRow, find_mitra_by_account_id, find_mitra_by_phone,
+    list_active_categories,
+};
 pub use routes::{PartnerApiDoc, router};
 pub use service::{
     PartnerService, VerifiedPayoutBankDto, can_receive_payout, get_mitra_id_for_account,

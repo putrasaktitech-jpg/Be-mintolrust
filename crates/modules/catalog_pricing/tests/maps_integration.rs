@@ -136,7 +136,7 @@ async fn maps_second_request_served_from_redis_zero_google_hits() {
     assert_eq!(r2["cached"], true);
     assert_eq!(hits.load(Ordering::SeqCst), 1);
 
-    // 2. Reverse geocode: cek normalisasi "Kec. Kebayoran Baru" -> bps_code 3171010 + Redis cache!
+    // 2. Reverse geocode: cek normalisasi "Kec. Kebayoran Baru" -> code 31.74.07 + Redis cache!
     // Pakai variasi kecil koordinat unik agar test selalu fresh terhadap Redis
     let offset = (Uuid::new_v4().as_u128() % 900) as f64 / 1_000_000.0;
     let lat = -6.2442 + offset;
@@ -153,13 +153,13 @@ async fn maps_second_request_served_from_redis_zero_google_hits() {
 
     let (st_rev1, rev1) = get_json(&app, &format!("/v1/maps/reverse?lat={lat}&lng={lng}")).await;
     assert_eq!(st_rev1, StatusCode::OK);
-    assert_eq!(rev1["district_bps_code"], "3171010");
+    assert_eq!(rev1["district_code"], "31.74.07");
     assert_eq!(hits.load(Ordering::SeqCst), 2);
 
     let (st_rev2, rev2) = get_json(&app, &format!("/v1/maps/reverse?lat={lat}&lng={lng}")).await;
     assert_eq!(st_rev2, StatusCode::OK);
     assert_eq!(rev2["cached"], true);
-    assert_eq!(rev2["district_bps_code"], "3171010");
+    assert_eq!(rev2["district_code"], "31.74.07");
     assert_eq!(hits.load(Ordering::SeqCst), 2);
 
     // 3. Route caching
@@ -203,6 +203,6 @@ async fn reverse_geocode_falls_back_to_postgis_when_district_name_missing() {
 
     let (st, res) = get_json(&app, &format!("/v1/maps/reverse?lat={lat}&lng={lng}")).await;
     assert_eq!(st, StatusCode::OK);
-    assert_eq!(res["district_bps_code"], "3171070");
+    assert_eq!(res["district_code"], "31.74.01");
     assert_eq!(res["district_name"], "Tebet");
 }

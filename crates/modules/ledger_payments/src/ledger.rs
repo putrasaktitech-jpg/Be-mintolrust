@@ -458,7 +458,7 @@ mod tests {
             tip_rp: 0,
             tip_paid_at: None,
             start_code_4digit: "1234".to_owned(),
-            district_code: "3171010".to_owned(),
+            district_code: "31.74.07".to_owned(),
             visit_date: NaiveDate::from_ymd_opt(2026, 12, 10).unwrap(),
             visit_slot: "ASAP".to_owned(),
             rescheduled_at: None,

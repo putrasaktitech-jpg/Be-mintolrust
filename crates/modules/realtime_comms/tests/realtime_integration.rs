@@ -41,6 +41,14 @@ async fn setup_nodes() -> (
         .await
         .unwrap();
     MIGRATOR.run(&pool).await.unwrap();
+    // Layanan contoh dengan harga tetap untuk tes; di produksi keduanya tidak dijual.
+    sqlx::query(
+        "UPDATE catalog_pricing.services SET is_active = TRUE
+         WHERE code IN ('cuci-ac-split', 'inspeksi-ac')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
 
     let redis_client = redis::Client::open(redis_url.as_str()).unwrap();
     let redis_mgr = redis::aio::ConnectionManager::new(redis_client.clone())
@@ -114,7 +122,7 @@ async fn seed_order_with_assigned_mitra(
          ) VALUES (
             $1, $2, $3, 'Mitra Realtime', 'L', 'ACTIVE', 100,
             ARRAY['ac_cleaning'], ARRAY['cuci-ac-split'], ARRAY[1,2,3,4,5,6,7], 0, 23, TRUE,
-            '3171010', ST_SetSRID(ST_MakePoint(106.7989, -6.2442), 4326), NOW()
+            '31.74.07', ST_SetSRID(ST_MakePoint(106.7989, -6.2442), 4326), NOW()
          )",
     )
     .bind(mitra_id)
@@ -135,7 +143,7 @@ async fn seed_order_with_assigned_mitra(
                 "variant_code": "0.5-1pk",
                 "units": 1,
                 "preferred_mitra_id": mitra_id,
-                "district_code": "3171010",
+                "district_code": "31.74.07",
                 "lat": -6.2442,
                 "lng": 106.7989,
                 "visit_date": Utc::now().date_naive().to_string(),
