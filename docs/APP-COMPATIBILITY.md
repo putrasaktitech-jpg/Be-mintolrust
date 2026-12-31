@@ -53,3 +53,23 @@ Yang masih beda, dikerjakan bersama bagiannya:
 1. Alamat di atas selesai, atau aplikasinya diubah ke `/v1`, dan diuji dengan aplikasi sungguhan.
 2. Alur DOKU (QRIS/VA, Kirim DOKU, DOKU Wallet) lulus di sandbox DOKU.
 3. Langkah di [GO-LIVE.md](GO-LIVE.md) selesai.
+
+## Rencana bagian mitra (belum dibuat)
+
+Acuan: `krayo-api/src/orders/orders.service.ts`. Rute `/mitra/...` untuk alur kerja belum ada,
+jadi aplikasi mitra belum bisa menerima dan mengerjakan pesanan lewat backend ini.
+
+Aturan inti ditaruh di `orders_dispatch` dan dipakai bersama oleh `/v1` dan `/app`, supaya
+`/v1` tidak bisa melewati pemeriksaan GPS dan foto. Beda dengan `/v1` sekarang:
+
+| Bagian | Aturan krayo-api | `/v1` sekarang |
+|---|---|---|
+| Terima tawaran | Satu pekerjaan sampai pesanan pertama selesai; jadwal tidak boleh bentrok | Belum diperiksa |
+| Tiba | GPS paling jauh 500 m, GPS palsu ditolak | Belum diperiksa |
+| Mulai kerja | Boleh dari `ON_THE_WAY` atau `ARRIVED`; 5 kode salah dikunci 5 menit | Hanya dari `ARRIVED`; dikunci 10 menit |
+| Selesai kerja | Foto sebelum dan sesudah wajib bila `needs_photos` | Perlu disamakan |
+| Biaya tambahan | Maksimal 10, yang ditarik tidak dihitung | Yang ditarik ikut dihitung |
+| Batal demi keamanan | Boleh sampai `IN_PROGRESS`; kompensasi maks. Rp30.000 dari dana tertahan pelanggan | Hanya `ON_THE_WAY`/`ARRIVED`; dibayar Mintol |
+
+Urutan kerja: online, selfie, lokasi, tawaran, dan pekerjaan sampai lunas; lalu ringkasan dan
+saldo; lalu pendaftaran, mutu, dan pencairan; terakhir garansi, kerusakan, dan bantuan.
