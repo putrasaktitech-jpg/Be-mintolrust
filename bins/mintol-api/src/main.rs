@@ -1,3 +1,5 @@
+mod app;
+
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 
 use adapters::{
@@ -7,6 +9,7 @@ use adapters::{
     MetaWaOtpSender, ObjectStorage, OtpSender, PushProvider, R2ObjectStorage, ResilientAiProvider,
     build_payment_provider,
 };
+use app::{AppApi, PublicConfig};
 use axum::{Json, Router, extract::State, http::StatusCode, response::IntoResponse, routing::get};
 use catalog_pricing::{CatalogApiDoc, CatalogService, MapsApiDoc, MapsProxyService};
 use identity::{IdentityApiDoc, IdentityConfig, IdentityService, JwtKeys, OtpRateLimitConfig};
@@ -256,9 +259,17 @@ struct DomainRouters {
 fn build_router(state: Arc<AppState>, domains: DomainRouters) -> Router {
     let mut v1 = Router::new();
     let mut has_v1 = false;
+    let mut mobile = None;
 
     if let Some(svc) = domains.identity {
-        v1 = v1.merge(identity::router(svc));
+        let api = AppApi {
+            identity: Arc::clone(&svc),
+            config: Arc::new(PublicConfig::from_env(domains.wallet.is_some())),
+        };
+        v1 = v1
+            .merge(identity::router(svc))
+            .merge(app::v1_router(api.clone()));
+        mobile = Some(app::router(api));
         has_v1 = true;
     }
     if let Some(svc) = domains.catalog {
@@ -303,6 +314,9 @@ fn build_router(state: Arc<AppState>, domains: DomainRouters) -> Router {
 
     if has_v1 {
         app = app.nest("/v1", v1);
+    }
+    if let Some(mobile) = mobile {
+        app = app.nest("/app", mobile);
     }
 
     app.layer(TraceLayer::new_for_http())

@@ -879,7 +879,7 @@ async fn unlink_needs_pin_and_no_held_money(pool: PgPool) {
     let wrong = w
         .post(unlink, &job.customer, json!({ "pin": "111111" }))
         .await;
-    assert_eq!(wrong.0, StatusCode::BAD_REQUEST);
+    assert_eq!(wrong.0, StatusCode::FORBIDDEN);
 
     w.choose(&job, true).await;
     w.accept(&job).await;

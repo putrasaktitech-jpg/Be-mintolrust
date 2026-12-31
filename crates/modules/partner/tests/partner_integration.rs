@@ -323,7 +323,7 @@ async fn bank_account_change_requires_pin_and_enforces_24h_payout_cooldown() {
         })),
     )
     .await;
-    assert_eq!(st_bad_pin, StatusCode::BAD_REQUEST);
+    assert_eq!(st_bad_pin, StatusCode::FORBIDDEN);
 
     // PIN benar -> tersimpan dengan status PENDING_REVIEW & cooldown 24 jam
     let (st_bank, bank) = call_json(

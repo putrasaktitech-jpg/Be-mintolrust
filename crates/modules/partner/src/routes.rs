@@ -8,7 +8,7 @@ use axum::{
 use chrono::NaiveDate;
 use identity::{AuthUser, JwtKeys};
 use serde::{Deserialize, Serialize};
-use shared::{AppError, AppResult, ErrorResponse};
+use shared::{AppResult, ErrorResponse};
 use utoipa::{OpenApi, ToSchema};
 use uuid::Uuid;
 
@@ -376,7 +376,7 @@ async fn admin_import_krayo(
     user: AuthUser,
     Json(body): Json<ImportKrayoBody>,
 ) -> AppResult<Json<KrayoImportSummaryDto>> {
-    require_partner_admin(&user)?;
+    user.require_admin_role(&["SUPERADMIN", "OPS_MITRA"])?;
     let summary = state
         .service
         .import_krayo_technicians(&body.technicians)
@@ -399,15 +399,7 @@ async fn admin_approve_mitra(
     user: AuthUser,
     Path(id): Path<Uuid>,
 ) -> AppResult<Json<MitraProfileDto>> {
-    require_partner_admin(&user)?;
+    user.require_admin_role(&["SUPERADMIN", "OPS_MITRA"])?;
     let profile = state.service.admin_approve_mitra(id).await?;
     Ok(Json(profile))
-}
-
-fn require_partner_admin(user: &AuthUser) -> AppResult<()> {
-    if matches!(user.role.as_str(), "SUPERADMIN" | "OPS_MITRA") {
-        Ok(())
-    } else {
-        Err(AppError::Forbidden)
-    }
 }

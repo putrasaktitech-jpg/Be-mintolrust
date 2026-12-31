@@ -1,6 +1,7 @@
 use std::{collections::BTreeMap, sync::Arc};
 
 use adapters::{AiVisionProvider, DiagnosisTurnInput, ObjectStorage};
+use identity::AuthUser;
 use serde::Serialize;
 use serde_json::{Value, json};
 use shared::{AppError, AppResult};
@@ -132,17 +133,15 @@ impl TrustOpsService {
 
     pub async fn signed_download_url(
         &self,
-        requester_id: Uuid,
-        requester_role: &str,
+        requester: &AuthUser,
         media_id: Uuid,
     ) -> AppResult<SignedDownloadDto> {
         let media = repo::find_media_object(&self.pool, media_id)
             .await?
             .ok_or_else(|| AppError::NotFound("Data media tidak ditemukan.".to_owned()))?;
 
-        let is_admin = matches!(requester_role, "SUPERADMIN" | "OPS_MITRA" | "CS");
-        if media.owner_account_id != requester_id && !is_admin {
-            return Err(AppError::Forbidden);
+        if media.owner_account_id != requester.account_id {
+            requester.require_admin_role(&["SUPERADMIN", "OPS_MITRA", "CS"])?;
         }
 
         let signed_url =

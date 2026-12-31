@@ -57,6 +57,13 @@ pub struct PinBody {
     pub pin: String,
 }
 
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct SetPinBody {
+    pub pin: String,
+    /// Wajib bila mengganti PIN yang sudah ada.
+    pub current_pin: Option<String>,
+}
+
 #[derive(Debug, Serialize, ToSchema)]
 pub struct PinStatusDto {
     pub has_pin: bool,
@@ -90,7 +97,6 @@ pub struct OkMessageDto {
         logout,
         get_me,
         update_me,
-        delete_me,
         get_pin_status,
         set_pin,
         pin_login,
@@ -106,6 +112,7 @@ pub struct OkMessageDto {
         RefreshBody,
         UpdateMeBody,
         PinBody,
+        SetPinBody,
         PinStatusDto,
         ConsentBody,
         DeviceBody,
@@ -129,7 +136,7 @@ pub fn router(service: Arc<IdentityService>) -> Router {
         .route("/auth/otp/verify", post(otp_verify))
         .route("/auth/refresh", post(refresh_token))
         .route("/auth/logout", post(logout))
-        .route("/me", get(get_me).patch(update_me).delete(delete_me))
+        .route("/me", get(get_me).patch(update_me))
         .route("/pin", get(get_pin_status).post(set_pin))
         .route("/pin/login", post(pin_login))
         .route("/consents", get(list_consents).post(accept_consent))
@@ -168,7 +175,7 @@ async fn otp_request(
             &body.phone,
             &body.audience,
             &client_ip,
-            &body.device_id,
+            Some(&body.device_id),
             integrity,
         )
         .await?;
@@ -271,22 +278,6 @@ async fn update_me(
 }
 
 #[utoipa::path(
-    delete,
-    path = "/v1/me",
-    tag = "identity",
-    responses(
-        (status = 204, description = "Akun dianonimkan sesuai UU PDP")
-    )
-)]
-async fn delete_me(
-    State(state): State<IdentityRouterState>,
-    user: AuthUser,
-) -> AppResult<StatusCode> {
-    state.service.delete_me_anonymize(user.account_id).await?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-#[utoipa::path(
     get,
     path = "/v1/pin",
     tag = "identity",
@@ -298,7 +289,7 @@ async fn get_pin_status(
     State(state): State<IdentityRouterState>,
     user: AuthUser,
 ) -> AppResult<Json<PinStatusDto>> {
-    let has_pin = state.service.get_pin_status(user.account_id).await?;
+    let has_pin = state.service.get_pin_status(user.account_id).await?.is_set;
     Ok(Json(PinStatusDto { has_pin }))
 }
 
@@ -306,17 +297,21 @@ async fn get_pin_status(
     post,
     path = "/v1/pin",
     tag = "identity",
-    request_body = PinBody,
+    request_body = SetPinBody,
     responses(
-        (status = 200, description = "PIN keamanan tersimpan", body = OkMessageDto)
+        (status = 200, description = "PIN keamanan tersimpan", body = OkMessageDto),
+        (status = 409, description = "PIN sudah ada dan current_pin tidak dikirim", body = ErrorResponse)
     )
 )]
 async fn set_pin(
     State(state): State<IdentityRouterState>,
     user: AuthUser,
-    Json(body): Json<PinBody>,
+    Json(body): Json<SetPinBody>,
 ) -> AppResult<Json<OkMessageDto>> {
-    state.service.set_pin(user.account_id, &body.pin).await?;
+    state
+        .service
+        .set_pin(user.account_id, &body.pin, body.current_pin.as_deref())
+        .await?;
     Ok(Json(OkMessageDto {
         message: "PIN keamanan kamu berhasil disimpan.".to_owned(),
     }))
@@ -329,7 +324,8 @@ async fn set_pin(
     request_body = PinBody,
     responses(
         (status = 200, description = "PIN terverifikasi", body = OkMessageDto),
-        (status = 429, description = "PIN terkunci sementara", body = ErrorResponse)
+        (status = 403, description = "PIN salah atau belum dibuat", body = ErrorResponse),
+        (status = 423, description = "PIN terkunci sementara", body = ErrorResponse)
     )
 )]
 async fn pin_login(
@@ -459,7 +455,9 @@ async fn delete_device(
     Ok(StatusCode::NO_CONTENT)
 }
 
-fn extract_client_ip(headers: &HeaderMap) -> String {
+/// Alamat asal menurut proxy di depan server.
+#[must_use]
+pub fn extract_client_ip(headers: &HeaderMap) -> String {
     headers
         .get("cf-connecting-ip")
         .or_else(|| headers.get("x-forwarded-for"))

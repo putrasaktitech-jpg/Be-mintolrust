@@ -11,6 +11,7 @@ workspace = true
 adapters.workspace = true
 axum.workspace = true
 catalog_pricing.workspace = true
+chrono.workspace = true
 identity.workspace = true
 ledger_payments.workspace = true
 orders_dispatch.workspace = true
@@ -26,6 +27,7 @@ tower-http.workspace = true
 tracing.workspace = true
 trust_ops.workspace = true
 utoipa.workspace = true
+uuid.workspace = true
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }

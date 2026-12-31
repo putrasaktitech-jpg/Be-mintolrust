@@ -171,6 +171,28 @@ pub async fn count_open_orders_tx(
     Ok(counts)
 }
 
+pub async fn has_running_order(pool: &PgPool, customer_id: Uuid) -> AppResult<bool> {
+    let running = sqlx::query_scalar(
+        "SELECT EXISTS(
+             SELECT 1 FROM orders_dispatch.orders
+             WHERE customer_id = $1
+               AND status NOT IN ('COMPLETED', 'CANCELLED', 'EXPIRED')
+         )",
+    )
+    .bind(customer_id)
+    .fetch_one(pool)
+    .await?;
+    Ok(running)
+}
+
+pub async fn list_customer_order_ids(pool: &PgPool, customer_id: Uuid) -> AppResult<Vec<Uuid>> {
+    let ids = sqlx::query_scalar("SELECT id FROM orders_dispatch.orders WHERE customer_id = $1")
+        .bind(customer_id)
+        .fetch_all(pool)
+        .await?;
+    Ok(ids)
+}
+
 /// Pembatalan keselamatan mitra dalam 30 hari terakhir (untuk menentukan perlu ditinjau admin).
 pub async fn count_recent_safety_cancels_tx(
     tx: &mut Transaction<'_, Postgres>,

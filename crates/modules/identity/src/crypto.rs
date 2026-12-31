@@ -71,6 +71,28 @@ pub fn validate_pin_format(pin: &str) -> AppResult<()> {
     Ok(())
 }
 
+/// Aturan PIN baru; sama dengan `weakPinReason` di aplikasi.
+pub fn validate_new_pin(pin: &str) -> AppResult<()> {
+    validate_pin_format(pin)?;
+    let digits = pin.as_bytes();
+    let all_steps = |step: i16| {
+        digits
+            .windows(2)
+            .all(|w| i16::from(w[1]) - i16::from(w[0]) == step)
+    };
+    if all_steps(0) {
+        return Err(AppError::Validation(
+            "PIN tidak boleh angka yang sama semua.".to_owned(),
+        ));
+    }
+    if all_steps(1) || all_steps(-1) {
+        return Err(AppError::Validation(
+            "PIN tidak boleh angka berurutan.".to_owned(),
+        ));
+    }
+    Ok(())
+}
+
 /// Menghasilkan hash Argon2id untuk PIN 6 digit.
 pub fn hash_pin_argon2id(pin: &str) -> AppResult<String> {
     validate_pin_format(pin)?;
@@ -113,6 +135,14 @@ mod tests {
         assert!(verify_pin_argon2id("192837", &hash).unwrap());
         assert!(!verify_pin_argon2id("654321", &hash).unwrap());
         assert!(validate_pin_format("12ab56").is_err());
+    }
+
+    #[test]
+    fn new_pin_rejects_guessable_digits() {
+        for weak in ["111111", "123456", "987654", "12345", "12a456"] {
+            assert!(validate_new_pin(weak).is_err(), "{weak}");
+        }
+        assert!(validate_new_pin("294817").is_ok());
     }
 
     #[test]

@@ -71,6 +71,7 @@ async fn setup_test_service(
             rate_limit: OtpRateLimitConfig {
                 window_secs: 600,
                 max_requests_per_window: 3,
+                max_requests_per_ip: 3,
                 enforce_resend_cooldown: enforce_cooldown,
             },
         },
@@ -379,28 +380,155 @@ async fn refresh_token_rotation_succeeds_and_reuse_revokes_entire_family() {
     let r2 = t2["refresh_token"].as_str().unwrap().to_owned();
     assert_ne!(r1, r2);
 
-    // Reuse attack: r1 lama dipakai lagi -> ditolak 401 DAN mencabut r2 juga!
-    let (st_reuse, _) = call_json(
-        &app,
-        Method::POST,
-        "/v1/auth/refresh",
-        None,
-        &ip,
-        Some(json!({ "refresh_token": r1 })),
-    )
-    .await;
-    assert_eq!(st_reuse, StatusCode::UNAUTHORIZED);
+    // Balasan rotasi hilang di jalan: r1 diulang, r2 yang belum terpakai dibatalkan
+    let (st_retry, t3) = refresh(&app, &ip, &r1).await;
+    assert_eq!(st_retry, StatusCode::OK);
+    let r3 = t3["refresh_token"].as_str().unwrap().to_owned();
 
-    let (st_r2_after_reuse, _) = call_json(
-        &app,
+    // Token yang sudah dibatalkan dipakai lagi -> pencurian: r3 yang masih hidup ikut dicabut
+    assert_eq!(refresh(&app, &ip, &r2).await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(refresh(&app, &ip, &r3).await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(refresh(&app, &ip, &r1).await.0, StatusCode::UNAUTHORIZED);
+}
+
+async fn refresh(app: &axum::Router, ip: &str, token: &str) -> (StatusCode, Value) {
+    call_json(
+        app,
         Method::POST,
         "/v1/auth/refresh",
         None,
+        ip,
+        Some(json!({ "refresh_token": token })),
+    )
+    .await
+}
+
+/// Meminta OTP, mengembalikan `(nomor, ip, kode yang benar)`.
+async fn request_code(
+    app: &axum::Router,
+    captured: &Mutex<Option<(String, String)>>,
+) -> (String, String, String) {
+    let phone = unique_phone();
+    let ip = Uuid::new_v4().to_string();
+    let (status, _) = call_json(
+        app,
+        Method::POST,
+        "/v1/auth/otp/request",
+        None,
         &ip,
-        Some(json!({ "refresh_token": r2 })),
+        Some(json!({ "phone": phone, "audience": "customer", "device_id": ip })),
     )
     .await;
-    assert_eq!(st_r2_after_reuse, StatusCode::UNAUTHORIZED);
+    assert_eq!(status, StatusCode::OK);
+    let (_, code) = captured.lock().unwrap().clone().unwrap();
+    (phone, ip, code)
+}
+
+#[tokio::test]
+#[ignore = "Memerlukan PostgreSQL dan Redis Docker lokal aktif"]
+async fn parallel_otp_guesses_cannot_exceed_five_attempts() {
+    let (app, pool, captured) = setup_test_service(false, false, vec![]).await;
+    let (phone, ip, code) = request_code(&app, &captured).await;
+    let wrong = if code == "000000" { "999999" } else { "000000" };
+
+    let mut guesses = tokio::task::JoinSet::new();
+    for _ in 0..20 {
+        let (app, ip) = (app.clone(), ip.clone());
+        let body = json!({ "phone": phone, "audience": "customer", "code": wrong });
+        guesses.spawn(async move {
+            call_json(
+                &app,
+                Method::POST,
+                "/v1/auth/otp/verify",
+                None,
+                &ip,
+                Some(body),
+            )
+            .await
+            .0
+        });
+    }
+    let results = guesses.join_all().await;
+    assert!(results.iter().all(|s| *s == StatusCode::BAD_REQUEST));
+
+    let attempts: i32 =
+        sqlx::query_scalar("SELECT attempts FROM identity.otp_challenges WHERE phone_e164 = $1")
+            .bind(&phone)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(attempts, 5);
+}
+
+#[tokio::test]
+#[ignore = "Memerlukan PostgreSQL dan Redis Docker lokal aktif"]
+async fn one_otp_code_opens_only_one_session() {
+    let (app, _pool, captured) = setup_test_service(false, false, vec![]).await;
+    let (phone, ip, code) = request_code(&app, &captured).await;
+    let verify = || {
+        call_json(
+            &app,
+            Method::POST,
+            "/v1/auth/otp/verify",
+            None,
+            &ip,
+            Some(json!({ "phone": phone, "audience": "customer", "code": code })),
+        )
+    };
+    let ((a, _), (b, _), (c, _)) = tokio::join!(verify(), verify(), verify());
+    let opened = [a, b, c].iter().filter(|s| **s == StatusCode::OK).count();
+    assert_eq!(opened, 1);
+}
+
+#[tokio::test]
+#[ignore = "Memerlukan PostgreSQL dan Redis Docker lokal aktif"]
+async fn existing_pin_needs_old_pin_and_parallel_guesses_lock_it() {
+    let (app, _pool, captured) = setup_test_service(false, false, vec![]).await;
+    let (phone, ip, code) = request_code(&app, &captured).await;
+    let (_, tokens) = call_json(
+        &app,
+        Method::POST,
+        "/v1/auth/otp/verify",
+        None,
+        &ip,
+        Some(json!({ "phone": phone, "audience": "customer", "code": code })),
+    )
+    .await;
+    let access = tokens["access_token"].as_str().unwrap().to_owned();
+    let post = |path: &'static str, body: Value| {
+        let (app, access, ip) = (app.clone(), access.clone(), ip.clone());
+        async move { call_json(&app, Method::POST, path, Some(&access), &ip, Some(body)).await }
+    };
+
+    let (status, _) = post("/v1/pin", json!({ "pin": "123456" })).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, _) = post("/v1/pin", json!({ "pin": "294817" })).await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Sesi yang dicuri tidak boleh mengganti PIN tanpa tahu PIN lama
+    let (status, _) = post("/v1/pin", json!({ "pin": "555123" })).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let wrong_old = json!({ "pin": "555123", "current_pin": "111222" });
+    let (status, body) = post("/v1/pin", wrong_old).await;
+    assert_eq!(
+        (status, &body["code"]),
+        (StatusCode::FORBIDDEN, &json!("PIN_WRONG"))
+    );
+    let change = json!({ "pin": "555123", "current_pin": "294817" });
+    assert_eq!(post("/v1/pin", change).await.0, StatusCode::OK);
+
+    let mut guesses = tokio::task::JoinSet::new();
+    for _ in 0..12 {
+        guesses.spawn(post("/v1/pin/login", json!({ "pin": "000001" })));
+    }
+    let results = guesses.join_all().await;
+    let compared = results
+        .iter()
+        .filter(|(s, _)| *s == StatusCode::FORBIDDEN)
+        .count();
+    assert_eq!(compared, 4, "tebakan ke-5 mengunci, sisanya ditolak");
+    let (status, _) = post("/v1/pin/login", json!({ "pin": "555123" })).await;
+    assert_eq!(status, StatusCode::LOCKED);
 }
 
 #[tokio::test]
@@ -464,13 +592,13 @@ async fn pin_argon2id_set_verify_and_locks_after_5_wrong_attempts() {
         )
         .await;
         if attempt < 5 {
-            assert_eq!(st_wrong, StatusCode::BAD_REQUEST);
+            assert_eq!(st_wrong, StatusCode::FORBIDDEN);
         } else {
-            assert_eq!(st_wrong, StatusCode::TOO_MANY_REQUESTS);
+            assert_eq!(st_wrong, StatusCode::LOCKED);
         }
     }
 
-    // Setelah terkunci, PIN yang benar sekalipun tetap ditolak 429 sampai masa kunci habis
+    // Setelah terkunci, PIN yang benar sekalipun tetap ditolak sampai masa kunci habis
     let (st_locked, _) = call_json(
         &app,
         Method::POST,
@@ -480,13 +608,13 @@ async fn pin_argon2id_set_verify_and_locks_after_5_wrong_attempts() {
         Some(json!({ "pin": "147258" })),
     )
     .await;
-    assert_eq!(st_locked, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(st_locked, StatusCode::LOCKED);
 }
 
 #[tokio::test]
 #[ignore = "Memerlukan PostgreSQL dan Redis Docker lokal aktif"]
 async fn me_get_patch_and_uu_pdp_delete_anonymizes_and_revokes_sessions() {
-    let (app, _pool, captured) = setup_test_service(true, false, vec![]).await;
+    let (app, pool, captured) = setup_test_service(true, false, vec![]).await;
     let phone = unique_phone();
     let ip = format!("10.9.0.{}", Uuid::new_v4().as_u128() % 250 + 1);
 
@@ -524,8 +652,10 @@ async fn me_get_patch_and_uu_pdp_delete_anonymizes_and_revokes_sessions() {
     assert_eq!(st_patch, StatusCode::OK);
     assert_eq!(prof["name"], "Budi Santoso");
 
-    let (st_del, _) = call_json(&app, Method::DELETE, "/v1/me", Some(access), &ip, None).await;
-    assert_eq!(st_del, StatusCode::NO_CONTENT);
+    let account_id = prof["id"].as_str().unwrap().parse().unwrap();
+    identity::repo::anonymize_account_and_revoke_sessions(&pool, account_id)
+        .await
+        .unwrap();
 
     let (st_after, _) = call_json(&app, Method::GET, "/v1/me", Some(access), &ip, None).await;
     assert_eq!(st_after, StatusCode::FORBIDDEN);

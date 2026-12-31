@@ -8,6 +8,7 @@ use adapters::{
     CreateWalletAccountInput, CustomerToken, DokuWalletClient, UnbindWalletInput, WalletError,
     WalletHoldCommand, WalletOp, WalletOpStatus, WalletOtpInput, WalletProvider, WalletResult,
 };
+use axum::http::StatusCode;
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use chrono::{DateTime, Duration, Utc};
 use identity::{find_account_by_id, verify_account_pin};
@@ -639,7 +640,8 @@ impl WalletService {
             let balance = self.balance(account_id).await.map_err(explain)?;
             let shortfall = order.locked_total_rp - held - balance;
             if shortfall > 0 {
-                return Err(AppError::CodedConflict {
+                return Err(AppError::Coded {
+                    status: StatusCode::CONFLICT,
                     code: NOT_ENOUGH,
                     message: format!(
                         "Saldo DOKU Wallet kurang {}. Isi dulu lewat aplikasi DOKU.",
@@ -1082,7 +1084,8 @@ fn not_sent(err: &WalletError) -> WalletError {
 }
 
 fn not_linked() -> AppError {
-    AppError::CodedConflict {
+    AppError::Coded {
+        status: StatusCode::CONFLICT,
         code: NOT_LINKED,
         message: "DOKU Wallet belum terhubung atau sambungannya sudah habis. Hubungkan dulu, ya."
             .to_owned(),
@@ -1091,7 +1094,7 @@ fn not_linked() -> AppError {
 
 fn as_wallet_error(err: AppError) -> WalletError {
     match err {
-        AppError::CodedConflict { code, message } => WalletError::Rejected {
+        AppError::Coded { code, message, .. } => WalletError::Rejected {
             code: code.to_owned(),
             message,
         },

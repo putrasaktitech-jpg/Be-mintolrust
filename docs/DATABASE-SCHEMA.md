@@ -21,6 +21,7 @@ Seluruh tabel PostgreSQL 16 + PostGIS di `migrations/` dipisahkan ke dalam **7 s
 | `0009_seed_v1_core.sql` | Seed Idempoten | 9 akun ledger sistem, 6 sampel kecamatan Jabodetabek, 2 layanan awal (`cuci-ac-split`, `inspeksi-ac`), dan `remote_configs` flag V1. |
 | `0010_production_money_safety.sql` | `ledger_payments`, `orders_dispatch` | Tabel `refunds`, satu tagihan aktif per order, satu pencairan aktif per mitra, status kompensasi keselamatan, penguncian kode mulai. |
 | `0011_doku_embedded_wallet.sql` | `ledger_payments`, `orders_dispatch` | Tabel `wallet_links` (sambungan akun DOKU, token terenkripsi) dan `wallet_holds` (satu tahanan hidup per order), kolom `orders.wallet_status`, metode tagihan `WALLET`. |
+| `0012_app_account_addresses.sql` | `identity` | `customer_addresses` mendapat patokan, alamat utama, dan titik peta opsional; tabel `trusted_devices` (HP yang boleh masuk dengan PIN). |
 
 ---
 

@@ -1232,6 +1232,7 @@ dependencies = [
  "adapters",
  "axum",
  "catalog_pricing",
+ "chrono",
  "identity",
  "ledger_payments",
  "orders_dispatch",
@@ -1248,6 +1249,7 @@ dependencies = [
  "tracing",
  "trust_ops",
  "utoipa",
+ "uuid",
 ]
 
 [[package]]

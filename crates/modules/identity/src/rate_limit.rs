@@ -6,7 +6,11 @@ use uuid::Uuid;
 #[derive(Debug, Clone)]
 pub struct OtpRateLimitConfig {
     pub window_secs: i64,
+    /// Batas per nomor HP dan per perangkat.
     pub max_requests_per_window: i64,
+    /// Batas per alamat IP. Longgar karena operator seluler Indonesia membagi satu IP
+    /// ke ribuan HP; yang menahan penyalahgunaan adalah batas per nomor.
+    pub max_requests_per_ip: i64,
     pub enforce_resend_cooldown: bool,
 }
 
@@ -15,6 +19,7 @@ impl Default for OtpRateLimitConfig {
         Self {
             window_secs: 10 * 60,
             max_requests_per_window: 3,
+            max_requests_per_ip: 60,
             enforce_resend_cooldown: true,
         }
     }
@@ -26,46 +31,48 @@ pub async fn check_and_record_otp_rate_limit(
     redis: &mut ConnectionManager,
     ip: &str,
     phone_e164: &str,
-    device_id: &str,
+    device_id: Option<&str>,
+    audience: &str,
     cfg: &OtpRateLimitConfig,
 ) -> AppResult<()> {
     let now_ms = Utc::now().timestamp_millis();
     let window_ms = cfg.window_secs * 1000;
     let min_score = now_ms - window_ms;
 
-    // 1. Cek sliding window 3 lapis independen (IP, Phone, DeviceId)
-    let keys = [
-        format!("otp_rl:ip:{ip}"),
-        format!("otp_rl:phone:{phone_e164}"),
-        format!("otp_rl:device:{device_id}"),
+    // 1. Cek sliding window tiap lapis (IP, Phone, dan DeviceId bila dikirim)
+    let mut windows = vec![
+        (format!("otp_rl:ip:{ip}"), cfg.max_requests_per_ip),
+        (
+            format!("otp_rl:phone:{phone_e164}"),
+            cfg.max_requests_per_window,
+        ),
     ];
+    if let Some(device_id) = device_id {
+        windows.push((
+            format!("otp_rl:device:{device_id}"),
+            cfg.max_requests_per_window,
+        ));
+    }
 
-    for key in &keys {
+    for (key, limit) in &windows {
         let count = sliding_window_count(redis, key, min_score).await?;
-        if count >= cfg.max_requests_per_window {
+        if count >= *limit {
             return Err(AppError::RateLimited);
         }
     }
 
     // 2. Cek jeda resend progresif per nomor HP (60 detik -> 5 menit -> 30 menit)
-    let cooldown_key = format!("otp_cd:{phone_e164}");
-    let step_key = format!("otp_cd_step:{phone_e164}");
+    let [cooldown_key, step_key] = cooldown_keys(phone_e164, audience);
 
-    if cfg.enforce_resend_cooldown {
-        let ttl: i64 = redis
-            .ttl(&cooldown_key)
-            .await
-            .map_err(|err| AppError::ExternalService(format!("Redis rate-limit gagal: {err}")))?;
-        if ttl > 0 {
-            return Err(AppError::RateLimited);
-        }
+    if cfg.enforce_resend_cooldown && resend_wait_secs(redis, phone_e164, audience).await? > 0 {
+        return Err(AppError::RateLimited);
     }
 
-    // 3. Catat hit ke ketiga sliding window secara atomik setelah seluruh cek lolos
+    // 3. Catat hit ke seluruh sliding window secara atomik setelah seluruh cek lolos
     let member = format!("{now_ms}:{}", Uuid::new_v4());
     let mut pipe = redis::pipe();
     pipe.atomic();
-    for key in &keys {
+    for (key, _) in &windows {
         pipe.zrembyscore(key, "-inf", min_score)
             .zadd(key, &member, now_ms)
             .expire(key, cfg.window_secs);
@@ -83,6 +90,42 @@ pub async fn check_and_record_otp_rate_limit(
         .await
         .map_err(|err| AppError::ExternalService(format!("Redis rate-limit write gagal: {err}")))?;
 
+    Ok(())
+}
+
+/// Jeda dipisah per aplikasi: satu nomor bisa menjadi pelanggan sekaligus mitra.
+fn cooldown_keys(phone_e164: &str, audience: &str) -> [String; 2] {
+    [
+        format!("otp_cd:{audience}:{phone_e164}"),
+        format!("otp_cd_step:{audience}:{phone_e164}"),
+    ]
+}
+
+/// Sisa detik sebelum kode baru boleh diminta; 0 = boleh sekarang.
+pub async fn resend_wait_secs(
+    redis: &mut ConnectionManager,
+    phone_e164: &str,
+    audience: &str,
+) -> AppResult<i64> {
+    let [cooldown_key, _] = cooldown_keys(phone_e164, audience);
+    let ttl: i64 = redis
+        .ttl(&cooldown_key)
+        .await
+        .map_err(|err| AppError::ExternalService(format!("Redis rate-limit gagal: {err}")))?;
+    Ok(ttl.max(0))
+}
+
+/// Dipanggil saat kode sudah dipakai atau gagal terkirim: tidak ada lagi yang ditunggu.
+pub async fn clear_resend_wait(
+    redis: &mut ConnectionManager,
+    phone_e164: &str,
+    audience: &str,
+) -> AppResult<()> {
+    let keys = cooldown_keys(phone_e164, audience);
+    let _: () = redis
+        .del(&keys[..])
+        .await
+        .map_err(|err| AppError::ExternalService(format!("Redis rate-limit gagal: {err}")))?;
     Ok(())
 }
 

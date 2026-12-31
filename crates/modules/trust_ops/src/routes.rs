@@ -157,10 +157,7 @@ async fn get_upload_url(
     user: AuthUser,
     Path(id): Path<Uuid>,
 ) -> AppResult<Json<SignedDownloadDto>> {
-    let res = state
-        .service
-        .signed_download_url(user.account_id, &user.role, id)
-        .await?;
+    let res = state.service.signed_download_url(&user, id).await?;
     Ok(Json(res))
 }
 

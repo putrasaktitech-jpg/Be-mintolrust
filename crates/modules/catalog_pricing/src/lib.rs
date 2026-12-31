@@ -6,6 +6,7 @@ pub mod maps_service;
 pub mod repo;
 pub mod routes;
 pub mod service;
+pub mod wilayah;
 
 pub use calculator::{
     PromoKind, PromoRule, QuoteBreakdown, calculate_app_fee, calculate_partner_commission,
