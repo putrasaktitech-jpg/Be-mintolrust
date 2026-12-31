@@ -18,15 +18,17 @@ SEARCHING ──(accept_offer_atomic)──▶ ASSIGNED ──▶ ON_THE_WAY ─
   - `IN_PROGRESS -> AWAITING_PAYMENT`: wajib minimal 1 foto `AFTER`.
 - **Extras & Pengecekan Awal**:
   - Pekerjaan tidak bisa diselesaikan selama masih ada `extras` berstatus `PENDING`.
-  - Minimal nominal `extras` = `Rp10.000`; nominal `>= Rp100.000` wajib melampirkan `photo_r2_key`.
-  - Jasa tipe inspeksi/diagnosa membebaskan biaya pengecekan awal saat customer menyetujui `extras` perbaikan lanjutan.
+  - Nominal `extras` `Rp10.000` sampai `Rp20.000.000`, maksimal 10 pengajuan per pesanan; potongan `5%` dihitung dari jumlah semua `extras` yang disetujui; nominal `>= Rp100.000` wajib melampirkan `photo_r2_key`.
+  - Jasa tipe inspeksi/diagnosa membebaskan biaya pengecekan awal saat customer menyetujui `extras` perbaikan lanjutan; komisi `8%` atas biaya cek tetap dipotong dari upah mitra.
 - **Reschedule & Tunggakan**:
   - Maksimal **1x reschedule** sebelum mitra berstatus `ON_THE_WAY`.
   - Customer tidak bisa membuat order baru bila ada order `AWAITING_PAYMENT`, denda belum lunas, atau sudah punya 3 order berjalan.
-  - `safety-cancel`: kompensasi mitra pertama dalam 30 hari otomatis, berikutnya ditinjau admin.
+  - `safety-cancel`: kompensasi `Rp30.000` ditanggung Mintol; yang pertama dalam 30 hari otomatis, berikutnya ditinjau admin.
   - Kode mulai yang salah 5 kali mengunci percobaan selama 10 menit.
   - Order yang dilepas atau tidak diterima mitra otomatis ditawarkan ke mitra lain.
-  - Pembatalan saat `ON_THE_WAY` (> grace period 7 menit) atau `ARRIVED` mengenakan `cancellation_fee_rp` (`Rp10.000` / `Rp25.000`) dan memblokir pembuatan order baru hingga lunas.
+  - Pembatalan saat `ON_THE_WAY` (> grace period 7 menit) atau `ARRIVED` mengenakan `cancellation_fee_rp` (`Rp10.000` / `Rp25.000`) dan memblokir pembuatan order baru hingga lunas. Seluruhnya untuk mitra.
+  - Biaya batal pertama dibebaskan sekali, termasuk lewat `no-show`. Pembatalan yang memang gratis tidak memakai jatah itu.
+  - Gratis bila mitra terlambat: jendela kunjungan sudah lewat (jam setempat), atau order `ASAP` belum tiba 60 menit setelah diterima.
 
 ---
 

@@ -16,9 +16,12 @@ Modul `catalog_pricing` (`crates/modules/catalog_pricing/`) dan fitur media/conf
 | `POST /v1/customer/service-demands` | Bearer JWT | Mencatat tombol *"Kabari saya"* (`service_demands`) untuk layanan yang belum buka di kecamatan pelanggan. |
 
 ### Rumus Kalkulator Harga (`calculator.rs`)
-- **App Fee Pelanggan:** `10%` untuk subtotal s/d `Rp1.000.000`, `5%` untuk kelebihan di atas `Rp1.000.000`, minimal `Rp5.000`.
+Angkanya mengikuti `krayo-api` (`src/pricing/app-fee.ts`, `src/promos/promo-rules.ts`). Ubah keduanya bersamaan.
+
+- **Pesanan minimal:** harga jasa `Rp50.000` per kunjungan; jumlah per jasa `1..20`.
+- **App Fee Pelanggan:** `10%` untuk subtotal s/d `Rp1.000.000`, `5%` untuk kelebihan di atas `Rp1.000.000`, dibulatkan ke `Rp1.000` terdekat, minimal `Rp5.000`. Contoh: jasa `Rp75.000` → biaya layanan `Rp8.000`, pelanggan bayar `Rp83.000`, mitra terima `Rp69.000`.
 - **Komisi Mitra:** `8%` dari subtotal jasa awal (`mitra_share_rp = subtotal_rp - partner_commission_rp`).
-- **Zero-Loss Promo Guardrail:** Promo ditolak (`409 Conflict`) apabila melebihi sisa `monthly_budget_rp` atau membuat `app_fee + partner_commission - promo_discount - Rp1.000 (cadangan garansi) < min_net_margin_rp`.
+- **Zero-Loss Promo Guardrail:** potongan hanya memakan biaya layanan, tidak pernah upah mitra. Potongan dikecilkan supaya `app_fee + partner_commission - promo_discount - biaya DOKU (Rp4.995)` tersisa paling sedikit `Rp3.000` (atau `min_net_margin_rp` bila lebih besar), dan tidak melebihi sisa `monthly_budget_rp`. Bila tidak ada ruang sama sekali: `409 Conflict`.
 
 ---
 

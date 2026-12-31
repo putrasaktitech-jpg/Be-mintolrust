@@ -3,7 +3,10 @@ use axum::{
     extract::{Path, State},
 };
 use catalog_pricing::{
-    calculator::{APP_FEE_MIN_RP, APP_FEE_TIER_THRESHOLD_RP, APP_FEE_TIER1_BPS, APP_FEE_TIER2_BPS},
+    calculator::{
+        APP_FEE_MIN_RP, APP_FEE_ROUND_TO_RP, APP_FEE_TIER_THRESHOLD_RP, APP_FEE_TIER1_BPS,
+        APP_FEE_TIER2_BPS,
+    },
     wilayah::{self, Place},
 };
 use serde::Serialize;
@@ -83,7 +86,6 @@ pub struct AppFee {
     large_from: i64,
     large_percent_bps: i64,
     min_amount: i64,
-    /// Kalkulator server ini tidak membulatkan biaya layanan.
     round_to: i64,
 }
 
@@ -94,6 +96,6 @@ pub async fn app_fee() -> Json<AppFee> {
         large_from: APP_FEE_TIER_THRESHOLD_RP,
         large_percent_bps: APP_FEE_TIER2_BPS,
         min_amount: APP_FEE_MIN_RP,
-        round_to: 1,
+        round_to: APP_FEE_ROUND_TO_RP,
     })
 }

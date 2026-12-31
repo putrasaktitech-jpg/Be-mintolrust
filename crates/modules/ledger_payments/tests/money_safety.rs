@@ -721,7 +721,7 @@ async fn promo_quota_and_budget_hold_under_concurrency(pool: PgPool) {
 
 #[sqlx::test(migrations = "../../../migrations")]
 #[ignore = "Memerlukan PostgreSQL Docker lokal aktif"]
-async fn inspection_extra_removes_promo_the_platform_can_no_longer_fund(pool: PgPool) {
+async fn inspection_extra_drops_the_check_fee_but_keeps_its_commission(pool: PgPool) {
     let w = World::new(pool);
     let mitra = seed_mitra_with_bank(&w.pool, false).await;
     insert_promo(&w.pool, "INSPEKSI", 3_000, 100_000).await;
@@ -756,13 +756,93 @@ async fn inspection_extra_removes_promo_the_platform_can_no_longer_fund(pool: Pg
     assert_eq!(status, StatusCode::OK, "{body}");
     let row = w.order_row(job.id).await;
     let value = |key: &str| row[key].as_i64().unwrap();
-    // Biaya cek gugur sehingga tidak ada margin tersisa untuk membiayai diskon.
-    assert_eq!(value("promo_discount_rp"), 0);
-    assert_eq!(
-        value("locked_total_rp") - value("mitra_share_rp"),
-        value("app_fee_rp") + 500,
-        "platform tetap menerima biaya aplikasi dan komisi 5% penuh"
+    // Biaya cek Rp50.000: promo Rp3.000 dikecilkan menjadi Rp1.000 agar margin minimal terjaga.
+    assert_eq!(value("promo_discount_rp"), 1_000);
+    assert_eq!(value("subtotal_rp"), 0);
+    assert_eq!(value("locked_total_rp"), 10_000 + 5_000 - 1_000);
+    // Potongan 8% dari biaya cek (Rp4.000) + 5% dari tambahan (Rp500), sama dengan krayo-api.
+    assert_eq!(value("mitra_share_rp"), 10_000 - 4_000 - 500);
+}
+
+#[sqlx::test(migrations = "../../../migrations")]
+#[ignore = "Memerlukan PostgreSQL Docker lokal aktif"]
+async fn paid_order_matches_the_documented_example(pool: PgPool) {
+    let w = World::new(pool);
+    sqlx::query(
+        "UPDATE catalog_pricing.services
+         SET variants_json = jsonb_set(variants_json, '{0,price_rp}', '75000')
+         WHERE code = 'cuci-ac-split'",
+    )
+    .execute(&w.pool)
+    .await
+    .unwrap();
+    let mitra = seed_mitra_with_bank(&w.pool, false).await;
+    let customer = w.customer().await;
+    let mut job = w
+        .job(customer, mitra, "cuci-ac-split", None, Until::InProgress)
+        .await;
+    assert_eq!(job.total, 83_000);
+    let extras = format!("/v1/mitra/jobs/{}/extras", job.id);
+    let freon =
+        |amount: i64| json!({ "description": "Freon", "amount_rp": amount, "photo_r2_key": "f" });
+    let (status, _) = w.post(&extras, &job.mitra, freon(20_000_001)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (_, extra) = w.post(&extras, &job.mitra, freon(250_000)).await;
+    let approve = format!(
+        "/v1/customer/orders/{}/extras/{}/approve",
+        job.id,
+        extra["id"].as_str().unwrap()
     );
+    let (status, body) = w.post(&approve, &job.customer, json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    w.photo(&job, "AFTER").await;
+    w.advance(&job, json!({})).await;
+    job.total = 333_000;
+    let invoice = w.invoice(&job, "QRIS").await;
+    assert_eq!(w.pay(&invoice, job.total).await.1["status"], "PAID");
+    assert_eq!(w.wallet(&job).await, 306_500);
+    assert_eq!(w.reconciliation().await["healthy"], true);
+}
+
+#[sqlx::test(migrations = "../../../migrations")]
+#[ignore = "Memerlukan PostgreSQL Docker lokal aktif"]
+async fn free_cancellations_do_not_use_up_the_waiver_and_no_show_does(pool: PgPool) {
+    let w = World::new(pool);
+    let mitra = seed_mitra_with_bank(&w.pool, false).await;
+    let customer = w.customer().await;
+    let cancel = |job: &Job| format!("/v1/customer/orders/{}/cancel", job.id);
+
+    let free = w
+        .job(customer, mitra, "cuci-ac-split", None, Until::Searching)
+        .await;
+    let (status, _) = w.post(&cancel(&free), &free.customer, json!({})).await;
+    assert_eq!(status, StatusCode::OK);
+
+    let absent = w
+        .job(customer, mitra, "cuci-ac-split", None, Until::Arrived)
+        .await;
+    sqlx::query(
+        "UPDATE orders_dispatch.orders SET arrived_at = NOW() - INTERVAL '11 minutes' WHERE id = $1",
+    )
+    .bind(absent.id)
+    .execute(&w.pool)
+    .await
+    .unwrap();
+    let uri = format!("/v1/mitra/jobs/{}/no-show", absent.id);
+    let (status, body) = w.post(&uri, &absent.mitra, json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let row = w.order_row(absent.id).await;
+    assert_eq!(row["cancellation_fee_rp"], 0);
+    assert_eq!(row["cancellation_fee_waived"], true);
+
+    let charged = w
+        .job(customer, mitra, "cuci-ac-split", None, Until::Arrived)
+        .await;
+    let (status, _) = w
+        .post(&cancel(&charged), &charged.customer, json!({}))
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(w.order_row(charged.id).await["cancellation_fee_rp"], 25_000);
 }
 
 #[sqlx::test(migrations = "../../../migrations")]
@@ -817,7 +897,11 @@ async fn unpaid_orders_and_cancellation_fees_block_new_orders_and_overpaid_fee_i
         w.order_row(job.id).await["cancellation_fee_paid_rp"],
         25_000
     );
-    assert_eq!(w.wallet(&job).await, 20_000);
+    assert_eq!(
+        w.wallet(&job).await,
+        25_000,
+        "biaya batal seluruhnya untuk mitra"
+    );
     assert_eq!(w.reconciliation().await["open_refunds_total_rp"], 25_000);
 }
 
@@ -843,7 +927,7 @@ async fn first_safety_compensation_is_automatic_and_the_next_needs_review(pool: 
     let job = last.unwrap();
     assert_eq!(w.ledger.post_approved_compensations().await.unwrap(), 1);
     assert_eq!(w.ledger.post_approved_compensations().await.unwrap(), 0);
-    assert_eq!(w.wallet(&job).await, 25_000);
+    assert_eq!(w.wallet(&job).await, 30_000);
 
     let (_, queue) = w.get("/v1/admin/safety-compensations", &w.admin).await;
     assert_eq!(queue.as_array().unwrap().len(), 1);
@@ -857,7 +941,7 @@ async fn first_safety_compensation_is_automatic_and_the_next_needs_review(pool: 
         w.post(&uri, &w.admin, approve).await.0,
         StatusCode::CONFLICT
     );
-    assert_eq!(w.wallet(&job).await, 35_000);
+    assert_eq!(w.wallet(&job).await, 60_000);
     assert_eq!(w.reconciliation().await["healthy"], true);
 }
 

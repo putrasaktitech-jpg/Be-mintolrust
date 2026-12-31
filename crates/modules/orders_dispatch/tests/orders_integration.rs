@@ -528,7 +528,7 @@ async fn reschedule_once_and_cancellation_fee_arrears_block_new_orders() {
     .await;
     assert_eq!(st_r2, StatusCode::CONFLICT);
 
-    // Pembatalan pertama -> Rp0 (dibebaskan)
+    // Belum ada mitra berangkat -> gratis
     let (st_c1, _) = call_json(
         &app,
         Method::POST,
@@ -538,6 +538,12 @@ async fn reschedule_once_and_cancellation_fee_arrears_block_new_orders() {
     )
     .await;
     assert_eq!(st_c1, StatusCode::OK);
+    // Anggap pembebasan biaya batal pertama sudah pernah dipakai pelanggan ini.
+    sqlx::query("UPDATE orders_dispatch.orders SET cancellation_fee_waived = TRUE WHERE id = $1")
+        .bind(Uuid::parse_str(ord1_id).unwrap())
+        .execute(&pool)
+        .await
+        .unwrap();
 
     // Order ke-2 sampai ARRIVED lalu batal -> denda Rp25.000!
     let today = Utc::now().date_naive();

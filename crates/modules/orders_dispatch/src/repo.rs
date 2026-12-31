@@ -4,7 +4,7 @@ use shared::{AppError, AppResult};
 use sqlx::{FromRow, PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
-use crate::state_machine::compute_totals_after_extra;
+use crate::state_machine::{MAX_EXTRAS_PER_ORDER, compute_totals_after_extra};
 
 #[derive(Debug, Clone, FromRow)]
 pub struct OrderRow {
@@ -235,18 +235,23 @@ pub async fn has_unpaid_cancellation_fee_tx(
     Ok(exists)
 }
 
-pub async fn count_customer_cancellations_tx(
+/// Pembebasan biaya batal pertama hanya sekali per pelanggan. Batal demi keselamatan mitra juga
+/// menandai `cancellation_fee_waived`, tetapi bukan pembebasan yang dipakai pelanggan.
+pub async fn cancel_waiver_available_tx(
     tx: &mut Transaction<'_, Postgres>,
     customer_id: Uuid,
-) -> AppResult<i64> {
-    let count: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM orders_dispatch.orders
-         WHERE customer_id = $1 AND status = 'CANCELLED' AND cancelled_by = 'CUSTOMER'",
+) -> AppResult<bool> {
+    let used: bool = sqlx::query_scalar(
+        "SELECT EXISTS (
+            SELECT 1 FROM orders_dispatch.orders
+            WHERE customer_id = $1 AND cancellation_fee_waived
+              AND cancelled_by IN ('CUSTOMER', 'MITRA_NO_SHOW')
+         )",
     )
     .bind(customer_id)
     .fetch_one(&mut **tx)
     .await?;
-    Ok(count)
+    Ok(!used)
 }
 
 pub async fn insert_order_with_outbox_tx(
@@ -780,6 +785,17 @@ pub async fn insert_order_extra(
         return Err(AppError::Forbidden);
     }
     ensure_extras_open(&order)?;
+    // NOTE: penarikan mitra juga tercatat `DECLINED`, jadi ikut dihitung.
+    let proposed: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM orders_dispatch.order_extras WHERE order_id = $1")
+            .bind(order_id)
+            .fetch_one(&mut *tx)
+            .await?;
+    if proposed >= MAX_EXTRAS_PER_ORDER {
+        return Err(AppError::Conflict(format!(
+            "Maksimal {MAX_EXTRAS_PER_ORDER} biaya tambahan per pesanan."
+        )));
+    }
 
     let extra = sqlx::query_as::<_, OrderExtraRow>(
         "INSERT INTO orders_dispatch.order_extras (order_id, description, amount_rp, photo_r2_key, status)
@@ -844,11 +860,9 @@ pub async fn approve_extra(
     let sql = format!(
         "UPDATE orders_dispatch.orders
          SET subtotal_rp = $2,
-             partner_commission_rp = $3,
-             promo_discount_rp = $4,
-             extras_total_rp = $5,
-             mitra_share_rp = $6,
-             locked_total_rp = $7,
+             extras_total_rp = $3,
+             mitra_share_rp = $4,
+             locked_total_rp = $5,
              updated_at = NOW()
          WHERE id = $1
          RETURNING {ORDER_COLUMNS}"
@@ -856,8 +870,6 @@ pub async fn approve_extra(
     let updated = sqlx::query_as::<_, OrderRow>(&sql)
         .bind(order_id)
         .bind(totals.subtotal_rp)
-        .bind(totals.partner_commission_rp)
-        .bind(totals.promo_discount_rp)
         .bind(totals.extras_total_rp)
         .bind(totals.mitra_share_rp)
         .bind(totals.locked_total_rp)

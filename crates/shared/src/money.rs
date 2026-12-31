@@ -72,6 +72,19 @@ impl Rupiah {
         let result = i64::try_from(value).map_err(|_| AppError::ArithmeticOverflow)?;
         Ok(Self(result))
     }
+
+    /// Seperti [`Self::checked_bps`], tetapi dibulatkan ke rupiah terdekat (0,5 ke atas).
+    pub fn checked_bps_rounded(self, basis_points: i64) -> Result<Self, AppError> {
+        if basis_points < 0 || self.0 < 0 {
+            return Err(AppError::Validation(
+                "Nominal dan persentase tarif tidak boleh bernilai negatif.".to_owned(),
+            ));
+        }
+        let value = (i128::from(self.0) * i128::from(basis_points) + 5_000) / 10_000;
+        i64::try_from(value)
+            .map(Self)
+            .map_err(|_| AppError::ArithmeticOverflow)
+    }
 }
 
 impl fmt::Display for Rupiah {

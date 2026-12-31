@@ -27,10 +27,21 @@ yang sama; halaman itu belum ada di sini.
 Kartu, transfer, QRIS, dan isi saldo di bawah `/app/customer/doku-wallet` adalah simulasi lama dan
 tidak perlu dipindahkan: Embedded Wallet DOKU tidak dipakai lewat jalur itu.
 
-## Beda yang harus diputuskan sebelum pindah
+## Aturan uang mengikuti krayo-api
 
-- **Biaya layanan:** `krayo-api` membulatkan ke ribuan, server ini tidak. Jasa Rp75.000 menjadi
-  Rp8.000 di sana dan Rp7.500 di sini. Aplikasi mengikuti angka server lewat `/app/catalog/app-fee`.
+Diputuskan pemilik 31 Desember 2026: `krayo-api` menjadi acuan angka, server ini tetap Rust.
+Biaya layanan, komisi, pesanan minimal, biaya tambahan, biaya batal, dan batas promo sudah sama.
+
+Yang masih beda, dikerjakan bersama bagiannya:
+
+- **Harga jasa:** contoh di `0009_seed_v1_core.sql` (Cuci AC Rp100.000) belum memakai katalog
+  `krayo-api` (Rp75.000).
+- **Kompensasi keselamatan:** nominalnya sama Rp30.000. `krayo-api` mengambilnya dari uang pelanggan
+  yang ditahan dan juga berlaku saat pekerjaan berjalan; di sini ditanggung Mintol dan hanya
+  berlaku saat menuju lokasi atau sudah tiba.
+- **Promo:** `krayo-api` juga mengecilkan potongan sesuai sisa jatah nomor HP; di sini ditolak.
+- **Tip:** `krayo-api` memakai pilihan Rp5.000, Rp10.000, Rp20.000; di sini bebas mulai Rp5.000.
+- **Order berjalan:** 5 dengan pengecekan pesanan kembar di `krayo-api`; 3 di sini.
 - **Kode kecamatan:** alamat pelanggan memakai kode Kemendagri (`31.74.01`), sedangkan enam contoh di
   `catalog_pricing.wilayah_districts` memakai kode BPS (`3171070`). Samakan ke Kemendagri bersama
   bagian pesanan, karena mitra dicocokkan dari kode ini.

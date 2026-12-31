@@ -4,19 +4,15 @@ pub const APP_FEE_TIER_THRESHOLD_RP: i64 = 1_000_000;
 pub const APP_FEE_TIER1_BPS: i64 = 1_000; // 10%
 pub const APP_FEE_TIER2_BPS: i64 = 500; // 5%
 pub const APP_FEE_MIN_RP: i64 = 5_000;
+pub const APP_FEE_ROUND_TO_RP: i64 = 1_000;
+/// Harga jasa paling kecil per kunjungan.
+pub const MIN_ORDER_SUBTOTAL_RP: i64 = 50_000;
+/// Sisa bersih minimal per pesanan setelah potongan promo dan biaya DOKU.
+pub const PROMO_MIN_NET_MARGIN_RP: i64 = 3_000;
 pub const PARTNER_COMMISSION_BPS: i64 = 800; // 8%
-pub const WARRANTY_RESERVE_RP: i64 = 1_000;
-/// Biaya DOKU terburuk per transaksi: VA BCA Rp4.500 + PPN 11%. Sesuaikan dengan kontrak DOKU.
-pub const DOKU_MIN_COST_RP: i64 = 4_995;
-/// QRIS 0,7% + PPN 11%, dibulatkan ke atas.
-pub const DOKU_QRIS_COST_BPS: i64 = 78;
-
-/// Cadangan biaya DOKU untuk sebuah tagihan, diambil dari kanal termahal yang ditawarkan.
-pub fn doku_cost_reserve(total: Rupiah) -> AppResult<Rupiah> {
-    Ok(total
-        .checked_bps(DOKU_QRIS_COST_BPS)?
-        .max(Rupiah(DOKU_MIN_COST_RP)))
-}
+/// Perkiraan biaya DOKU selama metode bayar belum dipilih: VA BCA Rp4.500 + PPN 11%.
+/// Sesuaikan dengan kontrak DOKU.
+pub const DOKU_COST_RP: i64 = 4_995;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct QuoteBreakdown {
@@ -26,7 +22,6 @@ pub struct QuoteBreakdown {
     pub mitra_share: Rupiah,
     pub promo_discount: Rupiah,
     pub locked_total: Rupiah,
-    pub warranty_reserve: Rupiah,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -55,17 +50,15 @@ pub fn calculate_app_fee(subtotal: Rupiah) -> AppResult<Rupiah> {
     }
 
     let sub = subtotal.as_i64();
-    let tier1_base = Rupiah(sub.min(APP_FEE_TIER_THRESHOLD_RP));
-    let tier1_fee = tier1_base.checked_bps(APP_FEE_TIER1_BPS)?;
-
-    let tier2_fee = if sub > APP_FEE_TIER_THRESHOLD_RP {
-        Rupiah(sub - APP_FEE_TIER_THRESHOLD_RP).checked_bps(APP_FEE_TIER2_BPS)?
-    } else {
-        Rupiah::ZERO
-    };
-
-    let combined = tier1_fee.checked_add(tier2_fee)?;
-    Ok(Rupiah(combined.as_i64().max(APP_FEE_MIN_RP)))
+    // Dijumlah dalam 1/10.000 rupiah dan dibulatkan sekali, supaya hasilnya tidak bergantung
+    // pada pembulatan tiap jenjang.
+    let base = i128::from(sub.min(APP_FEE_TIER_THRESHOLD_RP));
+    let above = i128::from(sub) - base;
+    let raw = base * i128::from(APP_FEE_TIER1_BPS) + above * i128::from(APP_FEE_TIER2_BPS);
+    let step = i128::from(APP_FEE_ROUND_TO_RP) * 10_000;
+    let rounded = (raw + step / 2) / step * i128::from(APP_FEE_ROUND_TO_RP);
+    let fee = i64::try_from(rounded).map_err(|_| AppError::ArithmeticOverflow)?;
+    Ok(Rupiah(fee.max(APP_FEE_MIN_RP)))
 }
 
 /// Menghitung komisi mitra sebesar 8% (`800 bps`) dari subtotal jasa awal.
@@ -75,7 +68,7 @@ pub fn calculate_partner_commission(subtotal: Rupiah) -> AppResult<Rupiah> {
             "Subtotal layanan harus lebih besar dari Rp0.".to_owned(),
         ));
     }
-    subtotal.checked_bps(PARTNER_COMMISSION_BPS)
+    subtotal.checked_bps_rounded(PARTNER_COMMISSION_BPS)
 }
 
 /// Menghitung rincian harga lengkap untuk pelanggan & hak mitra.
@@ -101,8 +94,6 @@ pub fn calculate_quote_breakdown(
     }
 
     let locked_total = gross_customer.checked_sub(promo_discount)?;
-    let warranty_reserve = Rupiah(WARRANTY_RESERVE_RP);
-
     Ok(QuoteBreakdown {
         subtotal,
         app_fee,
@@ -110,55 +101,61 @@ pub fn calculate_quote_breakdown(
         mitra_share,
         promo_discount,
         locked_total,
-        warranty_reserve,
     })
 }
 
-/// Menghitung potongan promo dan memverifikasi *Zero-Loss Guardrail*
-/// (anggaran bulanan tidak jebol dan margin setelah cadangan garansi & biaya DOKU tetap >= `min_net_margin_rp`).
+/// Menghitung potongan promo yang benar-benar berlaku. Potongan hanya boleh memakan biaya layanan,
+/// tidak pernah upah mitra, dan dikecilkan bila sisa bersih Mintol setelah biaya DOKU akan turun di
+/// bawah batas minimal atau bila anggaran bulan ini tidak cukup.
 pub fn evaluate_promo_with_guardrail(
     subtotal: Rupiah,
     app_fee: Rupiah,
     partner_commission: Rupiah,
     rule: &PromoRule,
 ) -> AppResult<Rupiah> {
-    let raw_discount = match rule.kind {
-        PromoKind::FixedRp => Rupiah(rule.value),
-        PromoKind::PercentBps => subtotal.checked_bps(rule.value)?,
+    let raw = match rule.kind {
+        PromoKind::FixedRp => rule.value,
+        PromoKind::PercentBps => subtotal.checked_bps(rule.value)?.as_i64(),
     };
-
-    let capped_by_rule = if rule.max_discount_rp > 0 {
-        raw_discount.as_i64().min(rule.max_discount_rp)
+    let capped = if rule.max_discount_rp > 0 {
+        raw.min(rule.max_discount_rp)
     } else {
-        raw_discount.as_i64()
+        raw
     };
 
-    let gross_customer = subtotal.checked_add(app_fee)?;
-    let discount = Rupiah(capped_by_rule.min(gross_customer.as_i64()).max(0));
+    let floor = promo_fee_floor(partner_commission, rule.min_net_margin_rp)?;
+    let room = app_fee.checked_sub(floor)?.as_i64();
+    if room <= 0 {
+        return Err(AppError::Conflict(
+            "Promo ini tidak berlaku untuk pesanan ini.".to_owned(),
+        ));
+    }
 
     let remaining_budget = rule
         .monthly_budget_rp
         .checked_sub(rule.budget_used_rp)
         .ok_or(AppError::ArithmeticOverflow)?;
-    if discount.as_i64() > remaining_budget {
+    let discount = capped.min(room).min(remaining_budget);
+    if discount <= 0 {
         return Err(AppError::Conflict(
-            "Kuota anggaran promo bulan ini sudah habis.".to_owned(),
+            "Promo bulan ini sudah habis. Coba lagi bulan depan.".to_owned(),
         ));
     }
+    Ok(Rupiah(discount))
+}
 
-    let platform_gross = app_fee.checked_add(partner_commission)?;
-    let after_discount = platform_gross.checked_sub(discount)?;
-    let net_margin = after_discount
-        .checked_sub(Rupiah(WARRANTY_RESERVE_RP))?
-        .checked_sub(doku_cost_reserve(gross_customer)?)?;
-
-    if net_margin.as_i64() < rule.min_net_margin_rp {
-        return Err(AppError::Conflict(
-            "Kode promo tidak dapat dipakai untuk nominal pesanan ini.".to_owned(),
-        ));
-    }
-
-    Ok(discount)
+/// Biaya layanan terkecil setelah potongan, dibulatkan ke atas ke kelipatan `APP_FEE_ROUND_TO_RP`.
+fn promo_fee_floor(partner_commission: Rupiah, min_net_margin_rp: i64) -> AppResult<Rupiah> {
+    let needed = Rupiah(DOKU_COST_RP)
+        .checked_add(Rupiah(min_net_margin_rp.max(PROMO_MIN_NET_MARGIN_RP)))?
+        .checked_sub(partner_commission)?
+        .as_i64()
+        .max(0);
+    let steps = needed / APP_FEE_ROUND_TO_RP + i64::from(needed % APP_FEE_ROUND_TO_RP > 0);
+    steps
+        .checked_mul(APP_FEE_ROUND_TO_RP)
+        .map(Rupiah)
+        .ok_or(AppError::ArithmeticOverflow)
 }
 
 #[cfg(test)]
@@ -184,35 +181,63 @@ mod tests {
         );
     }
 
+    // Angka di tes-tes ini dihitung dengan `src/pricing/app-fee.ts` dan `promo-rules.ts` krayo-api.
     #[test]
-    fn zero_loss_guardrail_rejects_excessive_promo_discount() {
-        let subtotal = Rupiah(100_000);
-        let app_fee = Rupiah(10_000);
-        let commission = Rupiah(8_000); // platform gross = 18.000, after warranty 1.000 = 17.000
+    fn app_fee_and_commission_match_krayo_api() {
+        for (subtotal, fee, commission) in [
+            (50_000, 5_000, 4_000),
+            (54_999, 5_000, 4_400),
+            (55_000, 6_000, 4_400),
+            (75_000, 8_000, 6_000),
+            (84_999, 8_000, 6_800),
+            (94_999, 9_000, 7_600),
+            (225_000, 23_000, 18_000),
+            (1_009_999, 100_000, 80_800),
+            (1_010_000, 101_000, 80_800),
+            (1_333_333, 117_000, 106_667),
+        ] {
+            assert_eq!(calculate_app_fee(Rupiah(subtotal)).unwrap(), Rupiah(fee));
+            assert_eq!(
+                calculate_partner_commission(Rupiah(subtotal)).unwrap(),
+                Rupiah(commission)
+            );
+        }
+        // Contoh di docs/EKONOMI-MINTOL-2026-12.md: bayar Rp83.000, mitra Rp69.000.
+        let q = calculate_quote_breakdown(Rupiah(75_000), Rupiah::ZERO).unwrap();
+        assert_eq!(q.locked_total, Rupiah(83_000));
+        assert_eq!(q.mitra_share, Rupiah(69_000));
+    }
 
-        // Diskon 20.000 melanggar min_net_margin_rp = 2.000 -> ditolak!
-        let bad_rule = PromoRule {
-            kind: PromoKind::FixedRp,
-            value: 20_000,
-            max_discount_rp: 20_000,
-            monthly_budget_rp: 1_000_000,
-            budget_used_rp: 0,
-            min_net_margin_rp: 2_000,
+    #[test]
+    fn promo_is_trimmed_so_the_platform_keeps_its_margin() {
+        let discount = |subtotal: i64, value: i64, budget_used_rp: i64, margin: i64| {
+            let q = calculate_quote_breakdown(Rupiah(subtotal), Rupiah::ZERO).unwrap();
+            evaluate_promo_with_guardrail(
+                q.subtotal,
+                q.app_fee,
+                q.partner_commission,
+                &PromoRule {
+                    kind: PromoKind::FixedRp,
+                    value,
+                    max_discount_rp: value,
+                    monthly_budget_rp: 1_000_000,
+                    budget_used_rp,
+                    min_net_margin_rp: margin,
+                },
+            )
+            .map(|d| d.as_i64())
         };
-        assert!(evaluate_promo_with_guardrail(subtotal, app_fee, commission, &bad_rule).is_err());
-
-        // Diskon 10.000 -> net margin 18.000 - 10.000 - 1.000 - 4.995 = 2.005 >= 2.000 -> lolos!
-        let ok_rule = PromoRule {
-            kind: PromoKind::FixedRp,
-            value: 10_000,
-            max_discount_rp: 10_000,
-            monthly_budget_rp: 1_000_000,
-            budget_used_rp: 0,
-            min_net_margin_rp: 2_000,
-        };
-        assert_eq!(
-            evaluate_promo_with_guardrail(subtotal, app_fee, commission, &ok_rule).unwrap(),
-            Rupiah(10_000)
-        );
+        // 100.000: komisi 8.000 sudah menutup 4.995 + 3.000, jadi seluruh biaya layanan boleh habis.
+        assert_eq!(discount(100_000, 20_000, 0, 0).unwrap(), 10_000);
+        assert_eq!(discount(100_000, 7_000, 0, 0).unwrap(), 7_000);
+        // 75.000: butuh 1.995 lagi -> biaya layanan tidak turun di bawah 2.000.
+        assert_eq!(discount(75_000, 20_000, 0, 0).unwrap(), 6_000);
+        assert_eq!(discount(50_000, 20_000, 0, 0).unwrap(), 1_000);
+        // Batas per promo boleh lebih ketat, tidak boleh lebih longgar.
+        assert_eq!(discount(100_000, 20_000, 0, 5_000).unwrap(), 8_000);
+        assert!(discount(50_000, 20_000, 0, 5_000).is_err());
+        // Sisa anggaran.
+        assert_eq!(discount(100_000, 10_000, 996_000, 0).unwrap(), 4_000);
+        assert!(discount(100_000, 10_000, 1_000_000, 0).is_err());
     }
 }

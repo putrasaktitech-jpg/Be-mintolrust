@@ -265,50 +265,31 @@ pub fn build_tip_payment_postings(mitra_id: Uuid, amount_rp: i64) -> AppResult<V
     Ok(lines)
 }
 
+/// Biaya batal mengganti perjalanan mitra yang sudah terjadi, jadi seluruhnya untuk mitra.
 pub fn build_cancellation_fee_postings(
     mitra_id: Option<Uuid>,
     amount_rp: i64,
 ) -> AppResult<Vec<LedgerPosting>> {
-    let mut lines = vec![LedgerPosting {
-        account_code: "ASSET:DOKU_CLEARING".to_owned(),
-        owner_id: None,
-        account_type: "ASSET".to_owned(),
-        debit_rp: amount_rp,
-        credit_rp: 0,
-    }];
-
-    if let Some(mid) = mitra_id {
-        let mitra_comp = Rupiah(amount_rp).checked_bps(8_000)?; // 80% kompensasi mitra
-        let platform_fee = amount_rp
-            .checked_sub(mitra_comp.as_i64())
-            .ok_or(AppError::ArithmeticOverflow)?;
-        if mitra_comp.as_i64() > 0 {
-            lines.push(LedgerPosting {
-                account_code: mitra_payable_code(mid),
-                owner_id: Some(mid),
-                account_type: "LIABILITY".to_owned(),
-                debit_rp: 0,
-                credit_rp: mitra_comp.as_i64(),
-            });
-        }
-        if platform_fee > 0 {
-            lines.push(LedgerPosting {
-                account_code: "REVENUE:PLATFORM_APP_FEE".to_owned(),
-                owner_id: None,
-                account_type: "REVENUE".to_owned(),
-                debit_rp: 0,
-                credit_rp: platform_fee,
-            });
-        }
-    } else {
-        lines.push(LedgerPosting {
-            account_code: "REVENUE:PLATFORM_APP_FEE".to_owned(),
+    let (account_code, account_type) = match mitra_id {
+        Some(id) => (mitra_payable_code(id), "LIABILITY"),
+        None => ("REVENUE:PLATFORM_APP_FEE".to_owned(), "REVENUE"),
+    };
+    let lines = vec![
+        LedgerPosting {
+            account_code: "ASSET:DOKU_CLEARING".to_owned(),
             owner_id: None,
-            account_type: "REVENUE".to_owned(),
+            account_type: "ASSET".to_owned(),
+            debit_rp: amount_rp,
+            credit_rp: 0,
+        },
+        LedgerPosting {
+            account_code,
+            owner_id: mitra_id,
+            account_type: account_type.to_owned(),
             debit_rp: 0,
             credit_rp: amount_rp,
-        });
-    }
+        },
+    ];
 
     validate_postings_balanced(&lines)?;
     Ok(lines)

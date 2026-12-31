@@ -1049,7 +1049,11 @@ pub async fn return_wallet_orders_to_checkout(pool: &PgPool) -> AppResult<usize>
 
 /// Uang ditahan mulai 3 jam sebelum jendela kunjungan.
 fn hold_is_due(order: &OrderRow, now: DateTime<Utc>) -> AppResult<bool> {
-    let start = visit_window_start(order.visit_date, VisitSlot::parse(&order.visit_slot)?)?;
+    let start = visit_window_start(
+        order.visit_date,
+        VisitSlot::parse(&order.visit_slot)?,
+        &order.district_code,
+    )?;
     Ok(start.is_none_or(|at| at - Duration::hours(HOLD_BEFORE_VISIT_HOURS) <= now))
 }
 

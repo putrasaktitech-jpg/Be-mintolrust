@@ -92,7 +92,7 @@ async fn catalog_services_categories_and_wilayah_search_work() {
 async fn quote_calculates_multi_item_and_enforces_zero_loss_promo() {
     let (app, pool, _) = setup_app().await;
 
-    // 1. Multi-item quote: 1x 0.5-1pk (100rb) + 1x 1.5-2pk (125rb) = subtotal 225rb, app_fee 22.5rb -> 247.5rb
+    // 1. Multi-item quote: 1x 0.5-1pk (100rb) + 1x 1.5-2pk (125rb) = subtotal 225rb, app_fee 22,5rb dibulatkan 23rb -> 248rb
     let (st, q) = call_json(
         &app,
         Method::POST,
@@ -109,10 +109,10 @@ async fn quote_calculates_multi_item_and_enforces_zero_loss_promo() {
     .await;
     assert_eq!(st, StatusCode::OK);
     assert_eq!(q["subtotal_rp"], 225_000);
-    assert_eq!(q["app_fee_rp"], 22_500);
+    assert_eq!(q["app_fee_rp"], 23_000);
     assert_eq!(q["partner_commission_rp"], 18_000);
     assert_eq!(q["mitra_share_rp"], 207_000);
-    assert_eq!(q["locked_total_rp"], 247_500);
+    assert_eq!(q["locked_total_rp"], 248_000);
 
     // 2. Promo Zero-Loss Guardrail check (insert temporary promo di transaksi test)
     let promo_code = format!("RUGI{}", &Uuid::new_v4().to_string()[..6]).to_uppercase();
@@ -126,9 +126,9 @@ async fn quote_calculates_multi_item_and_enforces_zero_loss_promo() {
     .await
     .unwrap();
 
-    // Pada 1 unit 100rb: app_fee 10rb + komisi 8rb - garansi 1rb = net margin 17rb.
-    // Diskon 25rb akan membuat margin negatif -> ditolak 409 Conflict!
-    let (st_bad_promo, _) = call_json(
+    // 100rb: biaya DOKU 4.995 + margin 5rb - komisi 8rb = 1.995, jadi biaya layanan paling sedikit
+    // 2rb dan diskon 25rb dikecilkan menjadi 8rb.
+    let (st_promo, promo) = call_json(
         &app,
         Method::POST,
         "/v1/customer/quote",
@@ -141,5 +141,8 @@ async fn quote_calculates_multi_item_and_enforces_zero_loss_promo() {
         })),
     )
     .await;
-    assert_eq!(st_bad_promo, StatusCode::CONFLICT);
+    assert_eq!(st_promo, StatusCode::OK, "{promo}");
+    assert_eq!(promo["promo_discount_rp"], 8_000);
+    assert_eq!(promo["mitra_share_rp"], 92_000);
+    assert_eq!(promo["locked_total_rp"], 102_000);
 }

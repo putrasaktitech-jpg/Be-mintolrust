@@ -9,7 +9,10 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::{
-    calculator::{PromoKind, PromoRule, calculate_quote_breakdown, evaluate_promo_with_guardrail},
+    calculator::{
+        MIN_ORDER_SUBTOTAL_RP, PromoKind, PromoRule, calculate_quote_breakdown,
+        evaluate_promo_with_guardrail,
+    },
     repo,
 };
 
@@ -161,6 +164,12 @@ impl CatalogService {
 
         let variants = parse_variants(&service.variants_json)?;
         let subtotal = compute_subtotal_from_variants(&variants, req)?;
+        if subtotal < Rupiah(MIN_ORDER_SUBTOTAL_RP) {
+            return Err(AppError::Validation(
+                "Pesanan minimal Rp50.000 per kunjungan. Tambah jumlah atau pilih paket lain."
+                    .to_owned(),
+            ));
+        }
         let base_breakdown = calculate_quote_breakdown(subtotal, Rupiah::ZERO)?;
 
         let (promo_discount, applied_promo_code) = match req
@@ -323,6 +332,8 @@ fn parse_variants(raw: &Value) -> AppResult<Vec<ServiceVariantDto>> {
     Ok(out)
 }
 
+const MAX_UNITS: i32 = 20;
+
 fn compute_subtotal_from_variants(
     variants: &[ServiceVariantDto],
     req: &QuoteRequestInput,
@@ -332,9 +343,9 @@ fn compute_subtotal_from_variants(
     {
         let mut total = Rupiah::ZERO;
         for item in items {
-            if !(1..=50).contains(&item.units) {
+            if !(1..=MAX_UNITS).contains(&item.units) {
                 return Err(AppError::Validation(
-                    "Jumlah unit per item harus antara 1 sampai 50.".to_owned(),
+                    "Jumlah minimal 1, maksimal 20.".to_owned(),
                 ));
             }
             let variant = variants
@@ -354,9 +365,9 @@ fn compute_subtotal_from_variants(
     }
 
     let units = req.units.unwrap_or(1);
-    if !(1..=50).contains(&units) {
+    if !(1..=MAX_UNITS).contains(&units) {
         return Err(AppError::Validation(
-            "Jumlah unit harus antara 1 sampai 50.".to_owned(),
+            "Jumlah minimal 1, maksimal 20.".to_owned(),
         ));
     }
 

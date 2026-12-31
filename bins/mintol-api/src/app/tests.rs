@@ -424,10 +424,12 @@ async fn public_data_is_served_without_login_and_unknown_paths_explain_themselve
     let (_, fee) = phone
         .call(Method::GET, "/catalog/app-fee", None, Value::Null)
         .await;
-    let expected = catalog_pricing::calculate_app_fee(shared::Rupiah(75_000)).unwrap();
     assert_eq!(
-        75_000 * fee["percentBps"].as_i64().unwrap() / 10_000,
-        expected.as_i64()
+        fee,
+        json!({
+            "percentBps": 1_000, "largeFrom": 1_000_000, "largePercentBps": 500,
+            "minAmount": 5_000, "roundTo": 1_000
+        })
     );
     let (status, body) = phone
         .call(Method::GET, "/customer/plus", None, Value::Null)

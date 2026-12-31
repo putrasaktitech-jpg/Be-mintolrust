@@ -19,9 +19,10 @@ use crate::{
         OrderRow,
     },
     state_machine::{
-        AUTO_SAFETY_COMPENSATIONS_PER_30_DAYS, EXTRAS_MIN_RP, EXTRAS_PHOTO_REQUIRED_RP,
-        MAX_ACTIVE_ORDERS_PER_CUSTOMER, NO_SHOW_WAIT_MINUTES, OrderStatus, VisitSlot,
-        compute_customer_cancel_fee, compute_search_expiry,
+        AUTO_SAFETY_COMPENSATIONS_PER_30_DAYS, EXTRAS_MAX_RP, EXTRAS_MIN_RP,
+        EXTRAS_PHOTO_REQUIRED_RP, MAX_ACTIVE_ORDERS_PER_CUSTOMER, NO_SHOW_WAIT_MINUTES,
+        OrderStatus, SAFETY_COMPENSATION_RP, VisitSlot, compute_customer_cancel_fee,
+        compute_search_expiry,
     },
 };
 
@@ -130,7 +131,8 @@ impl OrdersService {
         }
 
         let slot = VisitSlot::parse(&input.visit_slot)?;
-        let search_expires_at = compute_search_expiry(input.visit_date, slot, Utc::now())?;
+        let search_expires_at =
+            compute_search_expiry(input.visit_date, slot, district, Utc::now())?;
         let service_meta = get_active_service_meta(&self.pool, &input.service_code).await?;
 
         if service_meta.requires_same_gender_safety && input.partner_gender.is_none() {
@@ -273,11 +275,8 @@ impl OrdersService {
         if row.customer_id != customer_id {
             return Err(AppError::Forbidden);
         }
-        let status = OrderStatus::parse(&row.status)?;
-        let prior_cancellations =
-            repo::count_customer_cancellations_tx(&mut tx, customer_id).await?;
-        let (fee, waived) =
-            compute_customer_cancel_fee(status, row.departed_at, prior_cancellations, Utc::now())?;
+        let waiver = repo::cancel_waiver_available_tx(&mut tx, customer_id).await?;
+        let (fee, waived) = compute_customer_cancel_fee(&row, waiver, Utc::now())?;
 
         let updated = repo::cancel_order_tx(
             &mut tx,
@@ -303,9 +302,9 @@ impl OrdersService {
         visit_date: NaiveDate,
         visit_slot: &str,
     ) -> AppResult<CustomerOrderDto> {
-        let _ = require_customer_order(&self.pool, customer_id, order_id).await?;
+        let order = require_customer_order(&self.pool, customer_id, order_id).await?;
         let slot = VisitSlot::parse(visit_slot)?;
-        let new_expiry = compute_search_expiry(visit_date, slot, Utc::now())?;
+        let new_expiry = compute_search_expiry(visit_date, slot, &order.district_code, Utc::now())?;
 
         let updated = repo::reschedule_order(
             &self.pool,
@@ -443,16 +442,19 @@ impl OrdersService {
         }
 
         let mut tx = self.pool.begin().await?;
+        repo::lock_customer_tx(&mut tx, order.customer_id).await?;
         let locked = repo::lock_order_tx(&mut tx, order_id).await?;
         ensure_job_owner(&locked, mitra_id)?;
+        let waiver = repo::cancel_waiver_available_tx(&mut tx, order.customer_id).await?;
+        let (fee, waived) = compute_customer_cancel_fee(&locked, waiver, Utc::now())?;
         let updated = repo::cancel_order_tx(
             &mut tx,
             &CancelOrderUpdate {
                 order_id,
                 from_status: "ARRIVED".to_owned(),
                 cancelled_by: "MITRA_NO_SHOW".to_owned(),
-                fee_rp: crate::state_machine::CANCEL_FEE_ARRIVED_RP,
-                waived: false,
+                fee_rp: fee.as_i64(),
+                waived,
                 safety_compensation_rp: 0,
                 safety_compensation_status: "NONE".to_owned(),
             },
@@ -473,8 +475,7 @@ impl OrdersService {
         let order = repo::lock_order_tx(&mut tx, order_id).await?;
         ensure_job_owner(&order, mitra_id)?;
         let compensation_rp = match order.status.as_str() {
-            "ARRIVED" => crate::state_machine::CANCEL_FEE_ARRIVED_RP,
-            "ON_THE_WAY" => crate::state_machine::CANCEL_FEE_ON_THE_WAY_RP,
+            "ARRIVED" | "ON_THE_WAY" => SAFETY_COMPENSATION_RP,
             _ => {
                 return Err(AppError::Conflict(
                     "Pembatalan keamanan hanya berlaku saat menuju lokasi atau sudah tiba."
@@ -560,6 +561,11 @@ impl OrdersService {
         if amount_rp < EXTRAS_MIN_RP {
             return Err(AppError::Validation(
                 "Biaya tambahan minimal Rp10.000.".to_owned(),
+            ));
+        }
+        if amount_rp > EXTRAS_MAX_RP {
+            return Err(AppError::Validation(
+                "Biaya tambahan maksimal Rp20.000.000.".to_owned(),
             ));
         }
 
