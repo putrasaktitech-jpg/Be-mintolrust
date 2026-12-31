@@ -44,6 +44,20 @@ pub struct DokuPayoutConfig {
     pub sender_id_type: String,
 }
 
+/// Embedded Wallet DOKU: pelanggan membayar dari DOKU Wallet miliknya sendiri.
+#[derive(Clone)]
+pub struct DokuWalletConfig {
+    pub private_key_pem: String,
+    /// Kunci AES pembuka authCode; bawaan DOKU sama dengan Secret Key.
+    pub aes_key: String,
+    /// `true` bila DOKU meminta `amount` sebagai `{ value, currency }`, bukan teks.
+    pub amount_as_object: bool,
+    /// Alamat publik API ini, tujuan kembali dari halaman DOKU.
+    pub public_url: String,
+    /// Tautan yang membuka aplikasi pelanggan setelah proses di DOKU.
+    pub app_return_url: String,
+}
+
 /// Kredensial DOKU. Sengaja tidak menurunkan `Debug` agar rahasia tidak ikut tercetak di log.
 #[derive(Clone)]
 pub struct DokuConfig {
@@ -53,6 +67,8 @@ pub struct DokuConfig {
     pub notification_path: String,
     /// `None` bila data Kirim DOKU belum diisi: pembayaran tetap jalan, pencairan ditolak.
     pub payout: Option<DokuPayoutConfig>,
+    /// `None` = fitur mati (bawaan).
+    pub wallet: Option<DokuWalletConfig>,
 }
 
 /// Konfigurasi inti aplikasi yang dibaca dari environment variable.
@@ -189,6 +205,11 @@ fn non_empty_env(key: &str) -> Option<String> {
     env::var(key).ok().filter(|v| !v.trim().is_empty())
 }
 
+fn bool_env(key: &str) -> bool {
+    non_empty_env(key)
+        .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
+}
+
 /// PEM di file `.env` / panel hosting lazim ditulis satu baris dengan `\n` literal.
 fn pem_env(key: &str) -> Option<String> {
     non_empty_env(key).map(|v| v.replace("\\n", "\n"))
@@ -235,6 +256,12 @@ fn load_doku_config(app_env: AppEnv) -> Result<Option<DokuConfig>, AppError> {
         non_empty_env("DOKU_SECRET_KEY"),
     ) {
         (Some(id), Some(secret)) => (id.trim().to_owned(), secret.trim().to_owned()),
+        (None, None) if bool_env("DOKU_EMBEDDED_WALLET") => {
+            return Err(AppError::Internal(
+                "DOKU_EMBEDDED_WALLET=true membutuhkan DOKU_CLIENT_ID dan DOKU_SECRET_KEY."
+                    .to_owned(),
+            ));
+        }
         (None, None) => return Ok(None),
         _ => {
             return Err(AppError::Internal(
@@ -269,13 +296,55 @@ fn load_doku_config(app_env: AppEnv) -> Result<Option<DokuConfig>, AppError> {
         _ => None,
     };
 
+    let wallet = if bool_env("DOKU_EMBEDDED_WALLET") {
+        Some(resolve_doku_wallet(
+            pem_env("DOKU_PRIVATE_KEY_PEM"),
+            non_empty_env("DOKU_PUBLIC_URL"),
+            non_empty_env("DOKU_WALLET_APP_URL"),
+            non_empty_env("DOKU_WALLET_AES_KEY").unwrap_or_else(|| secret_key.clone()),
+            bool_env("DOKU_WALLET_AMOUNT_OBJECT"),
+        )?)
+    } else {
+        None
+    };
+
     Ok(Some(DokuConfig {
         base_url,
         client_id,
         secret_key,
         notification_path,
         payout,
+        wallet,
     }))
+}
+
+/// Setengah terisi lebih berbahaya daripada mati, jadi aplikasi menolak menyala.
+fn resolve_doku_wallet(
+    private_key_pem: Option<String>,
+    public_url: Option<String>,
+    app_return_url: Option<String>,
+    aes_key: String,
+    amount_as_object: bool,
+) -> Result<DokuWalletConfig, AppError> {
+    let private_key_pem = private_key_pem.ok_or_else(|| {
+        AppError::Internal("DOKU_EMBEDDED_WALLET=true membutuhkan DOKU_PRIVATE_KEY_PEM.".to_owned())
+    })?;
+    let public_url = public_url
+        .map(|url| url.trim().trim_end_matches('/').to_owned())
+        .filter(|url| url.starts_with("https://"))
+        .ok_or_else(|| {
+            AppError::Internal(
+                "DOKU_EMBEDDED_WALLET=true membutuhkan DOKU_PUBLIC_URL berawalan https://."
+                    .to_owned(),
+            )
+        })?;
+    Ok(DokuWalletConfig {
+        private_key_pem,
+        aes_key,
+        amount_as_object,
+        public_url,
+        app_return_url: app_return_url.unwrap_or_else(|| "krayo://saldo".to_owned()),
+    })
 }
 
 /// Menjaga uang asli dan uang uji tidak tertukar: `APP_ENV=production` hanya boleh memakai
@@ -315,6 +384,25 @@ mod tests {
         assert_eq!(AppEnv::parse("Production"), Some(AppEnv::Production));
         assert_eq!(AppEnv::parse(""), Some(AppEnv::Development));
         assert_eq!(AppEnv::parse("prodution"), None);
+    }
+
+    #[test]
+    fn doku_wallet_refuses_half_filled_configuration() {
+        let resolve = |pem: Option<&str>, url: Option<&str>| {
+            resolve_doku_wallet(
+                pem.map(ToOwned::to_owned),
+                url.map(ToOwned::to_owned),
+                None,
+                "kunci".to_owned(),
+                false,
+            )
+        };
+        assert!(resolve(None, Some("https://api.uji.test")).is_err());
+        assert!(resolve(Some("pem"), None).is_err());
+        assert!(resolve(Some("pem"), Some("http://api.uji.test")).is_err());
+        let wallet = resolve(Some("pem"), Some("https://api.uji.test/")).unwrap();
+        assert_eq!(wallet.public_url, "https://api.uji.test");
+        assert_eq!(wallet.app_return_url, "krayo://saldo");
     }
 
     #[test]

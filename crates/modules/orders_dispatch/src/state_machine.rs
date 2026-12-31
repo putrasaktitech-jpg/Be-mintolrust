@@ -174,16 +174,30 @@ pub fn compute_search_expiry(
     slot: VisitSlot,
     now: DateTime<Utc>,
 ) -> AppResult<DateTime<Utc>> {
-    if slot == VisitSlot::Asap {
+    let Some(window_start_utc) = visit_window_start(visit_date, slot)? else {
         return Ok(now + Duration::minutes(30));
+    };
+    if window_start_utc <= now {
+        return Err(AppError::Validation(
+            "Jadwal kunjungan yang dipilih sudah terlewat.".to_owned(),
+        ));
     }
 
+    let three_hours_before = window_start_utc - Duration::hours(3);
+    Ok(three_hours_before.max(now + Duration::minutes(15)))
+}
+
+/// Awal jendela kunjungan (WIB); `None` untuk `ASAP` yang berarti sekarang juga.
+pub fn visit_window_start(
+    visit_date: NaiveDate,
+    slot: VisitSlot,
+) -> AppResult<Option<DateTime<Utc>>> {
     let start_hour = match slot {
         VisitSlot::Pagi => 8,
         VisitSlot::Siang => 11,
         VisitSlot::Sore => 14,
         VisitSlot::Malam => 17,
-        VisitSlot::Asap => 0,
+        VisitSlot::Asap => return Ok(None),
     };
 
     let wib = FixedOffset::east_opt(7 * 3600)
@@ -196,15 +210,7 @@ pub fn compute_search_expiry(
         .single()
         .ok_or_else(|| AppError::Validation("Tanggal kunjungan tidak valid.".to_owned()))?;
 
-    let window_start_utc = local_start.with_timezone(&Utc);
-    if window_start_utc <= now {
-        return Err(AppError::Validation(
-            "Jadwal kunjungan yang dipilih sudah terlewat.".to_owned(),
-        ));
-    }
-
-    let three_hours_before = window_start_utc - Duration::hours(3);
-    Ok(three_hours_before.max(now + Duration::minutes(15)))
+    Ok(Some(local_start.with_timezone(&Utc)))
 }
 
 /// Menghitung biaya pembatalan pelanggan sesuai aturan state machine:

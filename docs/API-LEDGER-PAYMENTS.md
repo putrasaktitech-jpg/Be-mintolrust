@@ -24,6 +24,44 @@ Pembayaran pelanggan memakai **DOKU Checkout (non-SNAP)** dan pencairan mitra me
    Nama pemilik rekening dicocokkan dengan data bank sebelum transfer.
 8. **Rekening baru** ditahan 24 jam; mitra `SUSPENDED`/`BANNED` tidak bisa dicairkan.
 
+## Bayar dari DOKU Wallet (Embedded Wallet)
+
+Mati secara bawaan; dinyalakan lewat `DOKU_EMBEDDED_WALLET=true`. Uang tetap di akun DOKU milik
+pelanggan sampai pekerjaan selesai. Belum pernah diuji ke DOKU sungguhan, hanya ke DOKU tiruan.
+
+**Menghubungkan:** `link/start` → OTP → halaman PIN DOKU → halaman persetujuan DOKU → kembali ke
+aplikasi (`krayo://saldo?status=setuju&code=...`) → `link/confirm`. Kode itu harus dikirim oleh akun
+Mintol yang sama, dan satu DOKU Wallet hanya untuk satu akun. Token disimpan terenkripsi.
+
+**Uang per order** (`orders.wallet_status`), diurus `mintol-worker` tiap 10 detik:
+
+| Status | Arti |
+|---|---|
+| `NONE` | Tidak memakai DOKU Wallet; bayar QRIS/VA seperti biasa. |
+| `WAITING` | Dipilih, uang belum ditahan. Penahanan dimulai 3 jam sebelum jadwal, setelah ada mitra. |
+| `HELD` | Uang tertahan; mitra boleh berangkat. |
+| `SHORT` | Saldo kurang; pelanggan dikabari, mitra belum bisa berangkat, dicoba lagi tiap 5 menit. |
+| `FAILED` | DOKU menolak atau sambungan habis; order kembali ke QRIS/VA. |
+| `DONE` | Sudah diambil, atau tahanannya sudah dilepas. |
+
+1. **Dicatat sebelum dikirim.** Setiap tahan (`DWH-`), ambil (`DWC-`), dan lepas (`DWV-`) disimpan di
+   `wallet_holds` lebih dulu. Jawaban yang tidak jelas ditanyakan lewat cek status, tidak ditebak.
+2. **Tidak pernah dobel.** Satu tahanan hidup per order (indeks unik). Perintah yang tidak dikenal
+   DOKU baru diulang setelah 5 menit dengan nomor yang sama.
+3. **Pembukuan sama dengan QRIS.** Uang yang diambil dibukukan sebagai tagihan metode `WALLET` lewat
+   jalur yang sama, termasuk bila proses mati di tengah jalan.
+4. **Refund** masih manual lewat antrean refund yang sama; Refund Service DOKU belum disambungkan.
+
+| Method | Path | Deskripsi |
+|---|---|---|
+| `GET` | `/v1/customer/doku-wallet` | Sambungan, saldo, yang ditahan, dan riwayat. |
+| `POST` | `/v1/customer/doku-wallet/link/start` | `{ name?, email? }`, atau `{ doku_id }` bila sudah punya akun. |
+| `POST` | `/v1/customer/doku-wallet/link/otp` | `{ otp }`; dipakai juga untuk memutus sambungan. |
+| `POST` | `/v1/customer/doku-wallet/link/confirm` | `{ code }` dari tautan kembali. |
+| `POST` | `/v1/customer/doku-wallet/unlink` | `{ pin }`; ditolak selama ada uang tertahan. |
+| `POST` | `/v1/customer/orders/{id}/doku-wallet` | `{ enabled }`; `409` dengan kode `DOKU_BELUM_TERHUBUNG` atau `SALDO_KURANG`. |
+| `GET` | `/v1/webhooks/doku/wallet-return` | Tujuan kembali browser dari halaman DOKU. |
+
 ## Endpoint
 
 Semua endpoint admin mewajibkan sesi `audience=admin` dengan role `SUPERADMIN` atau `FINANCE`.

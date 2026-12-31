@@ -492,6 +492,8 @@ mod tests {
             paid_at: None,
             cancelled_at: None,
             cancelled_by: None,
+            wallet_status: "NONE".to_owned(),
+            wallet_next_at: None,
             created_at: chrono::Utc::now(),
         }
     }

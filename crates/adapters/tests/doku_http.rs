@@ -9,7 +9,8 @@ use std::{
 
 use adapters::{
     BankAccountInput, CreateCheckoutInput, DisbursementInput, DisbursementOutcome,
-    DisbursementStatusInput, DokuClient, PaymentInquiryStatus, PaymentProvider, sign_non_snap,
+    DisbursementStatusInput, DokuClient, DokuWalletClient, PaymentInquiryStatus, PaymentProvider,
+    WalletError, WalletHoldCommand, WalletOp, WalletOpStatus, WalletProvider, sign_non_snap,
 };
 use axum::{
     Router,
@@ -18,7 +19,7 @@ use axum::{
     http::{HeaderMap, Method, StatusCode, Uri},
 };
 use serde_json::{Value, json};
-use shared::{DokuConfig, DokuPayoutConfig};
+use shared::{DokuConfig, DokuPayoutConfig, DokuWalletConfig};
 use uuid::Uuid;
 
 const CLIENT_ID: &str = "BRN-TEST-001";
@@ -75,26 +76,39 @@ fn throwaway_rsa_key() -> String {
 }
 
 async fn start() -> (Mock, DokuClient) {
+    let (mock, config) = start_mock().await;
+    let client = DokuClient::new(&config).unwrap();
+    (mock, client)
+}
+
+async fn start_mock() -> (Mock, DokuConfig) {
     let mock = Mock::default();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base_url = format!("http://{}", listener.local_addr().unwrap());
     let app = Router::new().fallback(handle).with_state(mock.clone());
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-    let client = DokuClient::new(&DokuConfig {
+    let private_key_pem = throwaway_rsa_key();
+    let config = DokuConfig {
         base_url,
         client_id: CLIENT_ID.to_owned(),
         secret_key: SECRET.to_owned(),
         notification_path: "/v1/webhooks/doku".to_owned(),
         payout: Some(DokuPayoutConfig {
-            private_key_pem: throwaway_rsa_key(),
+            private_key_pem: private_key_pem.clone(),
             sender_name: "PT Mintol Uji".to_owned(),
             sender_phone: "6281200000000".to_owned(),
             sender_id_number: "3171000000000001".to_owned(),
             sender_id_type: "KTP".to_owned(),
         }),
-    })
-    .unwrap();
-    (mock, client)
+        wallet: Some(DokuWalletConfig {
+            private_key_pem,
+            aes_key: "0123456789abcdef".to_owned(),
+            amount_as_object: false,
+            public_url: "https://api.uji.test".to_owned(),
+            app_return_url: "krayo://saldo".to_owned(),
+        }),
+    };
+    (mock, config)
 }
 
 fn header(record: &Recorded, name: &str) -> String {
@@ -288,4 +302,95 @@ async fn transfer_replies_are_classified_without_ever_assuming_success_or_failur
     assert_eq!(body["partnerReferenceNo"], "PO-1");
     assert_eq!(body["sessionId"], "sesi-1");
     assert_eq!(body["amount"]["value"], "92000.00");
+}
+
+#[tokio::test]
+async fn wallet_commands_carry_the_customer_token_and_exact_amounts() {
+    let (mock, config) = start_mock().await;
+    let wallet = DokuWalletClient::from_config(&config).unwrap().unwrap();
+    let set = |status: u16, body: Value| *mock.reply.lock().unwrap() = (status, body);
+    let last = || mock.seen.lock().unwrap().last().unwrap().clone();
+
+    set(
+        200,
+        json!({ "responseCode": "2007400", "accessToken": "cust-1", "refreshToken": "r-1",
+                "accessTokenExpiryTime": "2020-01-01T00:00:00+07:00" }),
+    );
+    let token = wallet.token_from_auth_code("kode").await.unwrap();
+    assert_eq!(token.access_token, "cust-1");
+    assert!(token.expires_at.timestamp() < 1_600_000_000);
+    let seen = last();
+    assert_eq!(seen.path, "/authorization/v1/access-token/b2b2c");
+    assert!(!header(&seen, "X-SIGNATURE").is_empty());
+
+    set(
+        200,
+        json!({ "responseCode": "2006300", "referenceNo": "R-1" }),
+    );
+    let reference = wallet.hold("DWH-1", 110_000, "cust-1").await.unwrap();
+    assert_eq!(reference, "R-1");
+    let seen = last();
+    assert_eq!(seen.path, "/dw/b2b2c/v1.0/auth/payment");
+    assert_eq!(header(&seen, "Authorization"), "Bearer tok-1");
+    assert_eq!(header(&seen, "Authorization-Customer"), "Bearer cust-1");
+    let body: Value = serde_json::from_slice(&seen.body).unwrap();
+    assert_eq!(body["amount"], "110000.00");
+    assert_eq!(body["merchantId"], CLIENT_ID);
+
+    let capture = WalletHoldCommand {
+        external_ref: "DWC-1".to_owned(),
+        hold_ref: "DWH-1".to_owned(),
+        hold_reference_no: "R-1".to_owned(),
+        amount_rp: 25_000,
+        title: "Pesanan".to_owned(),
+    };
+    wallet.capture(capture.clone(), "cust-1").await.unwrap();
+    let body: Value = serde_json::from_slice(&last().body).unwrap();
+    assert_eq!(body["captureAmount"], "25000.00");
+    assert_eq!(body["originalPartnerReferenceNo"], "DWH-1");
+    assert_eq!(body["originalReferenceNo"], "R-1");
+    assert_eq!(body["partnerCaptureNo"], "DWC-1");
+    assert_eq!(body["lastCapture"], true);
+
+    set(504, json!({ "responseCode": "5046500" }));
+    assert!(matches!(
+        wallet.capture(capture, "cust-1").await,
+        Err(WalletError::Unsure(_))
+    ));
+
+    for (status, reply, expected) in [
+        (
+            200,
+            json!({ "responseCode": "2005500", "latestTransactionStatus": "00" }),
+            WalletOpStatus::Done { reference_no: None },
+        ),
+        (
+            200,
+            json!({ "responseCode": "2005500", "latestTransactionStatus": "03" }),
+            WalletOpStatus::Unknown,
+        ),
+        (
+            200,
+            json!({ "responseCode": "2005500", "latestTransactionStatus": "06" }),
+            WalletOpStatus::Failed,
+        ),
+        (
+            404,
+            json!({ "responseCode": "4045501" }),
+            WalletOpStatus::NotFound,
+        ),
+        (500, json!({}), WalletOpStatus::Unknown),
+    ] {
+        set(status, reply);
+        assert_eq!(wallet.status("DWC-1", WalletOp::Capture).await, expected);
+    }
+    let body: Value = serde_json::from_slice(&last().body).unwrap();
+    assert_eq!(body["serviceCode"], "65");
+
+    set(
+        200,
+        json!({ "responseCode": "2001100",
+                "accountInfo": [{ "amount": { "value": "250000.00", "currency": "IDR" } }] }),
+    );
+    assert_eq!(wallet.balance("cust-1").await.unwrap(), 250_000);
 }

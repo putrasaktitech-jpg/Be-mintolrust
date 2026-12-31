@@ -35,6 +35,10 @@ pub enum AppError {
     #[error("Terjadi konflik status data: {0}")]
     Conflict(String),
 
+    /// Konflik yang harus dikenali aplikasi lewat `code`, bukan lewat teksnya.
+    #[error("Terjadi konflik {code}: {message}")]
+    CodedConflict { code: &'static str, message: String },
+
     #[error("Terlalu banyak percobaan. Silakan coba beberapa saat lagi.")]
     RateLimited,
 
@@ -60,6 +64,7 @@ impl AppError {
             Self::Forbidden => (StatusCode::FORBIDDEN, "FORBIDDEN"),
             Self::NotFound(_) => (StatusCode::NOT_FOUND, "NOT_FOUND"),
             Self::Conflict(_) => (StatusCode::CONFLICT, "CONFLICT"),
+            Self::CodedConflict { code, .. } => (StatusCode::CONFLICT, code),
             Self::RateLimited => (StatusCode::TOO_MANY_REQUESTS, "RATE_LIMITED"),
             Self::ExternalService(_) => (StatusCode::BAD_GATEWAY, "EXTERNAL_SERVICE_ERROR"),
             Self::ArithmeticOverflow | Self::Database(_) | Self::Internal(_) => {
@@ -71,7 +76,10 @@ impl AppError {
     #[must_use]
     pub fn client_message(&self) -> String {
         match self {
-            Self::Validation(msg) | Self::NotFound(msg) | Self::Conflict(msg) => msg.clone(),
+            Self::Validation(msg)
+            | Self::NotFound(msg)
+            | Self::Conflict(msg)
+            | Self::CodedConflict { message: msg, .. } => msg.clone(),
             Self::Unauthorized => "Sesi kamu sudah berakhir. Silakan masuk kembali, ya.".to_owned(),
             Self::Forbidden => "Kamu tidak memiliki izin untuk mengakses data ini.".to_owned(),
             Self::RateLimited => {

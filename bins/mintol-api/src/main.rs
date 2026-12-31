@@ -10,7 +10,7 @@ use adapters::{
 use axum::{Json, Router, extract::State, http::StatusCode, response::IntoResponse, routing::get};
 use catalog_pricing::{CatalogApiDoc, CatalogService, MapsApiDoc, MapsProxyService};
 use identity::{IdentityApiDoc, IdentityConfig, IdentityService, JwtKeys, OtpRateLimitConfig};
-use ledger_payments::{LedgerApiDoc, LedgerService};
+use ledger_payments::{LedgerApiDoc, LedgerService, WalletApiDoc, WalletService};
 use orders_dispatch::{OrdersApiDoc, OrdersService};
 use partner::{PartnerApiDoc, PartnerService};
 use realtime_comms::{RealtimeApiDoc, RealtimeHub, RealtimeService};
@@ -122,6 +122,7 @@ async fn openapi_json() -> Json<utoipa::openapi::OpenApi> {
     doc.merge(PartnerApiDoc::openapi());
     doc.merge(RealtimeApiDoc::openapi());
     doc.merge(LedgerApiDoc::openapi());
+    doc.merge(WalletApiDoc::openapi());
     doc.merge(TrustOpsApiDoc::openapi());
     Json(doc)
 }
@@ -247,6 +248,7 @@ struct DomainRouters {
     partner: Option<Arc<PartnerService>>,
     realtime: Option<Arc<RealtimeService>>,
     ledger: Option<Arc<LedgerService>>,
+    wallet: Option<Arc<WalletService>>,
     trust_ops: Option<Arc<TrustOpsService>>,
     jwt: JwtKeys,
 }
@@ -280,7 +282,12 @@ fn build_router(state: Arc<AppState>, domains: DomainRouters) -> Router {
         has_v1 = true;
     }
     if let Some(svc) = domains.ledger {
-        v1 = v1.merge(ledger_payments::router(svc, domains.jwt.clone()));
+        v1 = v1
+            .merge(ledger_payments::router(svc, domains.jwt.clone()))
+            .merge(ledger_payments::wallet_router(
+                domains.wallet,
+                domains.jwt.clone(),
+            ));
         has_v1 = true;
     }
     if let Some(svc) = domains.trust_ops {
@@ -440,6 +447,11 @@ async fn main() -> Result<(), AppError> {
         })
     });
 
+    let wallet_service = match &ledger_service {
+        Some(ledger) => WalletService::from_config(ledger, config.doku.as_ref())?.map(Arc::new),
+        None => None,
+    };
+
     let trust_ops_service = state.db.as_ref().map(|pool| {
         Arc::new(TrustOpsService {
             pool: pool.clone(),
@@ -462,6 +474,7 @@ async fn main() -> Result<(), AppError> {
             partner: partner_service,
             realtime: realtime_service,
             ledger: ledger_service,
+            wallet: wallet_service,
             trust_ops: trust_ops_service,
             jwt,
         },
@@ -518,6 +531,7 @@ mod tests {
             partner: None,
             realtime: None,
             ledger: None,
+            wallet: None,
             trust_ops: None,
             jwt: JwtKeys::generate_ephemeral().unwrap(),
         }

@@ -118,6 +118,7 @@ async fn dispatch_outbox_event(
         | "ORDER_STATUS_CHANGED"
         | "EXTRA_PROPOSED"
         | "PAYMENT_SETTLED"
+        | "WALLET_NOT_READY"
         | "PAYOUT_SETTLED" => {
             if let Some(account_str) = payload["customer_id"]
                 .as_str()
@@ -152,6 +153,7 @@ fn push_title(topic: &str) -> &'static str {
         "ORDER_ASSIGNED" => "Mitra sudah ditemukan",
         "EXTRA_PROPOSED" => "Mitra mengajukan biaya tambahan",
         "PAYMENT_SETTLED" => "Pembayaran berhasil",
+        "WALLET_NOT_READY" => "Uang di DOKU Wallet belum bisa dipakai",
         "PAYOUT_SETTLED" => "Pencairan saldo berhasil",
         _ => "Ada pembaruan pesanan kamu",
     }

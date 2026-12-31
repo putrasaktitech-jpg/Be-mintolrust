@@ -69,4 +69,5 @@ cargo audit --file Cargo.lock
 - Dokumentasi Order & Dispatch (`E2-1`): [docs/API-ORDERS.md](docs/API-ORDERS.md)
 - Dokumentasi Realtime WebSocket, Chat & Push (`E2-2`): [docs/API-REALTIME.md](docs/API-REALTIME.md)
 - Dokumentasi Pembayaran DOKU & Double-Entry Ledger (`E2-3`): [docs/API-LEDGER-PAYMENTS.md](docs/API-LEDGER-PAYMENTS.md)
+- Kesiapan melayani aplikasi: [docs/APP-COMPATIBILITY.md](docs/APP-COMPATIBILITY.md)
 - Dokumentasi Background Worker & AI Gemini (`E2-4`): [docs/API-WORKER-AI.md](docs/API-WORKER-AI.md)

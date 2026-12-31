@@ -1,8 +1,5 @@
-use base64::{Engine as _, engine::general_purpose::STANDARD};
-use rand::RngCore;
-use ring::aead::{AES_256_GCM, Aad, LessSafeKey, Nonce, UnboundKey};
 use sha2::{Digest, Sha256};
-use shared::{AppError, AppResult};
+use shared::{AppError, AppResult, decrypt_secret, encrypt_secret};
 
 /// Memvalidasi format NIK 16 digit (pre-check lokal gratis sebelum memanggil API berbayar `api.co.id`).
 pub fn validate_nik_format(raw: &str) -> AppResult<String> {
@@ -45,57 +42,12 @@ pub fn hash_nik(secret: &str, nik: &str) -> String {
 
 /// Mengenkripsi NIK memakai AES-256-GCM (kepatuhan UU PDP).
 pub fn encrypt_nik_aes256_gcm(secret: &str, nik: &str) -> AppResult<String> {
-    let key_bytes = Sha256::digest(secret.as_bytes());
-    let unbound = UnboundKey::new(&AES_256_GCM, &key_bytes)
-        .map_err(|_| AppError::Internal("Gagal menyiapkan kunci AES-256-GCM.".to_owned()))?;
-    let key = LessSafeKey::new(unbound);
-
-    let mut nonce_bytes = [0_u8; 12];
-    rand::rngs::OsRng.fill_bytes(&mut nonce_bytes);
-    let nonce = Nonce::assume_unique_for_key(nonce_bytes);
-
-    let mut in_out = nik.as_bytes().to_vec();
-    key.seal_in_place_append_tag(nonce, Aad::empty(), &mut in_out)
-        .map_err(|_| AppError::Internal("Gagal mengenkripsi NIK.".to_owned()))?;
-
-    let mut combined = Vec::with_capacity(12 + in_out.len());
-    combined.extend_from_slice(&nonce_bytes);
-    combined.extend_from_slice(&in_out);
-    Ok(STANDARD.encode(combined))
+    encrypt_secret(secret, nik)
 }
 
 /// Mendekripsi NIK AES-256-GCM (untuk kebutuhan audit/verifikasi internal).
 pub fn decrypt_nik_aes256_gcm(secret: &str, encoded: &str) -> AppResult<String> {
-    let combined = STANDARD
-        .decode(encoded.trim())
-        .map_err(|_| AppError::Internal("Data NIK terenkripsi rusak.".to_owned()))?;
-    if combined.len() <= 12 {
-        return Err(AppError::Internal(
-            "Payload NIK terenkripsi tidak lengkap.".to_owned(),
-        ));
-    }
-
-    let (nonce_bytes, cipher_and_tag) = combined.split_at(12);
-    let nonce_arr: [u8; 12] = nonce_bytes
-        .try_into()
-        .map_err(|_| AppError::Internal("Nonce NIK tidak valid.".to_owned()))?;
-
-    let key_bytes = Sha256::digest(secret.as_bytes());
-    let unbound = UnboundKey::new(&AES_256_GCM, &key_bytes)
-        .map_err(|_| AppError::Internal("Gagal menyiapkan kunci dekripsi NIK.".to_owned()))?;
-    let key = LessSafeKey::new(unbound);
-
-    let mut buf = cipher_and_tag.to_vec();
-    let plain = key
-        .open_in_place(
-            Nonce::assume_unique_for_key(nonce_arr),
-            Aad::empty(),
-            &mut buf,
-        )
-        .map_err(|_| AppError::Internal("Gagal mendekripsi NIK.".to_owned()))?;
-
-    String::from_utf8(plain.to_vec())
-        .map_err(|_| AppError::Internal("NIK hasil dekripsi bukan UTF-8 valid.".to_owned()))
+    decrypt_secret(secret, encoded)
 }
 
 #[cfg(test)]

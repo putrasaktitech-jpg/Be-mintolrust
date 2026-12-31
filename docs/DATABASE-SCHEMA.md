@@ -20,6 +20,7 @@ Seluruh tabel PostgreSQL 16 + PostGIS di `migrations/` dipisahkan ke dalam **7 s
 | `0008_trust_ops.sql` | `trust_ops` | `media_objects` (referensi Cloudflare R2, bukan biner DB), `diagnosis_sessions`, `outbox_events` (partial index `PENDING/PROCESSING`), `remote_configs`, `support_tickets`, `support_messages`, `damage_reports`, `admin_audit_logs`. |
 | `0009_seed_v1_core.sql` | Seed Idempoten | 9 akun ledger sistem, 6 sampel kecamatan Jabodetabek, 2 layanan awal (`cuci-ac-split`, `inspeksi-ac`), dan `remote_configs` flag V1. |
 | `0010_production_money_safety.sql` | `ledger_payments`, `orders_dispatch` | Tabel `refunds`, satu tagihan aktif per order, satu pencairan aktif per mitra, status kompensasi keselamatan, penguncian kode mulai. |
+| `0011_doku_embedded_wallet.sql` | `ledger_payments`, `orders_dispatch` | Tabel `wallet_links` (sambungan akun DOKU, token terenkripsi) dan `wallet_holds` (satu tahanan hidup per order), kolom `orders.wallet_status`, metode tagihan `WALLET`. |
 
 ---
 

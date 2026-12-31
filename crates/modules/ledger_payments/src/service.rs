@@ -34,6 +34,10 @@ const REUSE_MIN_REMAINING_MINUTES: i64 = 2;
 const ORDER_PAYMENT: &str = "ORDER_PAYMENT";
 const CANCELLATION_FEE: &str = "CANCELLATION_FEE";
 const TIP: &str = "TIP";
+pub(crate) const WALLET_METHOD: &str = "WALLET";
+const WALLET_PROVIDER: &str = "doku_wallet";
+/// Selama ini tagihan DOKU Wallet menutup jalan bayar lain agar pelanggan tidak tertagih dua kali.
+const WALLET_INVOICE_DAYS: i64 = 7;
 
 #[derive(Clone)]
 pub struct LedgerService {
@@ -152,18 +156,19 @@ impl LedgerService {
             return Err(AppError::Forbidden);
         }
 
-        let (purpose, amount_rp) = if order.status == "AWAITING_PAYMENT" {
-            (ORDER_PAYMENT, order.locked_total_rp)
-        } else if order.status == "CANCELLED" && outstanding_fee(&order) > 0 {
-            (CANCELLATION_FEE, outstanding_fee(&order))
-        } else {
-            return Err(AppError::Conflict(
+        let (purpose, amount_rp) = amount_due(&order).ok_or_else(|| {
+            AppError::Conflict(
                 "Order belum selesai atau tidak memiliki tagihan aktif untuk dibayar.".to_owned(),
-            ));
-        };
+            )
+        })?;
 
         if let Some(existing) = repo::find_pending_invoice_tx(&mut tx, order.id, purpose).await? {
             let now = Utc::now();
+            if existing.method == WALLET_METHOD {
+                return Err(AppError::Conflict(
+                    "Pembayaran dari DOKU Wallet sedang diproses. Tunggu sebentar, ya.".to_owned(),
+                ));
+            }
             if existing.checkout_url.is_none() && existing.created_at > now - Duration::minutes(1) {
                 return Err(AppError::Conflict(
                     "Tagihan sedang dibuat. Tunggu sebentar lalu coba lagi, ya.".to_owned(),
@@ -182,6 +187,57 @@ impl LedgerService {
 
         self.issue_invoice(tx, &order, purpose, amount_rp, method)
             .await
+    }
+
+    /// Tagihan yang akan dibayar dari DOKU Wallet. `None` bila tidak ada yang harus dibayar atau
+    /// pelanggan sedang membayar lewat QRIS/VA.
+    pub(crate) async fn open_wallet_invoice(
+        &self,
+        order_id: Uuid,
+    ) -> AppResult<Option<PaymentInvoiceRow>> {
+        let mut tx = self.pool.begin().await?;
+        let order = lock_order_tx(&mut tx, order_id).await?;
+        let Some((purpose, amount_rp)) = amount_due(&order) else {
+            return Ok(None);
+        };
+        if let Some(existing) = repo::find_pending_invoice_tx(&mut tx, order.id, purpose).await? {
+            if existing.method == WALLET_METHOD {
+                return Ok(Some(existing));
+            }
+            if existing.expires_at > Utc::now() {
+                return Ok(None);
+            }
+            repo::expire_pending_invoices_tx(&mut tx, order.id, purpose).await?;
+        }
+        let invoice = repo::insert_pending_invoice_tx(
+            &mut tx,
+            &NewInvoiceInsert {
+                order_id: order.id,
+                purpose: purpose.to_owned(),
+                provider: WALLET_PROVIDER.to_owned(),
+                external_ref: format!("MTLDW{}", Uuid::new_v4().simple()),
+                method: WALLET_METHOD.to_owned(),
+                amount_rp,
+                expires_at: Utc::now() + Duration::days(WALLET_INVOICE_DAYS),
+            },
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(Some(invoice))
+    }
+
+    /// Pelanggan memilih DOKU Wallet: tagihan QRIS/VA yang belum dibayar ditutup.
+    pub(crate) async fn close_other_invoices(&self, order_id: Uuid) -> AppResult<()> {
+        let mut tx = self.pool.begin().await?;
+        let order = lock_order_tx(&mut tx, order_id).await?;
+        if let Some((purpose, _)) = amount_due(&order)
+            && let Some(open) = repo::find_pending_invoice_tx(&mut tx, order.id, purpose).await?
+            && open.method != WALLET_METHOD
+        {
+            repo::expire_pending_invoices_tx(&mut tx, order.id, purpose).await?;
+        }
+        tx.commit().await?;
+        Ok(())
     }
 
     pub async fn create_tip_checkout(
@@ -302,7 +358,7 @@ impl LedgerService {
 
     /// Membukukan uang yang sudah pasti diterima, tepat satu kali per invoice.
     /// Uang yang tidak bisa dipakai membayar order dicatat sebagai utang refund, tidak pernah hilang.
-    async fn apply_payment(
+    pub(crate) async fn apply_payment(
         &self,
         external_ref: &str,
         paid_rp: i64,
@@ -523,6 +579,16 @@ impl LedgerService {
 enum PaymentPlan {
     Apply(Vec<LedgerPosting>),
     Refund(&'static str),
+}
+
+/// Yang harus dibayar pelanggan sekarang: `(tujuan, nominal)`.
+pub(crate) fn amount_due(order: &OrderRow) -> Option<(&'static str, i64)> {
+    match order.status.as_str() {
+        "AWAITING_PAYMENT" => Some((ORDER_PAYMENT, order.locked_total_rp)),
+        "CANCELLED" => Some((CANCELLATION_FEE, outstanding_fee(order))),
+        _ => None,
+    }
+    .filter(|(_, amount_rp)| *amount_rp > 0)
 }
 
 fn outstanding_fee(order: &OrderRow) -> i64 {

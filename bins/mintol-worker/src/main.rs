@@ -9,7 +9,7 @@ use adapters::{
     build_payment_provider,
 };
 use identity::purge_expired_otps_and_sessions;
-use ledger_payments::LedgerService;
+use ledger_payments::{LedgerService, WalletService, wallet::return_wallet_orders_to_checkout};
 use orders_dispatch::{
     dispatch_pending_orders, expire_stale_searching_orders, set_order_photo_ai_verdict,
 };
@@ -18,6 +18,8 @@ use sqlx::{migrate::Migrator, postgres::PgPoolOptions};
 use trust_ops::{WorkerDeps, process_next_outbox_event, requeue_stuck_outbox_events};
 
 const RECONCILE_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
+/// Mitra menunggu uang tertahan sebelum berangkat, jadi lebih sering dari tugas uang lain.
+const WALLET_EVERY: Duration = Duration::from_secs(10);
 
 static MIGRATOR: Migrator = sqlx::migrate!("../../migrations");
 
@@ -151,6 +153,26 @@ async fn main() -> Result<(), AppError> {
         pool: pool.clone(),
         payment: build_payment_provider(&config)?,
     };
+    let wallet = WalletService::from_config(&ledger, config.doku.as_ref())?;
+    if wallet.is_none() {
+        let returned = return_wallet_orders_to_checkout(&pool).await?;
+        if returned > 0 {
+            tracing::warn!(
+                returned,
+                "DOKU Wallet mati, pesanan dikembalikan ke QRIS/VA"
+            );
+        }
+    }
+    let wallet_task = tokio::spawn(async move {
+        let Some(wallet) = wallet else { return };
+        loop {
+            if let Err(err) = wallet.run_sweep().await {
+                tracing::error!(error = %err, "putaran DOKU Wallet gagal");
+            }
+            tokio::time::sleep(WALLET_EVERY).await;
+        }
+    });
+
     let finance_task = tokio::spawn(async move {
         let mut last_reconciled: Option<Instant> = None;
         loop {
@@ -195,6 +217,7 @@ async fn main() -> Result<(), AppError> {
     shutdown_signal().await;
     tracing::info!("menghentikan mintol-worker dengan aman");
     finance_task.abort();
+    wallet_task.abort();
     outbox_task.abort();
     sweeper_task.abort();
     Ok(())

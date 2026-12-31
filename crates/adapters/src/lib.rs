@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 pub mod citcall;
 pub mod doku;
+pub mod doku_wallet;
 pub mod ekyc_apicoid;
 pub mod gemini;
 pub mod gmaps;
@@ -23,6 +24,11 @@ pub use doku::{
     NotificationHeaders, PaymentInquiry, PaymentInquiryStatus, PaymentNotification,
     SIMULATOR_CLIENT_ID, SIMULATOR_PROVIDER, holder_names_match, normalize_bank_code,
     sign_non_snap,
+};
+pub use doku_wallet::{
+    CreateWalletAccountInput, CustomerToken, DokuWalletClient, UnbindWalletInput, WalletBinding,
+    WalletError, WalletHoldCommand, WalletOp, WalletOpStatus, WalletOtpInput, WalletProvider,
+    WalletResult,
 };
 pub use ekyc_apicoid::{ApiCoIdEkyc, EkycVerifyInput, EkycVerifyResult, LocalMockEkycProvider};
 pub use gemini::{

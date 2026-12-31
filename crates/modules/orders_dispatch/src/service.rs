@@ -70,6 +70,8 @@ pub struct CustomerOrderDto {
     pub visit_date: NaiveDate,
     pub visit_slot: String,
     pub warranty_until: Option<DateTime<Utc>>,
+    /// `NONE` = tidak memakai DOKU Wallet; `SHORT`/`FAILED` = uangnya belum bisa dipakai.
+    pub wallet_status: String,
     pub created_at: DateTime<Utc>,
 }
 
@@ -819,6 +821,7 @@ fn to_customer_dto(o: OrderRow) -> CustomerOrderDto {
         visit_date: o.visit_date,
         visit_slot: o.visit_slot,
         warranty_until: o.warranty_until,
+        wallet_status: o.wallet_status,
         created_at: o.created_at,
     }
 }

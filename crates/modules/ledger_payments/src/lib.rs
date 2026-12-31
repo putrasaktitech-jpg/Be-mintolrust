@@ -7,9 +7,14 @@ pub mod payouts;
 pub mod repo;
 pub mod routes;
 pub mod service;
+pub mod wallet;
+mod wallet_repo;
+pub mod wallet_routes;
 
 pub use ledger::{LedgerPosting, build_order_payment_postings, post_balanced_journal_tx};
 pub use routes::{LedgerApiDoc, router};
 pub use service::LedgerService;
+pub use wallet::WalletService;
+pub use wallet_routes::{WalletApiDoc, wallet_router};
 
 pub const DOMAIN: &str = "ledger_payments";

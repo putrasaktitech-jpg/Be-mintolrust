@@ -48,6 +48,10 @@ pub struct OrderRow {
     pub paid_at: Option<DateTime<Utc>>,
     pub cancelled_at: Option<DateTime<Utc>>,
     pub cancelled_by: Option<String>,
+    /// Bayar dari DOKU Wallet: `NONE`, `WAITING`, `HELD`, `SHORT`, `FAILED`, atau `DONE`.
+    pub wallet_status: String,
+    /// Belum perlu dicoba lagi ke DOKU sebelum waktu ini.
+    pub wallet_next_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
 }
 
@@ -121,7 +125,8 @@ const ORDER_COLUMNS: &str = "
            safety_compensation_rp, tip_rp, tip_paid_at, start_code_4digit, district_code,
            visit_date, visit_slot, rescheduled_at, search_expires_at, partner_gender,
            warranty_until, assigned_at, departed_at, arrived_at, started_at, work_done_at,
-           paid_at, cancelled_at, cancelled_by, created_at";
+           paid_at, cancelled_at, cancelled_by, wallet_status, wallet_next_at,
+           created_at";
 
 /// Mengantrekan pembuatan/pembatalan order dari pelanggan yang sama agar batasan
 /// (tunggakan, jumlah order aktif, jatah bebas denda) tidak bisa diakali request bersamaan.
@@ -483,7 +488,14 @@ pub async fn advance_order_status(
     to_status: &str,
 ) -> AppResult<OrderRow> {
     let mut tx = pool.begin().await?;
-    lock_order_tx(&mut tx, order_id).await?;
+    let order = lock_order_tx(&mut tx, order_id).await?;
+    // Mitra tidak berangkat untuk uang yang belum pasti ada.
+    if to_status == "ON_THE_WAY" && matches!(order.wallet_status.as_str(), "WAITING" | "SHORT") {
+        return Err(AppError::Conflict(
+            "Uang pesanan belum tertahan di DOKU Wallet pelanggan. Penahanan dimulai 3 jam sebelum jadwal. Coba lagi sebentar lagi, ya."
+                .to_owned(),
+        ));
+    }
     if to_status == "AWAITING_PAYMENT" {
         let pending_extras: i64 = sqlx::query_scalar(
             "SELECT COUNT(*) FROM orders_dispatch.order_extras
@@ -1158,4 +1170,98 @@ pub async fn transition_safety_compensation_tx(
     .execute(&mut **tx)
     .await?;
     Ok(res.rows_affected() == 1)
+}
+
+/// Pelanggan memilih atau membatalkan bayar dari DOKU Wallet untuk pesanan ini.
+pub async fn choose_wallet(
+    pool: &PgPool,
+    order_id: Uuid,
+    customer_id: Uuid,
+    enabled: bool,
+) -> AppResult<OrderRow> {
+    let mut tx = pool.begin().await?;
+    let order = lock_order_tx(&mut tx, order_id).await?;
+    if order.customer_id != customer_id {
+        return Err(AppError::Forbidden);
+    }
+    // Setelah mitra berangkat, jaminan uangnya tidak boleh ditarik lagi.
+    let allowed = matches!(order.status.as_str(), "SEARCHING" | "ASSIGNED")
+        || (enabled
+            && matches!(
+                order.status.as_str(),
+                "ON_THE_WAY" | "ARRIVED" | "IN_PROGRESS" | "AWAITING_PAYMENT"
+            ));
+    if !allowed {
+        return Err(AppError::Conflict(
+            "Cara bayar pesanan ini sudah tidak bisa diubah.".to_owned(),
+        ));
+    }
+    let next = match (enabled, order.wallet_status.as_str()) {
+        (false, _) => "NONE",
+        (true, "HELD") => "HELD",
+        (true, _) => "WAITING",
+    };
+    let row = sqlx::query_as::<_, OrderRow>(&format!(
+        "UPDATE orders_dispatch.orders SET wallet_status = $2, wallet_next_at = NULL, updated_at = NOW()
+         WHERE id = $1
+         RETURNING {ORDER_COLUMNS}"
+    ))
+    .bind(order_id)
+    .bind(next)
+    .fetch_one(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(row)
+}
+
+/// Pesanan yang uangnya masih harus diurus di DOKU Wallet.
+pub async fn list_wallet_orders(pool: &PgPool) -> AppResult<Vec<OrderRow>> {
+    let rows = sqlx::query_as::<_, OrderRow>(&format!(
+        "SELECT {ORDER_COLUMNS} FROM orders_dispatch.orders
+         WHERE wallet_status IN ('WAITING', 'HELD', 'SHORT')
+         ORDER BY visit_date, created_at"
+    ))
+    .fetch_all(pool)
+    .await?;
+    Ok(rows)
+}
+
+/// Mencatat hasil dari DOKU dan mengabari pelanggan bila uangnya belum bisa dipakai.
+/// Tidak berlaku bila pelanggan sudah mengganti cara bayarnya.
+pub async fn set_wallet_status(
+    pool: &PgPool,
+    order_id: Uuid,
+    status: &str,
+    next_at: Option<DateTime<Utc>>,
+) -> AppResult<()> {
+    let mut tx = pool.begin().await?;
+    let order = lock_order_tx(&mut tx, order_id).await?;
+    if !matches!(order.wallet_status.as_str(), "WAITING" | "HELD" | "SHORT") {
+        return Ok(());
+    }
+    sqlx::query(
+        "UPDATE orders_dispatch.orders
+         SET wallet_status = $2, wallet_next_at = $3, updated_at = NOW()
+         WHERE id = $1",
+    )
+    .bind(order_id)
+    .bind(status)
+    .bind(next_at)
+    .execute(&mut *tx)
+    .await?;
+    if order.wallet_status != status && matches!(status, "SHORT" | "FAILED") {
+        trust_ops::insert_outbox_event_tx(
+            &mut tx,
+            "WALLET_NOT_READY",
+            "CRITICAL",
+            &serde_json::json!({
+                "order_id": order_id,
+                "customer_id": order.customer_id,
+                "wallet_status": status,
+            }),
+        )
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(())
 }

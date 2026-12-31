@@ -39,6 +39,22 @@ openssl rsa -in doku-private.pem -pubout -out doku-public.pem
 
 Isi saldo Kirim DOKU sebelum memproses batch pencairan.
 
+### Bayar dari DOKU Wallet (Embedded Wallet) — boleh menyusul
+
+Biarkan mati sampai alurnya lulus di sandbox DOKU. Aplikasi menolak menyala bila isinya setengah.
+
+| Variabel | Isi |
+|---|---|
+| `DOKU_EMBEDDED_WALLET` | `true` untuk menyalakan |
+| `DOKU_PRIVATE_KEY_PEM` | Kunci yang sama dengan di atas |
+| `DOKU_PUBLIC_URL` | Alamat publik API ini, `https://...` |
+| `DOKU_WALLET_APP_URL` | Tautan pembuka aplikasi (default `krayo://saldo`) |
+| `DOKU_WALLET_AES_KEY` | Hanya bila DOKU memberi kunci selain Secret Key |
+| `DOKU_WALLET_AMOUNT_OBJECT` | `true` hanya bila DOKU menolak nominal berbentuk teks |
+
+Mematikannya lagi mengembalikan order yang berjalan ke QRIS/VA. Pastikan dulu tidak ada baris
+`ledger_payments.wallet_holds` dengan `op` terisi, karena hasilnya tidak diperiksa selama fitur mati.
+
 ## 3. Kredensial lain yang wajib
 
 | Variabel | Kegunaan |

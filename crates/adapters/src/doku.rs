@@ -252,7 +252,7 @@ fn verify_non_snap(
 }
 
 /// Membaca nominal DOKU (`150000`, `20000.00`, `"20000.00"`) tanpa pernah membulatkan pecahan.
-fn parse_amount_rp(raw: &Value) -> Option<i64> {
+pub(crate) fn parse_amount_rp(raw: &Value) -> Option<i64> {
     // DOKU menulis nominal sebagai angka, teks, atau objek `{ "value": "2500.00" }`.
     let raw = raw.get("value").unwrap_or(raw);
     let text = match raw {
@@ -395,15 +395,15 @@ fn decode_pem_block(pem: &str, label: &str) -> AppResult<Vec<u8>> {
         .map_err(|err| AppError::Internal(format!("Gagal decode base64 PEM: {err}")))
 }
 
-struct SnapReply {
-    http_status: u16,
-    code: String,
-    message: String,
-    body: Value,
+pub(crate) struct SnapReply {
+    pub(crate) http_status: u16,
+    pub(crate) code: String,
+    pub(crate) message: String,
+    pub(crate) body: Value,
 }
 
 impl SnapReply {
-    fn summary(&self) -> String {
+    pub(crate) fn summary(&self) -> String {
         format!("{} {} {}", self.http_status, self.code, self.message)
     }
 }
@@ -432,8 +432,141 @@ fn classify_transfer(reply: &SnapReply) -> DisbursementOutcome {
     }
 }
 
-struct PayoutContext {
+/// Klien API SNAP DOKU (token B2B RSA + tanda tangan HMAC), dipakai Kirim DOKU dan DOKU Wallet.
+pub(crate) struct SnapClient {
+    client: reqwest::Client,
+    base_url: String,
+    client_id: String,
+    secret_key: String,
     key_pair: RsaKeyPair,
+    cached_token: Mutex<Option<(String, Instant)>>,
+}
+
+impl SnapClient {
+    pub(crate) fn new(config: &DokuConfig, private_key_pem: &str) -> AppResult<Self> {
+        Ok(Self {
+            client: build_http_client()?,
+            base_url: config.base_url.trim_end_matches('/').to_owned(),
+            client_id: config.client_id.clone(),
+            secret_key: config.secret_key.clone(),
+            key_pair: parse_rsa_private_key(private_key_pem)?,
+            cached_token: Mutex::new(None),
+        })
+    }
+
+    /// Endpoint token (B2B dan B2B2C) ditandatangani dengan kunci RSA, bukan HMAC.
+    pub(crate) async fn token_post(&self, path: &str, body: &Value) -> AppResult<SnapReply> {
+        let timestamp = utc_timestamp();
+        let signature =
+            sign_snap_rsa_sha256(&self.key_pair, &format!("{}|{timestamp}", self.client_id))?;
+        let res = self
+            .client
+            .post(format!("{}{path}", self.base_url))
+            .header("X-CLIENT-KEY", &self.client_id)
+            .header("X-TIMESTAMP", &timestamp)
+            .header("X-SIGNATURE", signature)
+            .json(body)
+            .send()
+            .await
+            .map_err(|e| AppError::ExternalService(format!("Token DOKU gagal: {e}")))?;
+        Ok(read_snap_reply(res).await)
+    }
+
+    async fn b2b_token(&self) -> AppResult<String> {
+        let mut cached = self.cached_token.lock().await;
+        if let Some((token, valid_until)) = cached.as_ref()
+            && Instant::now() < *valid_until
+        {
+            return Ok(token.clone());
+        }
+
+        let reply = self
+            .token_post(
+                TOKEN_PATH,
+                &serde_json::json!({ "grantType": "client_credentials" }),
+            )
+            .await?;
+        let val = &reply.body;
+        let token = val["accessToken"]
+            .as_str()
+            .filter(|t| (200..300).contains(&reply.http_status) && !t.is_empty())
+            .ok_or_else(|| {
+                AppError::ExternalService(format!("Token DOKU ditolak: {}", reply.summary()))
+            })?
+            .to_owned();
+        let ttl_secs = val["expiresIn"]
+            .as_u64()
+            .or_else(|| val["expiresIn"].as_str().and_then(|s| s.parse().ok()))
+            .unwrap_or(900);
+        let valid_for = Duration::from_secs(ttl_secs.saturating_sub(60));
+        *cached = Some((token.clone(), Instant::now() + valid_for));
+        Ok(token)
+    }
+
+    /// `customer_token` diisi untuk perintah atas nama pelanggan (B2B2C).
+    pub(crate) async fn post(
+        &self,
+        path: &str,
+        body: &Value,
+        customer_token: Option<&str>,
+    ) -> AppResult<SnapReply> {
+        let token = self.b2b_token().await?;
+        let timestamp = snap_timestamp()?;
+        let raw = serde_json::to_vec(body)
+            .map_err(|e| AppError::Internal(format!("Serialisasi DOKU gagal: {e}")))?;
+        let to_sign = build_snap_symmetric_string_to_sign("POST", path, &token, &raw, &timestamp);
+        let signature = sign_snap_hmac_sha512(&self.secret_key, &to_sign)?;
+        // X-EXTERNAL-ID wajib numerik dan unik per hari.
+        let external_id = format!("{:020}", Uuid::new_v4().as_u128() % 10_u128.pow(20));
+
+        let mut request = self
+            .client
+            .post(format!("{}{path}", self.base_url))
+            .bearer_auth(&token)
+            .header("X-TIMESTAMP", timestamp)
+            .header("X-SIGNATURE", signature)
+            .header("X-PARTNER-ID", &self.client_id)
+            .header("X-EXTERNAL-ID", external_id)
+            .header("CHANNEL-ID", "H2H")
+            .header("Content-Type", "application/json");
+        if let Some(customer) = customer_token {
+            request = request.header("Authorization-Customer", format!("Bearer {customer}"));
+        }
+        let res = request
+            .body(raw)
+            .send()
+            .await
+            .map_err(|e| AppError::ExternalService(format!("DOKU {path} gagal: {e}")))?;
+        let reply = read_snap_reply(res).await;
+        if reply.http_status == 401 {
+            *self.cached_token.lock().await = None;
+        }
+        Ok(reply)
+    }
+}
+
+async fn read_snap_reply(res: reqwest::Response) -> SnapReply {
+    let http_status = res.status().as_u16();
+    let body: Value = res.json().await.unwrap_or(Value::Null);
+    let text = |key: &str| body[key].as_str().unwrap_or_default().trim().to_owned();
+    SnapReply {
+        http_status,
+        code: text("responseCode"),
+        message: text("responseMessage"),
+        body,
+    }
+}
+
+fn build_http_client() -> AppResult<reqwest::Client> {
+    reqwest::Client::builder()
+        .timeout(Duration::from_secs(30))
+        .connect_timeout(Duration::from_secs(5))
+        .build()
+        .map_err(|e| AppError::Internal(format!("Gagal membuat HTTP client DOKU: {e}")))
+}
+
+struct PayoutContext {
+    snap: SnapClient,
     sender_name: String,
     sender_phone: String,
     sender_id_number: String,
@@ -447,19 +580,13 @@ pub struct DokuClient {
     secret_key: String,
     notification_path: String,
     payout: Option<PayoutContext>,
-    cached_token: Mutex<Option<(String, Instant)>>,
 }
 
 impl DokuClient {
     pub fn new(config: &DokuConfig) -> AppResult<Self> {
-        let client = reqwest::Client::builder()
-            .timeout(Duration::from_secs(30))
-            .connect_timeout(Duration::from_secs(5))
-            .build()
-            .map_err(|e| AppError::Internal(format!("Gagal membuat HTTP client DOKU: {e}")))?;
         let payout = match &config.payout {
             Some(p) => Some(PayoutContext {
-                key_pair: parse_rsa_private_key(&p.private_key_pem)?,
+                snap: SnapClient::new(config, &p.private_key_pem)?,
                 sender_name: p.sender_name.clone(),
                 sender_phone: p.sender_phone.clone(),
                 sender_id_number: p.sender_id_number.clone(),
@@ -468,13 +595,12 @@ impl DokuClient {
             None => None,
         };
         Ok(Self {
-            client,
+            client: build_http_client()?,
             base_url: config.base_url.trim_end_matches('/').to_owned(),
             client_id: config.client_id.clone(),
             secret_key: config.secret_key.clone(),
             notification_path: config.notification_path.clone(),
             payout,
-            cached_token: Mutex::new(None),
         })
     }
 
@@ -484,91 +610,6 @@ impl DokuClient {
                 "Pencairan belum aktif: data Kirim DOKU (kunci privat & data pengirim) belum diisi."
                     .to_owned(),
             )
-        })
-    }
-
-    async fn b2b_token(&self) -> AppResult<String> {
-        let mut cached = self.cached_token.lock().await;
-        if let Some((token, valid_until)) = cached.as_ref()
-            && Instant::now() < *valid_until
-        {
-            return Ok(token.clone());
-        }
-
-        let timestamp = utc_timestamp();
-        let signature = sign_snap_rsa_sha256(
-            &self.payout_context()?.key_pair,
-            &format!("{}|{timestamp}", self.client_id),
-        )?;
-        let res = self
-            .client
-            .post(format!("{}{TOKEN_PATH}", self.base_url))
-            .header("X-CLIENT-KEY", &self.client_id)
-            .header("X-TIMESTAMP", &timestamp)
-            .header("X-SIGNATURE", signature)
-            .json(&serde_json::json!({ "grantType": "client_credentials" }))
-            .send()
-            .await
-            .map_err(|e| AppError::ExternalService(format!("Token DOKU gagal: {e}")))?;
-        let http_status = res.status();
-        let val: Value = res.json().await.unwrap_or(Value::Null);
-        let token = val["accessToken"]
-            .as_str()
-            .filter(|t| http_status.is_success() && !t.is_empty())
-            .ok_or_else(|| {
-                AppError::ExternalService(format!(
-                    "Token DOKU ditolak: {http_status} {} {}",
-                    val["responseCode"].as_str().unwrap_or_default(),
-                    val["responseMessage"].as_str().unwrap_or_default()
-                ))
-            })?
-            .to_owned();
-        let ttl_secs = val["expiresIn"]
-            .as_u64()
-            .or_else(|| val["expiresIn"].as_str().and_then(|s| s.parse().ok()))
-            .unwrap_or(900);
-        let valid_for = Duration::from_secs(ttl_secs.saturating_sub(60));
-        *cached = Some((token.clone(), Instant::now() + valid_for));
-        Ok(token)
-    }
-
-    async fn snap_post(&self, path: &str, body: &Value) -> AppResult<SnapReply> {
-        let token = self.b2b_token().await?;
-        let timestamp = snap_timestamp()?;
-        let raw = serde_json::to_vec(body)
-            .map_err(|e| AppError::Internal(format!("Serialisasi DOKU gagal: {e}")))?;
-        let to_sign = build_snap_symmetric_string_to_sign("POST", path, &token, &raw, &timestamp);
-        let signature = sign_snap_hmac_sha512(&self.secret_key, &to_sign)?;
-        // X-EXTERNAL-ID wajib numerik dan unik per hari.
-        let external_id = format!("{:020}", Uuid::new_v4().as_u128() % 10_u128.pow(20));
-
-        let res = self
-            .client
-            .post(format!("{}{path}", self.base_url))
-            .bearer_auth(&token)
-            .header("X-TIMESTAMP", timestamp)
-            .header("X-SIGNATURE", signature)
-            .header("X-PARTNER-ID", &self.client_id)
-            .header("X-EXTERNAL-ID", external_id)
-            .header("CHANNEL-ID", "H2H")
-            .header("Content-Type", "application/json")
-            .body(raw)
-            .send()
-            .await
-            .map_err(|e| AppError::ExternalService(format!("DOKU {path} gagal: {e}")))?;
-        let http_status = res.status().as_u16();
-        if http_status == 401 {
-            *self.cached_token.lock().await = None;
-        }
-        let val: Value = res.json().await.unwrap_or(Value::Null);
-        Ok(SnapReply {
-            http_status,
-            code: val["responseCode"].as_str().unwrap_or_default().to_owned(),
-            message: val["responseMessage"]
-                .as_str()
-                .unwrap_or_default()
-                .to_owned(),
-            body: val,
         })
     }
 }
@@ -717,8 +758,9 @@ impl PaymentProvider for DokuClient {
 
     async fn inquire_bank_account(&self, input: BankAccountInput) -> AppResult<BankAccountInquiry> {
         let sender = self.payout_context()?;
-        let reply = self
-            .snap_post(
+        let reply = sender
+            .snap
+            .post(
                 BANK_INQUIRY_PATH,
                 &serde_json::json!({
                     "partnerReferenceNo": Uuid::new_v4().simple().to_string(),
@@ -732,6 +774,7 @@ impl PaymentProvider for DokuClient {
                         "channelCode": BIFAST_CHANNEL_CODE,
                     }
                 }),
+                None,
             )
             .await?;
         let body = &reply.body;
@@ -757,8 +800,9 @@ impl PaymentProvider for DokuClient {
         let sender = self.payout_context()?;
         let (ben_first, ben_last) = split_name(&input.holder_name);
         let (sender_first, sender_last) = split_name(&sender.sender_name);
-        let reply = self
-            .snap_post(
+        let reply = sender
+            .snap
+            .post(
                 TRANSFER_PATH,
                 &serde_json::json!({
                     "partnerReferenceNo": input.external_ref,
@@ -781,6 +825,7 @@ impl PaymentProvider for DokuClient {
                         "remark": "Pencairan Mitra Mintol",
                     }
                 }),
+                None,
             )
             .await?;
         Ok(classify_transfer(&reply))
@@ -791,7 +836,9 @@ impl PaymentProvider for DokuClient {
         input: DisbursementStatusInput,
     ) -> AppResult<DisbursementOutcome> {
         let reply = self
-            .snap_post(
+            .payout_context()?
+            .snap
+            .post(
                 TRANSFER_STATUS_PATH,
                 &serde_json::json!({
                     "originalPartnerReferenceNo": input.external_ref,
@@ -799,6 +846,7 @@ impl PaymentProvider for DokuClient {
                     "beneficiaryAccountNumber": input.account_number,
                     "beneficiaryBankCode": input.bank_code,
                 }),
+                None,
             )
             .await?;
         let status = reply.body["latestTransactionStatus"]
