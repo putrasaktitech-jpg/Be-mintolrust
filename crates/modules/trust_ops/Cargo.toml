@@ -9,6 +9,7 @@ workspace = true
 
 [dependencies]
 adapters.workspace = true
+async-trait.workspace = true
 axum.workspace = true
 chrono.workspace = true
 identity.workspace = true

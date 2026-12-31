@@ -4,12 +4,12 @@ use std::{net::SocketAddr, sync::Arc, time::Duration};
 
 use adapters::{
     AiVisionProvider, ApiCoIdEkyc, CitcallOtpSender, EkycProvider, FallbackOtpSender,
-    FcmPushProvider, GeminiFlashLiteClient, GoogleMapsClient, LocalMockEkycProvider,
-    LocalMockMapsProvider, LocalMockObjectStorage, LogOtpSender, LogPushProvider, MapsProvider,
-    MetaWaOtpSender, ObjectStorage, OtpSender, PushProvider, R2ObjectStorage, ResilientAiProvider,
-    build_payment_provider,
+    GeminiFlashLiteClient, GoogleMapsClient, LocalMockEkycProvider, LocalMockMapsProvider,
+    LocalMockObjectStorage, LogOtpSender, MapsProvider, MetaWaOtpSender, ObjectStorage,
+    OpenMapsClient, OtpSender, R2ObjectStorage, ResilientAiProvider, build_payment_provider,
+    push_provider_from_env,
 };
-use app::{AppApi, PublicConfig};
+use app::{AppApi, Links, PublicConfig};
 use axum::{Json, Router, extract::State, http::StatusCode, response::IntoResponse, routing::get};
 use catalog_pricing::{CatalogApiDoc, CatalogService, MapsApiDoc, MapsProxyService};
 use identity::{IdentityApiDoc, IdentityConfig, IdentityService, JwtKeys, OtpRateLimitConfig};
@@ -208,27 +208,6 @@ fn build_maps_provider(config: &AppConfig) -> Arc<dyn MapsProvider> {
     }
 }
 
-fn build_push_provider() -> Arc<dyn PushProvider> {
-    match (
-        std::env::var("FCM_ENDPOINT").ok().filter(|v| !v.is_empty()),
-        std::env::var("FCM_AUTH_TOKEN")
-            .ok()
-            .filter(|v| !v.is_empty()),
-    ) {
-        (Some(endpoint), Some(token)) => match FcmPushProvider::new(endpoint, token) {
-            Ok(client) => Arc::new(client),
-            Err(err) => {
-                tracing::warn!(error = %err, "gagal inisialisasi FcmPushProvider, pakai LogPushProvider");
-                Arc::new(LogPushProvider)
-            }
-        },
-        _ => {
-            tracing::warn!("FCM_ENDPOINT belum diisi; memakai LogPushProvider (khusus dev)");
-            Arc::new(LogPushProvider)
-        }
-    }
-}
-
 fn build_ai_provider() -> Arc<dyn AiVisionProvider> {
     let gemini = std::env::var("GEMINI_API_KEY")
         .ok()
@@ -244,6 +223,8 @@ fn build_ai_provider() -> Arc<dyn AiVisionProvider> {
 }
 
 struct DomainRouters {
+    /// Alamat aplikasi Mintol; butuh semua modul siap.
+    mobile: Option<AppApi>,
     identity: Option<Arc<IdentityService>>,
     catalog: Option<Arc<CatalogService>>,
     maps: Option<Arc<MapsProxyService>>,
@@ -261,15 +242,13 @@ fn build_router(state: Arc<AppState>, domains: DomainRouters) -> Router {
     let mut has_v1 = false;
     let mut mobile = None;
 
+    if let Some(api) = domains.mobile {
+        v1 = v1.merge(app::v1_router(api.clone()));
+        mobile = Some(api);
+        has_v1 = true;
+    }
     if let Some(svc) = domains.identity {
-        let api = AppApi {
-            identity: Arc::clone(&svc),
-            config: Arc::new(PublicConfig::from_env(domains.wallet.is_some())),
-        };
-        v1 = v1
-            .merge(identity::router(svc))
-            .merge(app::v1_router(api.clone()));
-        mobile = Some(app::router(api));
+        v1 = v1.merge(identity::router(svc));
         has_v1 = true;
     }
     if let Some(svc) = domains.catalog {
@@ -316,7 +295,9 @@ fn build_router(state: Arc<AppState>, domains: DomainRouters) -> Router {
         app = app.nest("/v1", v1);
     }
     if let Some(mobile) = mobile {
-        app = app.nest("/app", mobile);
+        app = app
+            .merge(app::link_router(mobile.clone()))
+            .nest("/app", app::router(mobile));
     }
 
     app.layer(TraceLayer::new_for_http())
@@ -448,7 +429,7 @@ async fn main() -> Result<(), AppError> {
             Some(Arc::new(RealtimeService {
                 pool: pool.clone(),
                 hub,
-                push: build_push_provider(),
+                push: push_provider_from_env()?,
             }))
         }
         _ => None,
@@ -478,9 +459,33 @@ async fn main() -> Result<(), AppError> {
         })
     });
 
+    let mobile = match (
+        &identity_service,
+        &orders_service,
+        &realtime_service,
+        &ledger_service,
+        &trust_ops_service,
+    ) {
+        (Some(identity), Some(orders), Some(realtime), Some(ledger), Some(trust_ops)) => {
+            Some(AppApi {
+                identity: Arc::clone(identity),
+                orders: Arc::clone(orders),
+                ledger: Arc::clone(ledger),
+                wallet: wallet_service.clone(),
+                trust_ops: Arc::clone(trust_ops),
+                realtime: Arc::clone(realtime),
+                maps: Arc::new(OpenMapsClient::from_env()?),
+                links: Arc::new(Links::new(&config.otp_pepper)),
+                config: Arc::new(PublicConfig::from_env(wallet_service.is_some())),
+            })
+        }
+        _ => None,
+    };
+
     let app = build_router(
         state,
         DomainRouters {
+            mobile,
             identity: identity_service,
             catalog: catalog_service,
             maps: maps_service,
@@ -538,6 +543,7 @@ mod tests {
 
     fn empty_domains() -> DomainRouters {
         DomainRouters {
+            mobile: None,
             identity: None,
             catalog: None,
             maps: None,

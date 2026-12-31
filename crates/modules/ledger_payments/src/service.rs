@@ -191,6 +191,12 @@ impl LedgerService {
             .await
     }
 
+    pub async fn latest_invoice(&self, order_id: Uuid) -> AppResult<Option<PaymentInvoiceDto>> {
+        Ok(repo::find_latest_invoice(&self.pool, order_id)
+            .await?
+            .map(to_invoice_dto))
+    }
+
     /// Tagihan yang akan dibayar dari DOKU Wallet. `None` bila tidak ada yang harus dibayar atau
     /// pelanggan sedang membayar lewat QRIS/VA.
     pub(crate) async fn open_wallet_invoice(

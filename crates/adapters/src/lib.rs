@@ -13,6 +13,7 @@ pub mod doku_wallet;
 pub mod ekyc_apicoid;
 pub mod gemini;
 pub mod gmaps;
+pub mod open_maps;
 pub mod push;
 pub mod r2_storage;
 pub mod wa_meta;
@@ -38,7 +39,11 @@ pub use gemini::{
 pub use gmaps::{
     GoogleMapsClient, LocalMockMapsProvider, MapPlaceSuggestion, MapReverseResult, MapRouteResult,
 };
-pub use push::{FcmPushProvider, LogPushProvider, PushPayload, PushProvider};
+pub use open_maps::{OpenMapsClient, PlaceHit, RoadRoute};
+pub use push::{
+    ExpoPushProvider, FcmPushProvider, LogPushProvider, PushPayload, PushProvider,
+    push_provider_from_env,
+};
 pub use r2_storage::{LocalMockObjectStorage, R2ObjectStorage};
 pub use wa_meta::MetaWaOtpSender;
 
@@ -185,6 +190,7 @@ pub trait AiVisionProvider: Send + Sync {
     -> AppResult<DiagnosisTurnResult>;
 }
 
+#[async_trait]
 pub trait ObjectStorage: Send + Sync {
     fn provider_name(&self) -> &'static str;
     fn presign_put(
@@ -195,6 +201,14 @@ pub trait ObjectStorage: Send + Sync {
         expires_secs: u64,
     ) -> AppResult<String>;
     fn presign_get(&self, bucket: &str, key: &str, expires_secs: u64) -> AppResult<String>;
+    async fn put(
+        &self,
+        bucket: &str,
+        key: &str,
+        content_type: &str,
+        data: Vec<u8>,
+    ) -> AppResult<()>;
+    async fn get(&self, bucket: &str, key: &str) -> AppResult<Vec<u8>>;
 }
 
 #[cfg(test)]

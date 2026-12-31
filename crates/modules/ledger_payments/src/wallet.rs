@@ -19,7 +19,7 @@ use orders_dispatch::{
 use rand::RngCore;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use shared::{AppError, AppResult, DokuConfig, decrypt_secret, encrypt_secret};
+use shared::{AppError, AppResult, DokuConfig, Rupiah, decrypt_secret, encrypt_secret};
 use sqlx::PgPool;
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -619,6 +619,12 @@ impl WalletService {
         })
     }
 
+    /// Dipakai sebelum memesan: saldo kurang tidak boleh meninggalkan pesanan yang setengah jadi.
+    pub async fn ensure_balance(&self, account_id: Uuid, needed_rp: i64) -> AppResult<()> {
+        let balance = self.balance(account_id).await.map_err(explain)?;
+        ensure_enough(needed_rp, balance)
+    }
+
     /// Memilih atau membatalkan bayar dari DOKU Wallet. Saldonya dicek sekarang, uangnya baru
     /// ditahan menjelang kunjungan oleh `mintol-worker`.
     pub async fn choose_for_order(
@@ -638,17 +644,7 @@ impl WalletService {
                 .await?
                 .map_or(0, |h| h.amount_rp);
             let balance = self.balance(account_id).await.map_err(explain)?;
-            let shortfall = order.locked_total_rp - held - balance;
-            if shortfall > 0 {
-                return Err(AppError::Coded {
-                    status: StatusCode::CONFLICT,
-                    code: NOT_ENOUGH,
-                    message: format!(
-                        "Saldo DOKU Wallet kurang {}. Isi dulu lewat aplikasi DOKU.",
-                        rupiah(shortfall)
-                    ),
-                });
-            }
+            ensure_enough(order.locked_total_rp, held + balance)?;
         }
         let order = choose_wallet(self.pool(), order_id, account_id, enabled).await?;
         if enabled {
@@ -1107,6 +1103,21 @@ fn as_wallet_error(err: AppError) -> WalletError {
 }
 
 /// Penolakan DOKU dalam kalimat yang bisa ditindaklanjuti pelanggan.
+fn ensure_enough(needed_rp: i64, available_rp: i64) -> AppResult<()> {
+    let shortfall = needed_rp - available_rp;
+    if shortfall <= 0 {
+        return Ok(());
+    }
+    Err(AppError::Coded {
+        status: StatusCode::CONFLICT,
+        code: NOT_ENOUGH,
+        message: format!(
+            "Saldo DOKU Wallet kurang {}. Isi dulu lewat aplikasi DOKU.",
+            Rupiah(shortfall)
+        ),
+    })
+}
+
 fn explain(err: WalletError) -> AppError {
     let WalletError::Rejected { code, .. } = &err else {
         return err.into();
@@ -1158,31 +1169,16 @@ fn sha256_hex(raw: &str) -> String {
     hex::encode(Sha256::digest(raw.as_bytes()))
 }
 
-/// `125000` menjadi `Rp125.000`.
-fn rupiah(amount_rp: i64) -> String {
-    let digits = amount_rp.to_string();
-    let mut out = String::from("Rp");
-    for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            out.push('.');
-        }
-        out.push(c);
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn customer_input_and_amounts_are_formatted() {
+    fn customer_input_is_checked() {
         assert!(is_email("wati@contoh.test"));
         for bad in ["", "wati", "wati@", "@a.b", "a b@c.d", "a@b", "a@b@c.d"] {
             assert!(!is_email(bad), "{bad}");
         }
         assert!(is_doku_id("1234567890") && !is_doku_id("12345") && !is_doku_id("12345678?x=1"));
-        assert_eq!(rupiah(950), "Rp950");
-        assert_eq!(rupiah(1_250_000), "Rp1.250.000");
     }
 }

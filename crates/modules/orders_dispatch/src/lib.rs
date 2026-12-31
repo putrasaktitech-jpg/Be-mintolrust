@@ -1,7 +1,11 @@
 //! Domain `orders_dispatch`: Order State Machine, Geo-Matching, Atomic Accept Lock & Garansi.
 //! Aturan DOMA: dilarang JOIN/UPDATE langsung ke tabel ledger atau mitra.
 
+pub mod customer;
+pub mod details;
 pub mod dispatch;
+pub mod intake;
+pub mod placement;
 pub mod pool;
 pub mod repo;
 pub mod routes;

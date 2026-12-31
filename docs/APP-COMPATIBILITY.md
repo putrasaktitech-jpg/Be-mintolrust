@@ -1,8 +1,8 @@
 # Kesiapan melayani aplikasi Mintol
 
-Aplikasi (`Krayo-app`) memanggil **161** alamat di bawah `/app/...`. Server ini melayani **26** di
-antaranya, jadi pelanggan sudah bisa masuk dan mengatur akun tetapi **belum bisa memesan**. Untuk
-mencoba aplikasi seutuhnya, pakai `krayo-api`. Dihitung dari kode kedua repo pada 31 Desember 2026.
+Aplikasi (`Krayo-app`) memanggil **159** alamat di bawah `/app/...`. Server ini melayani **55** di
+antaranya: pelanggan sudah bisa memesan dan memantau pesanannya, tetapi **aplikasi mitra belum bisa
+menerima pekerjaan**. Untuk mencoba aplikasi seutuhnya, pakai `krayo-api`. Dihitung dari kode kedua repo pada 31 Desember 2026.
 
 ## Sudah dilayani
 
@@ -10,16 +10,23 @@ Masuk dengan OTP atau PIN, persetujuan, profil, PIN, alamat tersimpan, wilayah, 
 harga, pengaturan aplikasi, dan hapus akun. Daftarnya di [API-IDENTITY.md](API-IDENTITY.md). Dicoba dengan aplikasi pelanggan
 versi web: masuk, setuju ketentuan, buat PIN, simpan alamat, keluar, masuk dengan PIN, hapus akun.
 
+Pesanan pelanggan: beranda, perkiraan harga, pilihan jadwal, buat, pantau, ganti jadwal, batal, jawab
+biaya tambahan, tagihan, konfirmasi selesai, penilaian, bukti bayar, bagikan kunjungan, chat,
+notifikasi, unggah foto, serta cari alamat dan rute. Bentuknya di [API-ORDERS.md](API-ORDERS.md).
+Dicoba dengan aplikasi pelanggan versi web sampai pesanan mencari mitra; langkah sesudahnya baru diuji
+lewat tes integrasi.
+
+Yang ditolak dengan pesan jelas karena fiturnya belum ada: poin, pesan bareng, dan tip.
+
 ## Belum dibuat, urut dari yang menghalangi pesanan
 
-1. **Pesanan:** beranda, pilihan jadwal, buat dan pantau pesanan, bayar,
-   bukti bayar, konfirmasi selesai, berbagi pesanan, notifikasi, chat. Modul `orders_dispatch` dan
-   `ledger_payments` sudah punya aturannya di `/v1`; bentuk data untuk aplikasi belum ada.
-2. **Mitra:** pendaftaran, daftar dan detail pekerjaan, ringkasan, profil, pencairan atas permintaan,
+1. **Mitra:** pendaftaran, daftar dan detail pekerjaan, ringkasan, profil, pencairan atas permintaan,
    penalti dan banding, mutu, sertifikat, QRIS di tempat, dan hapus akun mitra beserta foto KTP.
-3. **Setelah pekerjaan:** laporan kerusakan, alur garansi lengkap, bantuan, laporan penipu.
-4. **Pertumbuhan:** Plus, poin dan rujukan, promo, langganan rutin, grup keluarga, favorit,
+2. **Setelah pekerjaan:** laporan kerusakan, alur garansi lengkap, bantuan, laporan penipu.
+3. **Pertumbuhan:** Plus, poin dan rujukan, promo, langganan rutin, grup keluarga, favorit,
    barang di rumah, lanjutan diagnosis, kabar mitra.
+
+Pengingat terjadwal (kunjungan besok, waktunya berangkat, tagihan belum dibayar) juga belum dikirim.
 
 Aplikasi juga membuka halaman `/legal/privasi`, `/legal/ketentuan`, dan `/legal/mitra` dari server
 yang sama; halaman itu belum ada di sini.

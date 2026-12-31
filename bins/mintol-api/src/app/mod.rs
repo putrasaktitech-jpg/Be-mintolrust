@@ -4,23 +4,44 @@
 mod account;
 mod addresses;
 mod catalog;
+mod chat;
 mod config;
+mod documents;
+mod home;
+mod maps;
+mod notifications;
+#[cfg(test)]
+mod order_tests;
+mod order_view;
+mod orders;
+mod payment;
 mod public;
 #[cfg(test)]
 mod tests;
+mod uploads;
 
 use std::sync::Arc;
 
+use adapters::OpenMapsClient;
 use axum::{
     Json, Router,
-    extract::{FromRef, FromRequest, FromRequestParts, Request, rejection::JsonRejection},
+    extract::{
+        DefaultBodyLimit, FromRef, FromRequest, FromRequestParts, Query, Request,
+        rejection::JsonRejection,
+    },
     http::request::Parts,
     routing::{get, patch, post},
 };
+use chrono::Utc;
 use identity::{AuthUser, IdentityService, JwtKeys};
+use ledger_payments::{LedgerService, WalletService};
+use orders_dispatch::OrdersService;
+use partner::get_mitra_id_for_account;
+use realtime_comms::RealtimeService;
 use serde::de::DeserializeOwned;
-use shared::{AppError, AppResult};
+use shared::{AppError, AppResult, UrlSigner};
 use sqlx::PgPool;
+use trust_ops::{MAX_APP_UPLOAD_BYTES, TrustOpsService, file_link_ttl};
 use uuid::Uuid;
 
 pub use config::PublicConfig;
@@ -28,12 +49,52 @@ pub use config::PublicConfig;
 #[derive(Clone)]
 pub struct AppApi {
     pub identity: Arc<IdentityService>,
+    pub orders: Arc<OrdersService>,
+    pub ledger: Arc<LedgerService>,
+    /// `None` selama DOKU Wallet belum dibuka.
+    pub wallet: Option<Arc<WalletService>>,
+    pub trust_ops: Arc<TrustOpsService>,
+    pub realtime: Arc<RealtimeService>,
+    pub maps: Arc<OpenMapsClient>,
+    pub links: Arc<Links>,
     pub config: Arc<PublicConfig>,
+}
+
+/// Penanda tangan tautan yang dibuka tanpa masuk, satu kunci per jenis tautan.
+pub struct Links {
+    files: UrlSigner,
+    receipts: UrlSigner,
+    visits: UrlSigner,
+}
+
+impl Links {
+    pub fn new(secret: &str) -> Self {
+        Self {
+            files: UrlSigner::new(secret, "mintol-file"),
+            receipts: UrlSigner::new(secret, "mintol-receipt"),
+            visits: UrlSigner::new(secret, "mintol-visit-share"),
+        }
+    }
 }
 
 impl AppApi {
     fn pool(&self) -> &PgPool {
         &self.identity.pool
+    }
+
+    fn wallet(&self) -> AppResult<&WalletService> {
+        self.wallet
+            .as_deref()
+            .ok_or_else(|| AppError::Conflict("DOKU Wallet belum dibuka.".to_owned()))
+    }
+
+    /// Alamat relatif terhadap server; berlaku satu jam.
+    fn file_url(&self, id: Uuid) -> String {
+        let signed = self
+            .links
+            .files
+            .query(&id.to_string(), file_link_ttl(), Utc::now());
+        format!("/files/{id}?{signed}")
     }
 }
 
@@ -44,7 +105,7 @@ impl FromRef<AppApi> for JwtKeys {
 }
 
 /// Akun yang masuk lewat aplikasi pelanggan; sesi mitra ditolak.
-struct Customer;
+struct Customer(Uuid);
 
 impl FromRequestParts<AppApi> for Customer {
     type Rejection = AppError;
@@ -53,7 +114,27 @@ impl FromRequestParts<AppApi> for Customer {
         parts: &mut Parts,
         state: &AppApi,
     ) -> Result<Self, Self::Rejection> {
-        account_for(parts, state, "customer").await.map(|_| Self)
+        account_for(parts, state, "customer").await.map(Self)
+    }
+}
+
+/// Akun yang masuk lewat aplikasi mitra; belum tentu sudah mendaftar sebagai mitra.
+struct Mitra(Uuid);
+
+impl Mitra {
+    async fn id(&self, state: &AppApi) -> AppResult<Uuid> {
+        get_mitra_id_for_account(state.pool(), self.0).await
+    }
+}
+
+impl FromRequestParts<AppApi> for Mitra {
+    type Rejection = AppError;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppApi,
+    ) -> Result<Self, Self::Rejection> {
+        account_for(parts, state, "mitra").await.map(Self)
     }
 }
 
@@ -88,6 +169,50 @@ where
                 })?;
         Ok(Self(value))
     }
+}
+
+/// `Query` bawaan membalas parameter yang salah dengan teks mentah.
+struct AppQuery<T>(T);
+
+impl<S, T> FromRequestParts<S> for AppQuery<T>
+where
+    S: Send + Sync,
+    T: DeserializeOwned,
+{
+    type Rejection = AppError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
+        let Query(value) = Query::<T>::from_request_parts(parts, state)
+            .await
+            .map_err(|err| {
+                tracing::debug!(error = %err, "parameter aplikasi tidak terbaca");
+                AppError::Validation("Permintaan tidak lengkap atau tidak sesuai.".to_owned())
+            })?;
+        Ok(Self(value))
+    }
+}
+
+/// Kode kecamatan Kemendagri, mis. `31.74.01`.
+fn require_district(code: &str) -> AppResult<()> {
+    let is_code = code.len() == 8
+        && code.bytes().enumerate().all(|(i, b)| match i {
+            2 | 5 => b == b'.',
+            _ => b.is_ascii_digit(),
+        });
+    if is_code {
+        Ok(())
+    } else {
+        Err(AppError::Validation("Kecamatan tidak valid.".to_owned()))
+    }
+}
+
+/// Halaman dan berkas yang dibuka lewat tautan bertanda tangan, di luar `/app`.
+pub fn link_router(state: AppApi) -> Router {
+    Router::new()
+        .route("/files/{id}", get(uploads::file))
+        .route("/receipts/{id}", get(documents::receipt_page))
+        .route("/kunjungan/{id}", get(documents::visit_page))
+        .with_state(state)
 }
 
 pub fn router(state: AppApi) -> Router {
@@ -150,8 +275,101 @@ pub fn router(state: AppApi) -> Router {
             "/customer/addresses/{id}/default",
             post(addresses::make_default),
         )
+        .merge(order_routes())
+        .merge(wallet_routes())
+        .merge(shared_routes())
         .fallback(async || AppError::NotFound("Fitur ini belum tersedia.".to_owned()))
         .with_state(state)
+}
+
+fn order_routes() -> Router<AppApi> {
+    Router::new()
+        .route("/customer/home-feed", get(home::feed))
+        .route("/customer/quote", get(orders::quote))
+        .route("/customer/visit-options", get(orders::visit_options))
+        .route("/customer/slot-hints", get(orders::slot_hints))
+        .route("/customer/orders", get(orders::list).post(orders::create))
+        .route("/customer/orders/{id}", get(orders::get))
+        .route(
+            "/customer/orders/{id}/visit-options",
+            get(orders::order_visit_options),
+        )
+        .route("/customer/orders/{id}/cancel", post(orders::cancel))
+        .route(
+            "/customer/orders/{id}/confirm-done",
+            post(orders::confirm_done),
+        )
+        .route(
+            "/customer/orders/{id}/extras/{extra_id}/approve",
+            post(orders::approve_extra),
+        )
+        .route(
+            "/customer/orders/{id}/extras/{extra_id}/decline",
+            post(orders::decline_extra),
+        )
+        .route("/customer/orders/{id}/reschedule", post(orders::reschedule))
+        .route("/customer/orders/{id}/rating", post(orders::rate))
+        .route(
+            "/customer/orders/{id}/result-check",
+            post(orders::result_check),
+        )
+        .route(
+            "/customer/orders/{id}/receipt",
+            get(documents::receipt_link),
+        )
+        .route("/customer/orders/{id}/share", get(documents::share_link))
+        .route(
+            "/customer/orders/{id}/payment",
+            get(payment::get).post(payment::create_bill),
+        )
+        .route("/customer/orders/{id}/pay", post(payment::simulated_pay))
+        .route(
+            "/customer/orders/{id}/pay-wallet",
+            post(payment::pay_with_wallet),
+        )
+        .route(
+            "/customer/orders/{id}/messages",
+            get(chat::customer_thread).post(chat::customer_send),
+        )
+        .route("/customer/chats", get(chat::customer_chats))
+}
+
+fn wallet_routes() -> Router<AppApi> {
+    Router::new()
+        .route("/customer/doku-wallet", get(payment::wallet))
+        .route(
+            "/customer/doku-wallet/link/start",
+            post(payment::start_link),
+        )
+        .route(
+            "/customer/doku-wallet/link/otp",
+            post(payment::verify_link_otp),
+        )
+        .route(
+            "/customer/doku-wallet/link/confirm",
+            post(payment::confirm_link),
+        )
+        .route("/customer/doku-wallet/unlink", post(payment::unlink))
+}
+
+/// Dipakai aplikasi pelanggan maupun mitra.
+fn shared_routes() -> Router<AppApi> {
+    Router::new()
+        .route("/mitra/chats", get(chat::mitra_chats))
+        .route(
+            "/mitra/jobs/{id}/messages",
+            get(chat::mitra_thread).post(chat::mitra_send),
+        )
+        .route("/notifications", get(notifications::list))
+        .route("/notifications/read", post(notifications::read_all))
+        .route("/notifications/{id}/read", post(notifications::read_one))
+        .route(
+            "/uploads",
+            post(uploads::create).layer(DefaultBodyLimit::max(MAX_APP_UPLOAD_BYTES)),
+        )
+        .route("/uploads/capture-token", post(uploads::issue_capture_token))
+        .route("/maps/route", get(maps::route))
+        .route("/maps/search", get(maps::search))
 }
 
 /// `DELETE /v1/me` memakai pemeriksaan yang sama dengan aplikasi.

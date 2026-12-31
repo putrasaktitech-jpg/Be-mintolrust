@@ -6,6 +6,7 @@ pub mod idempotency;
 pub mod money;
 pub mod shutdown;
 pub mod telemetry;
+pub mod url_signer;
 
 pub use config::{AppConfig, AppEnv, DokuConfig, DokuPayoutConfig, DokuWalletConfig};
 pub use crypto::{decrypt_secret, encrypt_secret};
@@ -15,3 +16,4 @@ pub use idempotency::IdempotencyKey;
 pub use money::Rupiah;
 pub use shutdown::shutdown_signal;
 pub use telemetry::init_tracing;
+pub use url_signer::UrlSigner;

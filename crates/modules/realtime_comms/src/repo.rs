@@ -126,3 +126,46 @@ pub async fn mark_notification_read(
 
     Ok(res.rows_affected() > 0)
 }
+
+#[derive(Debug, Clone, FromRow)]
+pub struct ChatPreviewRow {
+    pub order_id: Uuid,
+    pub sender_role: String,
+    pub body_masked: String,
+    pub created_at: DateTime<Utc>,
+    /// Pesan lawan bicara yang belum dibaca.
+    pub unread: i64,
+}
+
+/// Pesan terakhir tiap pesanan, dilihat dari sisi `reader_role`.
+pub async fn list_chat_previews(
+    pool: &PgPool,
+    order_ids: &[Uuid],
+    reader_role: &str,
+) -> AppResult<Vec<ChatPreviewRow>> {
+    let rows = sqlx::query_as(
+        "SELECT DISTINCT ON (order_id) order_id, sender_role, body_masked, created_at,
+                COUNT(*) FILTER (WHERE read_at IS NULL AND sender_role <> $2)
+                    OVER (PARTITION BY order_id) AS unread
+         FROM realtime_comms.order_messages
+         WHERE order_id = ANY($1)
+         ORDER BY order_id, created_at DESC",
+    )
+    .bind(order_ids)
+    .bind(reader_role)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows)
+}
+
+pub async fn mark_messages_read(pool: &PgPool, order_id: Uuid, reader_role: &str) -> AppResult<()> {
+    sqlx::query(
+        "UPDATE realtime_comms.order_messages SET read_at = NOW()
+         WHERE order_id = $1 AND sender_role <> $2 AND read_at IS NULL",
+    )
+    .bind(order_id)
+    .bind(reader_role)
+    .execute(pool)
+    .await?;
+    Ok(())
+}

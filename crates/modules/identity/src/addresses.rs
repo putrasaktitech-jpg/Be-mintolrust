@@ -90,7 +90,6 @@ pub async fn save_address(
 ) -> AppResult<AddressRow> {
     let mut tx = pool.begin().await?;
     lock_account_tx(&mut tx, account_id).await?;
-
     let (count, exists): (i64, bool) = sqlx::query_as(
         "SELECT COUNT(*), COALESCE(BOOL_OR(address_line = $2 AND district_code = $3), FALSE)
          FROM identity.customer_addresses
@@ -107,9 +106,50 @@ pub async fn save_address(
         )));
     }
 
-    let make_default = input.is_default || count == 0;
+    let row = upsert_address_tx(&mut tx, account_id, input, count == 0).await?;
+    tx.commit().await?;
+    Ok(row)
+}
+
+/// Alamat yang baru dipakai memesan. Bila sudah penuh, alamat yang paling lama tidak dipakai
+/// mengalah, supaya memesan tidak pernah gagal karena buku alamat.
+pub async fn remember_address(
+    pool: &PgPool,
+    account_id: Uuid,
+    input: &NewAddress,
+) -> AppResult<()> {
+    let mut tx = pool.begin().await?;
+    lock_account_tx(&mut tx, account_id).await?;
+    let has_default: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM identity.customer_addresses
+                       WHERE account_id = $1 AND is_default)",
+    )
+    .bind(account_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    upsert_address_tx(&mut tx, account_id, input, !has_default).await?;
+    sqlx::query(
+        "DELETE FROM identity.customer_addresses WHERE id IN (
+             SELECT id FROM identity.customer_addresses WHERE account_id = $1
+             ORDER BY is_default DESC, last_used_at DESC OFFSET $2)",
+    )
+    .bind(account_id)
+    .bind(MAX_SAVED_ADDRESSES)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+async fn upsert_address_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    account_id: Uuid,
+    input: &NewAddress,
+    is_first: bool,
+) -> AppResult<AddressRow> {
+    let make_default = input.is_default || is_first;
     if make_default {
-        clear_default_tx(&mut tx, account_id).await?;
+        clear_default_tx(tx, account_id).await?;
     }
     let (set_location, lng, lat) = input.location.parts();
     let sql = format!(
@@ -140,9 +180,8 @@ pub async fn save_address(
         .bind(set_location)
         .bind(lng)
         .bind(lat)
-        .fetch_one(&mut *tx)
+        .fetch_one(&mut **tx)
         .await?;
-    tx.commit().await?;
     Ok(row)
 }
 

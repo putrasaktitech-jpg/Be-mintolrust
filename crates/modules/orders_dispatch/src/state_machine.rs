@@ -1,7 +1,8 @@
 use chrono::{DateTime, Duration, Utc};
+use serde::Serialize;
 use shared::{AppError, AppResult, Rupiah};
 
-use crate::{repo::OrderRow, schedule::visit_window_end};
+use crate::{intake::items_subtotal, repo::OrderRow, schedule::visit_window_end};
 
 pub const CANCEL_FEE_ON_THE_WAY_RP: i64 = 10_000;
 pub const CANCEL_FEE_ARRIVED_RP: i64 = 25_000;
@@ -43,7 +44,12 @@ pub fn compute_totals_after_extra(
     let extras_commission_rp = Rupiah(extras_total_rp)
         .checked_bps_rounded(EXTRAS_COMMISSION_BPS)?
         .as_i64();
-    let subtotal_rp = if is_inspection { 0 } else { order.subtotal_rp };
+    let subtotal_rp = if is_inspection {
+        // Jasa lain yang ikut dipesan tetap dibayar.
+        items_subtotal(order)
+    } else {
+        order.subtotal_rp
+    };
     let mitra_share_rp = add(subtotal_rp, extras_total_rp)?
         .saturating_sub(order.partner_commission_rp)
         .saturating_sub(extras_commission_rp);
@@ -208,30 +214,71 @@ pub fn compute_customer_cancel_fee(
     waiver_available: bool,
     now: DateTime<Utc>,
 ) -> AppResult<(Rupiah, bool)> {
-    let fee_rp = match OrderStatus::parse(&order.status)? {
-        OrderStatus::Searching | OrderStatus::Assigned => 0,
+    let fee = preview_cancel_fee(order, waiver_available, now)?.ok_or_else(|| {
+        AppError::Conflict(
+            "Partner sudah mulai kerja. Bicarakan dengan partner atau hubungi Bantuan untuk membatalkan."
+                .to_owned(),
+        )
+    })?;
+    Ok((
+        Rupiah(fee.amount_rp),
+        fee.reason == CancelFeeReason::FirstWaived,
+    ))
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum CancelFeeReason {
+    NoPartner,
+    NotDeparted,
+    Grace,
+    PartnerLate,
+    OnTheWay,
+    Arrived,
+    FirstWaived,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CancelFee {
+    pub amount_rp: i64,
+    pub reason: CancelFeeReason,
+}
+
+/// Biaya bila dibatalkan sekarang; `None` bila pelanggan sudah tidak bisa membatalkan.
+pub fn preview_cancel_fee(
+    order: &OrderRow,
+    waiver_available: bool,
+    now: DateTime<Utc>,
+) -> AppResult<Option<CancelFee>> {
+    let free = |reason| {
+        Ok(Some(CancelFee {
+            amount_rp: 0,
+            reason,
+        }))
+    };
+    let status = OrderStatus::parse(&order.status)?;
+    let (amount_rp, reason) = match status {
+        OrderStatus::Searching => return free(CancelFeeReason::NoPartner),
+        OrderStatus::Assigned | OrderStatus::OnTheWay if partner_is_late(order, now)? => {
+            return free(CancelFeeReason::PartnerLate);
+        }
+        OrderStatus::Assigned => return free(CancelFeeReason::NotDeparted),
         OrderStatus::OnTheWay => {
             let past_grace = order
                 .departed_at
                 .is_some_and(|at| now - at > Duration::minutes(ON_THE_WAY_GRACE_MINUTES));
-            if past_grace && !partner_is_late(order, now)? {
-                CANCEL_FEE_ON_THE_WAY_RP
-            } else {
-                0
+            if !past_grace {
+                return free(CancelFeeReason::Grace);
             }
+            (CANCEL_FEE_ON_THE_WAY_RP, CancelFeeReason::OnTheWay)
         }
-        OrderStatus::Arrived => CANCEL_FEE_ARRIVED_RP,
-        _ => {
-            return Err(AppError::Conflict(
-                "Pesanan yang sudah dikerjakan atau selesai tidak dapat dibatalkan.".to_owned(),
-            ));
-        }
+        OrderStatus::Arrived => (CANCEL_FEE_ARRIVED_RP, CancelFeeReason::Arrived),
+        _ => return Ok(None),
     };
-
-    if fee_rp > 0 && waiver_available {
-        return Ok((Rupiah::ZERO, true));
+    if waiver_available {
+        return free(CancelFeeReason::FirstWaived);
     }
-    Ok((Rupiah(fee_rp), false))
+    Ok(Some(CancelFee { amount_rp, reason }))
 }
 
 #[cfg(test)]
@@ -348,5 +395,19 @@ mod tests {
             row.mitra_share_rp = totals.mitra_share_rp;
         }
         assert_eq!(row.mitra_share_rp, 69_000 + 20_010 - 1_001);
+    }
+
+    #[test]
+    fn repair_after_an_inspection_only_drops_the_inspection_price() {
+        let mut row = order("IN_PROGRESS", "ASAP");
+        let item = 40_000;
+        row.items_json = serde_json::json!([{
+            "service": "cuci", "acType": "SPLIT", "units": 1,
+            "pricePerUnit": item, "subtotal": item, "intake": []
+        }]);
+        row.subtotal_rp += item;
+        let totals = compute_totals_after_extra(&row, 100_000, true).unwrap();
+        assert_eq!(totals.subtotal_rp, item);
+        assert_eq!(totals.locked_total_rp, item + 100_000 + row.app_fee_rp);
     }
 }

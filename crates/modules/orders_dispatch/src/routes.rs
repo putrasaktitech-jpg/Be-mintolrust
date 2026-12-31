@@ -237,7 +237,7 @@ async fn cancel_order(
 ) -> AppResult<Json<CustomerOrderDto>> {
     let order = state
         .service
-        .cancel_customer_order(user.account_id, id)
+        .cancel_customer_order(user.account_id, id, None)
         .await?;
     Ok(Json(order))
 }

@@ -1,0 +1,72 @@
+[
+  {
+    "id": "ac-cuci-rutin",
+    "title": "Kapan AC perlu dicuci?",
+    "body": "AC rumah biasanya dicuci tiap 3 bulan. Kalau dipakai seharian atau rumah dekat jalan raya, cuci tiap 2 bulan supaya dingin tetap terasa dan listrik lebih hemat.",
+    "category": "ac",
+    "service": "cuci"
+  },
+  {
+    "id": "ac-filter-sendiri",
+    "title": "Bersihkan filter sendiri tiap 2 minggu",
+    "body": "Matikan AC dan cabut steker. Buka penutup depan, lepas filter, bilas dengan air mengalir, lalu keringkan di tempat teduh sebelum dipasang lagi.",
+    "category": "ac",
+    "service": null
+  },
+  {
+    "id": "ac-netes",
+    "title": "AC menetes air ke lantai",
+    "body": "Penyebab paling sering adalah saluran buang yang tersumbat kotoran. Matikan AC dan lap airnya supaya tidak licin, lalu minta partner membersihkan saluran dan unitnya.",
+    "category": "ac",
+    "service": "cek"
+  },
+  {
+    "id": "ac-kurang-dingin",
+    "title": "AC menyala tapi kurang dingin",
+    "body": "Cek dulu filter dan pastikan mode di remote adalah Cool. Kalau sudah bersih tapi tetap kurang dingin, bisa jadi freon berkurang. Partner akan cek tekanannya sebelum mengisi.",
+    "category": "ac",
+    "service": "freon"
+  },
+  {
+    "id": "ac-suhu-hemat",
+    "title": "Suhu nyaman yang hemat listrik",
+    "body": "Atur di 24 sampai 26 derajat dan tutup pintu serta jendela. Menurunkan suhu ke 16 derajat tidak membuat ruangan lebih cepat dingin, hanya menambah tagihan.",
+    "category": "ac",
+    "service": null
+  },
+  {
+    "id": "grooming-kucing-rutin",
+    "title": "Seberapa sering kucing perlu grooming?",
+    "body": "Kucing bulu pendek cukup disisir seminggu sekali dan grooming tiap 1 sampai 2 bulan. Kucing bulu panjang perlu disisir hampir tiap hari supaya bulunya tidak menggumpal.",
+    "category": "hewan",
+    "service": "hewan_grooming_kucing"
+  },
+  {
+    "id": "grooming-anjing-rutin",
+    "title": "Mandi anjing jangan terlalu sering",
+    "body": "Kebanyakan anjing cukup dimandikan tiap 3 sampai 4 minggu dengan sampo khusus anjing. Sampo manusia bisa membuat kulitnya kering dan gatal.",
+    "category": "hewan",
+    "service": "hewan_grooming_anjing"
+  },
+  {
+    "id": "hewan-kuku",
+    "title": "Tanda kuku hewan sudah kepanjangan",
+    "body": "Kalau terdengar bunyi tik-tik saat hewan berjalan di lantai, kukunya sudah panjang. Potong sedikit demi sedikit dan hindari bagian merah muda di dalam kuku.",
+    "category": "hewan",
+    "service": "hewan_potong_kuku"
+  },
+  {
+    "id": "hewan-kutu",
+    "title": "Hewan sering menggaruk?",
+    "body": "Sisir bulunya dengan sisir kutu di tempat terang. Kalau ada kutu, cuci juga alas tidurnya. Bila kulit merah, luka, atau bulu rontok banyak, periksakan dulu ke dokter hewan.",
+    "category": "hewan",
+    "service": "hewan_mandi_kutu_jamur"
+  },
+  {
+    "id": "hewan-siap-grooming",
+    "title": "Sebelum partner grooming datang",
+    "body": "Jangan beri makan banyak 2 jam sebelumnya, siapkan tempat yang dekat keran air, dan ceritakan sifat hewan kamu pada partner, misalnya takut suara pengering.",
+    "category": "hewan",
+    "service": null
+  }
+]

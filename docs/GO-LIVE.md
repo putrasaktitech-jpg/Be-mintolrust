@@ -69,7 +69,13 @@ Mematikannya lagi mengembalikan order yang berjalan ke QRIS/VA. Pastikan dulu ti
 | `SUPERADMIN_PHONE` | Nomor pemilik; otomatis menjadi SUPERADMIN |
 
 `DEMO_LOGIN_PHONES` wajib kosong. Opsional: `CITCALL_API_KEY` (cadangan OTP), `GEMINI_API_KEY`,
-`FCM_ENDPOINT` + `FCM_AUTH_TOKEN` (push notification).
+notifikasi push (`PUSH_SENDER=expo`, boleh ditambah `EXPO_ACCESS_TOKEN`; atau `FCM_ENDPOINT` +
+`FCM_AUTH_TOKEN`), dan `LEGAL_ENTITY` + `LEGAL_CONTACT` yang tercetak di bukti bayar.
+
+`mintol-worker` memerlukan `DATABASE_URL` dan `REDIS_URL` yang sama dengan `mintol-api`, karena
+notifikasi dikirim dari sana. Pencarian alamat dan rute memakai layanan umum Photon dan OSRM yang
+gratis tetapi tanpa jaminan; untuk lalu lintas ramai, pasang sendiri lalu isi `PHOTON_BASE_URL` dan
+`OSRM_BASE_URL`.
 
 ```bash
 openssl genpkey -algorithm ed25519 -out jwt-private.pem

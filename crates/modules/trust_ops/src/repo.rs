@@ -13,6 +13,8 @@ pub struct MediaObjectRow {
     pub content_type: String,
     pub size_bytes: i64,
     pub status: String,
+    pub live_capture: bool,
+    pub capture_order_id: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, FromRow)]
@@ -49,7 +51,8 @@ pub async fn insert_media_object(
 
 pub async fn find_media_object(pool: &PgPool, media_id: Uuid) -> AppResult<Option<MediaObjectRow>> {
     let row = sqlx::query_as::<_, MediaObjectRow>(
-        "SELECT id, owner_account_id, purpose, r2_bucket, r2_key, content_type, size_bytes, status
+        "SELECT id, owner_account_id, purpose, r2_bucket, r2_key, content_type, size_bytes, status,
+                live_capture, capture_order_id
          FROM trust_ops.media_objects
          WHERE id = $1",
     )
@@ -305,4 +308,24 @@ pub async fn update_diagnosis_session(
     .fetch_one(pool)
     .await?;
     Ok(row)
+}
+
+pub async fn open_support_ticket_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    account_id: Uuid,
+    order_id: Option<Uuid>,
+    category: &str,
+    subject: &str,
+) -> AppResult<Uuid> {
+    let id = sqlx::query_scalar(
+        "INSERT INTO trust_ops.support_tickets (account_id, order_id, category, subject)
+         VALUES ($1, $2, $3, $4) RETURNING id",
+    )
+    .bind(account_id)
+    .bind(order_id)
+    .bind(category)
+    .bind(subject)
+    .fetch_one(&mut **tx)
+    .await?;
+    Ok(id)
 }

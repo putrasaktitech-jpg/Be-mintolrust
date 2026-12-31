@@ -1,34 +1,103 @@
 use std::sync::Arc;
 
-use adapters::LogOtpSender;
+use adapters::{
+    LocalMockObjectStorage, LocalSimulatorPaymentProvider, LogOtpSender, LogPushProvider,
+    OpenMapsClient, ResilientAiProvider,
+};
 use axum::{
     Router,
     body::{Body, to_bytes},
     http::{Method, Request, StatusCode},
 };
+use catalog_pricing::CatalogService;
 use identity::{IdentityConfig, IdentityService, JwtKeys, OtpRateLimitConfig};
+use ledger_payments::LedgerService;
+use orders_dispatch::OrdersService;
+use realtime_comms::{RealtimeHub, RealtimeService};
 use serde_json::{Value, json};
 use shared::AppConfig;
 use sqlx::{PgPool, postgres::PgPoolOptions};
 use tower::ServiceExt;
+use trust_ops::{StorageBuckets, TrustOpsService};
 use uuid::Uuid;
 
-use super::{AppApi, PublicConfig, router};
+use super::{AppApi, Links, PublicConfig, link_router, router};
 
-struct Phone {
+pub(super) struct Phone {
     app: Router,
-    pool: PgPool,
+    pub api: AppApi,
+    pub pool: PgPool,
     number: String,
+    partner_number: String,
 }
 
-struct Session {
-    access: String,
-    account_id: Uuid,
+pub(super) struct Session {
+    pub access: String,
+    pub account_id: Uuid,
     signed_in: Value,
 }
 
+fn random_number() -> String {
+    format!(
+        "0{}",
+        81_000_000_000 + Uuid::new_v4().as_u128() % 1_000_000_000
+    )
+}
+
+/// Server aplikasi lengkap dengan penyedia luar tiruan; nomor-nomor ini masuk dengan 123456.
+async fn build_api(pool: &PgPool, redis_url: String, numbers: [&str; 2]) -> AppApi {
+    let client = redis::Client::open(redis_url).unwrap();
+    let redis = redis::aio::ConnectionManager::new(client.clone())
+        .await
+        .unwrap();
+    let pool = pool.clone();
+    AppApi {
+        orders: Arc::new(OrdersService {
+            pool: pool.clone(),
+            catalog: CatalogService { pool: pool.clone() },
+        }),
+        ledger: Arc::new(LedgerService {
+            pool: pool.clone(),
+            payment: Arc::new(LocalSimulatorPaymentProvider::default()),
+        }),
+        wallet: None,
+        trust_ops: Arc::new(TrustOpsService {
+            pool: pool.clone(),
+            storage: Arc::new(LocalMockObjectStorage),
+            ai: Arc::new(ResilientAiProvider::new(None)),
+            buckets: StorageBuckets {
+                kyc_bucket: "kyc".to_owned(),
+                media_bucket: "media".to_owned(),
+            },
+        }),
+        realtime: Arc::new(RealtimeService {
+            pool: pool.clone(),
+            hub: RealtimeHub::new(client, redis.clone()),
+            push: Arc::new(LogPushProvider),
+        }),
+        maps: Arc::new(OpenMapsClient::from_env().unwrap()),
+        links: Arc::new(Links::new("test-pepper")),
+        config: Arc::new(PublicConfig::from_env(false)),
+        identity: Arc::new(IdentityService {
+            pool,
+            redis,
+            jwt: JwtKeys::generate_ephemeral().unwrap(),
+            otp_sender: Arc::new(LogOtpSender),
+            config: IdentityConfig {
+                otp_pepper: "test-pepper".to_owned(),
+                demo_login_phones: numbers.map(|n| n.replacen('0', "+62", 1)).to_vec(),
+                enforce_device_integrity: true,
+                rate_limit: OtpRateLimitConfig {
+                    max_requests_per_ip: i64::MAX,
+                    ..OtpRateLimitConfig::default()
+                },
+            },
+        }),
+    }
+}
+
 impl Phone {
-    async fn new() -> Self {
+    pub async fn new() -> Self {
         let config = AppConfig::from_env().unwrap();
         let pool = PgPoolOptions::new()
             .max_connections(5)
@@ -36,40 +105,53 @@ impl Phone {
             .await
             .unwrap();
         crate::MIGRATOR.run(&pool).await.unwrap();
-        let client = redis::Client::open(config.redis_url.expect("REDIS_URL wajib ada")).unwrap();
-        let national = 81_000_000_000 + Uuid::new_v4().as_u128() % 1_000_000_000;
-        let app = router(AppApi {
-            identity: Arc::new(IdentityService {
-                pool: pool.clone(),
-                redis: redis::aio::ConnectionManager::new(client).await.unwrap(),
-                jwt: JwtKeys::generate_ephemeral().unwrap(),
-                otp_sender: Arc::new(LogOtpSender),
-                config: IdentityConfig {
-                    otp_pepper: "test-pepper".to_owned(),
-                    demo_login_phones: vec![format!("+62{national}")],
-                    enforce_device_integrity: true,
-                    rate_limit: OtpRateLimitConfig {
-                        max_requests_per_ip: i64::MAX,
-                        ..OtpRateLimitConfig::default()
-                    },
-                },
-            }),
-            config: Arc::new(PublicConfig::from_env(false)),
-        });
+        let (number, partner_number) = (random_number(), random_number());
+        let redis_url = config.redis_url.expect("REDIS_URL wajib ada");
+        let api = build_api(&pool, redis_url, [&number, &partner_number]).await;
         Self {
-            app,
+            app: router(api.clone()).merge(link_router(api.clone())),
+            api,
             pool,
-            number: format!("0{national}"),
+            number,
+            partner_number,
         }
     }
 
-    async fn call(
+    /// HP kedua di server yang sama.
+    pub fn other(&self) -> Self {
+        Self {
+            app: self.app.clone(),
+            api: self.api.clone(),
+            pool: self.pool.clone(),
+            number: self.partner_number.clone(),
+            partner_number: self.number.clone(),
+        }
+    }
+
+    pub async fn call(
         &self,
         method: Method,
         path: &str,
         access: Option<&str>,
         body: Value,
     ) -> (StatusCode, Value) {
+        let (status, bytes) = self
+            .send(method, path, access, body.to_string().into_bytes())
+            .await;
+        (
+            status,
+            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        )
+    }
+
+    /// Isi permintaan dan balasan apa adanya, untuk berkas dan halaman web.
+    pub async fn send(
+        &self,
+        method: Method,
+        path: &str,
+        access: Option<&str>,
+        body: Vec<u8>,
+    ) -> (StatusCode, Vec<u8>) {
         let mut request = Request::builder()
             .method(method)
             .uri(path)
@@ -77,14 +159,11 @@ impl Phone {
         if let Some(token) = access {
             request = request.header("authorization", format!("Bearer {token}"));
         }
-        let request = request.body(Body::from(body.to_string())).unwrap();
+        let request = request.body(Body::from(body)).unwrap();
         let response = self.app.clone().oneshot(request).await.unwrap();
         let status = response.status();
         let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
-        (
-            status,
-            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
-        )
+        (status, bytes.to_vec())
     }
 
     async fn request_code(&self, audience: &str) -> i64 {
@@ -96,7 +175,7 @@ impl Phone {
         sent["resendAfterSeconds"].as_i64().unwrap()
     }
 
-    async fn login(&self, audience: &str) -> Session {
+    pub async fn login(&self, audience: &str) -> Session {
         self.request_code(audience).await;
         let body = json!({ "phone": self.number, "audience": audience, "code": "123456" });
         let (status, signed_in) = self

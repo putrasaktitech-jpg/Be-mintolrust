@@ -1,6 +1,6 @@
 //! Hari dan jam kunjungan menurut jam setempat di alamat pesanan.
 
-use chrono::{DateTime, Duration, FixedOffset, NaiveDate, Timelike, Utc};
+use chrono::{DateTime, Datelike, Duration, FixedOffset, NaiveDate, Timelike, Utc};
 use shared::{AppError, AppResult};
 
 use crate::state_machine::VisitSlot;
@@ -43,6 +43,62 @@ pub fn zone_label(district_code: &str) -> &'static str {
         9 => "WIT",
         _ => "WIB",
     }
+}
+
+const DAYS: [&str; 7] = [
+    "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu",
+];
+const MONTHS: [&str; 12] = [
+    "Januari",
+    "Februari",
+    "Maret",
+    "April",
+    "Mei",
+    "Juni",
+    "Juli",
+    "Agustus",
+    "September",
+    "Oktober",
+    "November",
+    "Desember",
+];
+
+/// "Sabtu, 7 November".
+#[must_use]
+pub fn day_text(date: NaiveDate) -> String {
+    let day = DAYS[date.weekday().num_days_from_monday() as usize];
+    format!("{day}, {} {}", date.day(), MONTHS[date.month0() as usize])
+}
+
+/// "7 November 2026 pukul 09.05 WITA" di alamat pesanan.
+pub fn moment_text(at: DateTime<Utc>, district_code: &str) -> AppResult<String> {
+    let local = at.with_timezone(&zone_of(district_code)?);
+    Ok(format!(
+        "{} pukul {:02}.{:02} {}",
+        long_date_text(local.date_naive()),
+        local.hour(),
+        local.minute(),
+        zone_label(district_code)
+    ))
+}
+
+/// "7 November 2026".
+#[must_use]
+pub fn long_date_text(date: NaiveDate) -> String {
+    format!(
+        "{} {} {}",
+        date.day(),
+        MONTHS[date.month0() as usize],
+        date.year()
+    )
+}
+
+/// "Sabtu, 7 November · 08.00–11.00"; `None` untuk kunjungan secepatnya.
+pub fn visit_text(date: NaiveDate, slot: &str) -> AppResult<Option<String>> {
+    let slot = VisitSlot::parse(slot)?;
+    Ok(slot
+        .hours()
+        .map(|_| format!("{} · {}", day_text(date), slot.window())))
 }
 
 /// Tanggal dan jam dinding (0-23) di alamat pesanan.

@@ -87,15 +87,32 @@ impl Rupiah {
     }
 }
 
+/// `125000` tampil sebagai `Rp125.000`.
 impl fmt::Display for Rupiah {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "Rp{}", self.0)
+        f.write_str(if self.0 < 0 { "-Rp" } else { "Rp" })?;
+        let digits = self.0.unsigned_abs().to_string();
+        for (i, digit) in digits.chars().enumerate() {
+            if i > 0 && (digits.len() - i).is_multiple_of(3) {
+                f.write_str(".")?;
+            }
+            write!(f, "{digit}")?;
+        }
+        Ok(())
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn amounts_are_shown_with_thousands_separators() {
+        assert_eq!(Rupiah(0).to_string(), "Rp0");
+        assert_eq!(Rupiah(950).to_string(), "Rp950");
+        assert_eq!(Rupiah(1_250_000).to_string(), "Rp1.250.000");
+        assert_eq!(Rupiah(-15_000).to_string(), "-Rp15.000");
+    }
 
     #[test]
     fn rupiah_checked_operations_work() {

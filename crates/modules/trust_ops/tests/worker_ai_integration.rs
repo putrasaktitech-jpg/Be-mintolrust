@@ -2,7 +2,8 @@
 
 use std::sync::Arc;
 
-use adapters::{LocalMockObjectStorage, LogPushProvider, ResilientAiProvider};
+use adapters::{LocalMockObjectStorage, ResilientAiProvider};
+use async_trait::async_trait;
 use axum::{
     Router,
     body::{Body, to_bytes},
@@ -12,13 +13,24 @@ use chrono::Utc;
 use identity::{JwtKeys, purge_expired_otps_and_sessions};
 use orders_dispatch::{set_order_photo_ai_verdict, sweep_searching_orders};
 use serde_json::{Value, json};
-use shared::AppConfig;
+use shared::{AppConfig, AppResult};
 use sqlx::{PgPool, migrate::Migrator, postgres::PgPoolOptions};
 use tower::ServiceExt;
-use trust_ops::{StorageBuckets, TrustOpsService, WorkerDeps, process_next_outbox_event, router};
+use trust_ops::{
+    EventNotifier, StorageBuckets, TrustOpsService, WorkerDeps, process_next_outbox_event, router,
+};
 use uuid::Uuid;
 
 static MIGRATOR: Migrator = sqlx::migrate!("../../../migrations");
+
+struct Silent;
+
+#[async_trait]
+impl EventNotifier for Silent {
+    async fn notify(&self, _topic: &str, _payload: &Value) -> AppResult<()> {
+        Ok(())
+    }
+}
 
 async fn setup_worker() -> (Router, WorkerDeps, PgPool, JwtKeys) {
     let config = AppConfig::from_env().unwrap();
@@ -44,7 +56,7 @@ async fn setup_worker() -> (Router, WorkerDeps, PgPool, JwtKeys) {
     let deps = WorkerDeps {
         pool: pool.clone(),
         ai,
-        push: Arc::new(LogPushProvider),
+        notifier: Arc::new(Silent),
         storage,
         media_bucket: "mintol-job-media".to_owned(),
     };

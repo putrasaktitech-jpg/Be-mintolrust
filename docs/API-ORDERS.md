@@ -72,3 +72,23 @@ SEARCHING ──(accept_offer_atomic)──▶ ASSIGNED ──▶ ON_THE_WAY ─
 | `POST` | `/v1/mitra/jobs/{id}/photos` | Mengunggah metadata foto kerja (`BEFORE`, `AFTER`, `EXTRA`, `WARRANTY`). |
 | `POST` | `/v1/mitra/jobs/{id}/extras` | Mengajukan biaya tambahan perbaikan/material ke customer. |
 | `POST` | `/v1/mitra/jobs/{id}/extras/{extra_id}/withdraw` | Menarik kembali biaya tambahan yang belum dijawab customer. |
+
+## Alamat untuk aplikasi pelanggan (`/app/customer/...`)
+
+Bentuk datanya sama dengan `krayo-api`. Pesanan orang lain dijawab `404`, sama dengan yang tidak ada.
+
+| Alamat | Isi |
+|---|---|
+| `GET home-feed` | Pesanan terakhir, layanan yang sedang ramai, dan tips |
+| `GET quote` | Harga dari server; `extra=jasa:varian:jumlah` boleh berulang untuk jasa tambahan |
+| `GET visit-options`, `slot-hints` | Hari dan jam yang ada mitranya |
+| `GET, POST orders`, `GET orders/{id}` | `group=aktif\|selesai\|batal`; alamat dan nama diingat dari pesanan |
+| `GET orders/{id}/visit-options`, `POST reschedule`, `cancel` | Ganti jadwal dan batal |
+| `POST orders/{id}/extras/{extra}/approve\|decline` | Jawaban biaya tambahan |
+| `GET, POST orders/{id}/payment`, `POST pay-wallet` | Tagihan QRIS/VA dan DOKU Wallet |
+| `POST orders/{id}/confirm-done`, `result-check`, `rating` | Setelah pekerjaan |
+| `GET orders/{id}/receipt`, `share` | Tautan bertanda tangan ke `/receipts/{id}` dan `/kunjungan/{id}` |
+| `GET, POST orders/{id}/messages`, `GET chats` | Chat selama pesanan berjalan |
+
+`POST orders/{id}/pay` selalu ditolak: pelunasan hanya berasal dari penyedia pembayaran.
+Halaman `/kunjungan/{id}` tidak memuat alamat, nomor telepon, maupun harga.

@@ -48,6 +48,7 @@ pub struct OrderRow {
     pub paid_at: Option<DateTime<Utc>>,
     pub cancelled_at: Option<DateTime<Utc>>,
     pub cancelled_by: Option<String>,
+    pub cancel_reason: Option<String>,
     /// Bayar dari DOKU Wallet: `NONE`, `WAITING`, `HELD`, `SHORT`, `FAILED`, atau `DONE`.
     pub wallet_status: String,
     /// Belum perlu dicoba lagi ke DOKU sebelum waktu ini.
@@ -76,6 +77,7 @@ pub struct OrderRow {
     pub mitra_lng: Option<f64>,
     pub mitra_located_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
 }
 
 #[derive(Debug, Clone, FromRow)]
@@ -105,6 +107,7 @@ pub struct OrderExtraRow {
     pub description: String,
     pub amount_rp: i64,
     pub photo_r2_key: Option<String>,
+    pub photo_media_id: Option<Uuid>,
     pub status: String,
     pub created_at: DateTime<Utc>,
 }
@@ -116,6 +119,7 @@ pub struct OrderPhotoRow {
     pub kind: String,
     pub slot: String,
     pub r2_key: String,
+    pub media_id: Option<Uuid>,
     pub ai_verdict: Option<String>,
     pub created_at: DateTime<Utc>,
 }
@@ -160,7 +164,7 @@ pub struct NewOrderInsert {
     pub intake_json: Value,
 }
 
-const ORDER_COLUMNS: &str = "
+pub(crate) const ORDER_COLUMNS: &str = "
            id, code, customer_id, mitra_id, preferred_mitra_id, service_code, variant_code,
            units, price_per_unit_rp, items_json, status, subtotal_rp, app_fee_rp,
            partner_commission_rp, promo_discount_rp, extras_total_rp, locked_total_rp,
@@ -168,7 +172,7 @@ const ORDER_COLUMNS: &str = "
            safety_compensation_rp, tip_rp, tip_paid_at, start_code_4digit, district_code,
            visit_date, visit_slot, rescheduled_at, search_expires_at, partner_gender,
            warranty_until, assigned_at, departed_at, arrived_at, started_at, work_done_at,
-           paid_at, cancelled_at, cancelled_by, wallet_status, wallet_next_at,
+           paid_at, cancelled_at, cancelled_by, cancel_reason, wallet_status, wallet_next_at,
            contact_name, address_line, address_note, access_note, area_label,
            ST_Y(location::geometry) AS lat, ST_X(location::geometry) AS lng,
            dest_address_line, dest_address_note, dest_area_label,
@@ -177,7 +181,7 @@ const ORDER_COLUMNS: &str = "
            customer_check_json, payment_nudged_at,
            ST_Y(mitra_location::geometry) AS mitra_lat,
            ST_X(mitra_location::geometry) AS mitra_lng, mitra_located_at,
-           created_at";
+           created_at, updated_at";
 
 /// Mengantrekan pembuatan/pembatalan order dari pelanggan yang sama agar batasan
 /// (tunggakan, jumlah order aktif, jatah bebas denda) tidak bisa diakali request bersamaan.
@@ -463,6 +467,60 @@ pub async fn list_order_offers(pool: &PgPool, order_id: Uuid) -> AppResult<Vec<O
         "SELECT {OFFER_COLUMNS} FROM orders_dispatch.order_offers WHERE order_id = $1"
     ))
     .bind(order_id)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows)
+}
+
+#[derive(Debug, Clone, FromRow)]
+pub struct OrderStateRow {
+    pub id: Uuid,
+    pub code: String,
+    pub status: String,
+}
+
+pub async fn list_order_states(pool: &PgPool, ids: &[Uuid]) -> AppResult<Vec<OrderStateRow>> {
+    let rows =
+        sqlx::query_as("SELECT id, code, status FROM orders_dispatch.orders WHERE id = ANY($1)")
+            .bind(ids)
+            .fetch_all(pool)
+            .await?;
+    Ok(rows)
+}
+
+#[derive(Debug, Clone, Copy)]
+pub enum OrderSide {
+    Customer(Uuid),
+    Mitra(Uuid),
+}
+
+impl OrderSide {
+    #[must_use]
+    pub fn owns(self, order: &OrderRow) -> bool {
+        match self {
+            Self::Customer(id) => order.customer_id == id,
+            Self::Mitra(id) => order.mitra_id == Some(id),
+        }
+    }
+}
+
+/// Pesanan yang sudah punya mitra, terbaru berubah di atas, untuk daftar percakapan.
+pub async fn list_partnered_orders(
+    pool: &PgPool,
+    side: OrderSide,
+    limit: i64,
+) -> AppResult<Vec<OrderRow>> {
+    let (owner, id) = match side {
+        OrderSide::Customer(id) => ("customer_id", id),
+        OrderSide::Mitra(id) => ("mitra_id", id),
+    };
+    let rows = sqlx::query_as(&format!(
+        "SELECT {ORDER_COLUMNS} FROM orders_dispatch.orders
+         WHERE {owner} = $1 AND mitra_id IS NOT NULL
+         ORDER BY updated_at DESC LIMIT $2"
+    ))
+    .bind(id)
+    .bind(limit)
     .fetch_all(pool)
     .await?;
     Ok(rows)
@@ -941,6 +999,7 @@ pub struct CancelOrderUpdate {
     /// Status saat biaya dihitung; pembatalan gagal bila status sudah berubah.
     pub from_status: String,
     pub cancelled_by: String,
+    pub reason: Option<String>,
     pub fee_rp: i64,
     pub waived: bool,
     pub safety_compensation_rp: i64,
@@ -960,6 +1019,9 @@ pub async fn cancel_order_tx(
              safety_compensation_status = $7,
              cancelled_at = NOW(),
              cancelled_by = $5,
+             cancel_reason = $8,
+             mitra_location = NULL,
+             mitra_located_at = NULL,
              updated_at = NOW()
          WHERE id = $1 AND status = $6
            AND status IN ('SEARCHING', 'ASSIGNED', 'ON_THE_WAY', 'ARRIVED')
@@ -973,6 +1035,7 @@ pub async fn cancel_order_tx(
         .bind(&input.cancelled_by)
         .bind(&input.from_status)
         .bind(&input.safety_compensation_status)
+        .bind(&input.reason)
         .fetch_optional(&mut **tx)
         .await?
         .ok_or_else(|| {
@@ -1076,6 +1139,7 @@ pub async fn reschedule_order(pool: &PgPool, input: &RescheduleUpdate) -> AppRes
                 "order_id": row.id,
                 "customer_id": row.customer_id,
                 "mitra_id": order.mitra_id,
+                "is_visit_moved": true,
             }),
         )
         .await?;
@@ -1094,7 +1158,7 @@ pub async fn insert_order_photo(
     let row = sqlx::query_as::<_, OrderPhotoRow>(
         "INSERT INTO orders_dispatch.order_photos (order_id, kind, slot, r2_key)
          VALUES ($1, $2, $3, $4)
-         RETURNING id, order_id, kind, slot, r2_key, ai_verdict, created_at",
+         RETURNING id, order_id, kind, slot, r2_key, media_id, ai_verdict, created_at",
     )
     .bind(order_id)
     .bind(kind)
@@ -1149,7 +1213,7 @@ pub async fn insert_order_extra(
     let extra = sqlx::query_as::<_, OrderExtraRow>(
         "INSERT INTO orders_dispatch.order_extras (order_id, description, amount_rp, photo_r2_key, status)
          VALUES ($1, $2, $3, $4, 'PENDING')
-         RETURNING id, order_id, description, amount_rp, photo_r2_key, status, created_at",
+         RETURNING id, order_id, description, amount_rp, photo_r2_key, photo_media_id, status, created_at",
     )
     .bind(order_id)
     .bind(description)
@@ -1167,6 +1231,7 @@ pub async fn insert_order_extra(
             "customer_id": order.customer_id,
             "extra_id": extra.id,
             "amount_rp": amount_rp,
+            "description": description,
         }),
     )
     .await?;
@@ -1224,19 +1289,43 @@ pub async fn approve_extra(
         .bind(totals.locked_total_rp)
         .fetch_one(&mut *tx)
         .await?;
+    emit_extra_answer_tx(&mut tx, &extra, true).await?;
     tx.commit().await?;
     Ok(updated)
 }
 
-/// Menolak (pelanggan) atau menarik kembali (mitra) pengajuan biaya tambahan yang masih `PENDING`.
+async fn emit_extra_answer_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    extra: &OrderExtraRow,
+    is_approved: bool,
+) -> AppResult<()> {
+    trust_ops::insert_outbox_event_tx(
+        tx,
+        "EXTRA_ANSWERED",
+        "HIGH",
+        &serde_json::json!({
+            "order_id": extra.order_id,
+            "description": extra.description,
+            "is_approved": is_approved,
+        }),
+    )
+    .await?;
+    Ok(())
+}
+
+/// `DECLINED` oleh pelanggan atau `WITHDRAWN` oleh mitra, selama pengajuannya masih `PENDING`.
 pub async fn decline_extra(
     pool: &PgPool,
     order_id: Uuid,
     extra_id: Uuid,
+    to_status: &str,
 ) -> AppResult<OrderExtraRow> {
     let mut tx = pool.begin().await?;
     lock_order_tx(&mut tx, order_id).await?;
-    let extra = resolve_pending_extra_tx(&mut tx, order_id, extra_id, "DECLINED").await?;
+    let extra = resolve_pending_extra_tx(&mut tx, order_id, extra_id, to_status).await?;
+    if to_status == "DECLINED" {
+        emit_extra_answer_tx(&mut tx, &extra, false).await?;
+    }
     tx.commit().await?;
     Ok(extra)
 }
@@ -1251,7 +1340,7 @@ async fn resolve_pending_extra_tx(
         "UPDATE orders_dispatch.order_extras
          SET status = $3, updated_at = NOW()
          WHERE id = $1 AND order_id = $2 AND status = 'PENDING'
-         RETURNING id, order_id, description, amount_rp, photo_r2_key, status, created_at",
+         RETURNING id, order_id, description, amount_rp, photo_r2_key, photo_media_id, status, created_at",
     )
     .bind(extra_id)
     .bind(order_id)
@@ -1278,6 +1367,7 @@ pub async fn insert_rating(
     tags: &[String],
     comment: &str,
 ) -> AppResult<Uuid> {
+    let mut tx = pool.begin().await?;
     let id: Uuid = sqlx::query_scalar(
         "INSERT INTO orders_dispatch.order_ratings
             (order_id, mitra_id, stars, kebersihan, ketepatan, komunikasi, harga, tags, comment)
@@ -1293,14 +1383,22 @@ pub async fn insert_rating(
     .bind(harga)
     .bind(tags)
     .bind(comment)
-    .fetch_one(pool)
+    .fetch_one(&mut *tx)
     .await
     .map_err(|err| match &err {
         sqlx::Error::Database(db) if db.is_unique_violation() => {
-            AppError::Conflict("Pesanan ini sudah pernah kamu nilai.".to_owned())
+            AppError::Conflict("Pesanan ini sudah dinilai.".to_owned())
         }
         _ => AppError::Database(err),
     })?;
+    trust_ops::insert_outbox_event_tx(
+        &mut tx,
+        "ORDER_RATED",
+        "NORMAL",
+        &serde_json::json!({ "order_id": order_id, "stars": stars, "comment": comment }),
+    )
+    .await?;
+    tx.commit().await?;
     Ok(id)
 }
 
@@ -1401,6 +1499,15 @@ pub async fn expire_orders_without_new_slot(pool: &PgPool) -> AppResult<usize> {
     .fetch_all(&mut *tx)
     .await?;
 
+    for order_id in &expired_ids {
+        trust_ops::insert_outbox_event_tx(
+            &mut tx,
+            "ORDER_EXPIRED",
+            "HIGH",
+            &serde_json::json!({ "order_id": order_id }),
+        )
+        .await?;
+    }
     if !expired_ids.is_empty() {
         catalog_pricing::release_promo_redemptions_tx(&mut tx, &expired_ids).await?;
         sqlx::query(

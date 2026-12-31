@@ -18,6 +18,7 @@ pub struct OrderMessageDto {
     pub sender_role: String,
     pub body_masked: String,
     pub contact_flagged: bool,
+    pub read_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
 }
 

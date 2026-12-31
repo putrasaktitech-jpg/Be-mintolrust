@@ -17,8 +17,8 @@ use crate::{
     dispatch::{category_of, find_replacement, need_of, top_up_offers},
     pool::can_keep_partner,
     repo::{
-        self, CancelOrderUpdate, NewOrderInsert, OrderExtraRow, OrderOfferRow, OrderPhotoRow,
-        OrderRow, RescheduleUpdate,
+        self, ActiveOrderRow, CancelOrderUpdate, NewOrderInsert, OrderExtraRow, OrderOfferRow,
+        OrderPhotoRow, OrderRow, RescheduleUpdate,
     },
     schedule::{compute_search_expiry, ensure_visit_bookable},
     state_machine::{
@@ -264,6 +264,7 @@ impl OrdersService {
         &self,
         customer_id: Uuid,
         order_id: Uuid,
+        reason: Option<&str>,
     ) -> AppResult<CustomerOrderDto> {
         let mut tx = self.pool.begin().await?;
         repo::lock_customer_tx(&mut tx, customer_id).await?;
@@ -280,6 +281,7 @@ impl OrdersService {
                 order_id,
                 from_status: row.status,
                 cancelled_by: "CUSTOMER".to_owned(),
+                reason: reason.map(str::to_owned),
                 fee_rp: fee.as_i64(),
                 waived,
                 safety_compensation_rp: 0,
@@ -446,6 +448,7 @@ impl OrdersService {
                 order_id,
                 from_status: "ARRIVED".to_owned(),
                 cancelled_by: "MITRA_NO_SHOW".to_owned(),
+                reason: Some("Pelanggan tidak bisa ditemui di lokasi.".to_owned()),
                 fee_rp: fee.as_i64(),
                 waived,
                 safety_compensation_rp: 0,
@@ -490,6 +493,7 @@ impl OrdersService {
                 order_id,
                 from_status: order.status,
                 cancelled_by: "MITRA_SAFETY".to_owned(),
+                reason: None,
                 fee_rp: 0,
                 waived: true,
                 safety_compensation_rp: compensation_rp,
@@ -584,7 +588,7 @@ impl OrdersService {
     ) -> AppResult<OrderExtraDto> {
         let mitra_id = get_mitra_id_for_account(&self.pool, mitra_account_id).await?;
         require_mitra_order(&self.pool, mitra_id, order_id).await?;
-        let extra = repo::decline_extra(&self.pool, order_id, extra_id).await?;
+        let extra = repo::decline_extra(&self.pool, order_id, extra_id, "WITHDRAWN").await?;
         Ok(to_extra_dto(extra))
     }
 
@@ -612,7 +616,7 @@ impl OrdersService {
         extra_id: Uuid,
     ) -> AppResult<OrderExtraDto> {
         let _ = require_customer_order(&self.pool, customer_id, order_id).await?;
-        let declined = repo::decline_extra(&self.pool, order_id, extra_id).await?;
+        let declined = repo::decline_extra(&self.pool, order_id, extra_id, "DECLINED").await?;
         Ok(to_extra_dto(declined))
     }
 
@@ -632,7 +636,7 @@ impl OrdersService {
         let order = require_customer_order(&self.pool, customer_id, order_id).await?;
         if order.status != "COMPLETED" {
             return Err(AppError::Conflict(
-                "Penilaian hanya dapat diberikan setelah pesanan selesai dibayar.".to_owned(),
+                "Penilaian bisa diberikan setelah pesanan selesai.".to_owned(),
             ));
         }
         let mitra_id = order
@@ -695,10 +699,11 @@ impl OrdersService {
     }
 }
 
-async fn ensure_customer_may_order(
+/// Mengembalikan pesanan pelanggan yang masih berjalan.
+pub(crate) async fn ensure_customer_may_order(
     tx: &mut Transaction<'_, Postgres>,
     customer_id: Uuid,
-) -> AppResult<()> {
+) -> AppResult<Vec<ActiveOrderRow>> {
     if repo::has_unpaid_cancellation_fee_tx(tx, customer_id).await? {
         return Err(AppError::Conflict(
             "Kamu masih memiliki tunggakan biaya pembatalan. Lunasi dulu sebelum membuat pesanan baru."
@@ -717,7 +722,7 @@ async fn ensure_customer_may_order(
             "Maksimal {MAX_ACTIVE_ORDERS_PER_CUSTOMER} pesanan berjalan sekaligus. Selesaikan salah satu dulu."
         )));
     }
-    Ok(())
+    Ok(active)
 }
 
 /// Memindahkan jadwal; mitra yang tidak bisa di jam baru dilepas tanpa penalti lalu dicarikan
@@ -789,7 +794,7 @@ async fn require_mitra_order(pool: &PgPool, mitra_id: Uuid, order_id: Uuid) -> A
 }
 
 /// Kode 8 karakter tanpa huruf/angka yang mirip (0/O, 1/I/L), sekitar 850 miliar kombinasi.
-fn generate_order_code() -> String {
+pub(crate) fn generate_order_code() -> String {
     const ALPHABET: &[u8; 31] = b"23456789ABCDEFGHJKMNPQRSTUVWXYZ";
     let mut rng = rand::rngs::OsRng;
     let code: String = (0..8)
@@ -798,7 +803,7 @@ fn generate_order_code() -> String {
     format!("MTL-{code}")
 }
 
-fn generate_start_code() -> String {
+pub(crate) fn generate_start_code() -> String {
     let mut rng = rand::rngs::OsRng;
     let num: u32 = rng.gen_range(0..10_000);
     format!("{num:04}")

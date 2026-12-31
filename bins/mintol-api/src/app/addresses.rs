@@ -14,7 +14,7 @@ use uuid::Uuid;
 
 use super::{AppApi, AppJson};
 
-const LABELS: [&str; 3] = ["Rumah", "Kantor", "Lainnya"];
+pub(super) const ADDRESS_LABELS: [&str; 3] = ["Rumah", "Kantor", "Lainnya"];
 const NOTE_MAX: usize = 120;
 
 /// Dipakai untuk menyimpan dan mengubah: saat mengubah, kolom yang tidak dikirim dibiarkan.
@@ -136,7 +136,7 @@ pub async fn remove(
 impl AddressBody {
     fn into_patch(self) -> AppResult<AddressPatch> {
         if let Some(label) = &self.label
-            && !LABELS.contains(&label.as_str())
+            && !ADDRESS_LABELS.contains(&label.as_str())
         {
             return Err(invalid("Label alamat tidak dikenal."));
         }

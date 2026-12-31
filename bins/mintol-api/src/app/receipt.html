@@ -1,0 +1,25 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Kwitansi {{code}} · Mintol</title><style>
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#0b1214;background:#eef2f7}
+main{max-width:640px;margin:24px auto;background:#fff;border-radius:18px;padding:28px 24px;box-shadow:0 8px 30px rgba(9,35,77,.07)}
+.brandbar{display:flex;justify-content:space-between;align-items:center;padding-bottom:14px;margin-bottom:18px;border-bottom:2px solid #0f4c97}
+.brandname{font-weight:800;font-size:18px;color:#09234d;letter-spacing:-.02em}
+.verified{font-size:11px;font-weight:700;color:#0f4c97;background:#eaf3fd;padding:4px 9px;border-radius:999px;letter-spacing:.03em}
+header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+h1{font-size:24px;margin:0;letter-spacing:-.02em}.muted{color:#5b6466;font-size:13px;margin:2px 0}
+.stamp{border:2px solid #168052;color:#168052;background:#e6f6ef;border-radius:8px;padding:4px 10px;font-weight:700;letter-spacing:.08em}
+dl{display:grid;grid-template-columns:1fr 1fr;gap:10px 16px;margin:20px 0}dt{font-size:12px;color:#5b6466}dd{margin:2px 0 0;font-size:14px}
+table{width:100%;border-collapse:collapse;margin-top:8px}td{padding:10px 0;border-top:1px solid #e1e7e5;font-size:14px}
+.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.total td{font-weight:700;font-size:16px}
+.promo{margin-top:20px;padding:14px 16px;border-radius:12px;background:linear-gradient(135deg,#09234d,#0f4c97);color:#fff;display:flex;justify-content:space-between;align-items:center;gap:12px}
+.promo p{margin:0;font-size:12.5px;line-height:1.45}.promo a{background:#ffe380;color:#09234d;text-decoration:none;font-weight:700;font-size:12px;padding:8px 13px;border-radius:999px;white-space:nowrap}
+footer{margin-top:16px;font-size:12px;color:#5b6466}button{margin-top:14px;padding:10px 16px;border-radius:10px;border:0;background:#09234d;color:#fff;font:inherit;font-weight:600;cursor:pointer}
+@media print{body{background:#fff}main{margin:0;border-radius:0;box-shadow:none}button,.promo a{display:none}.promo{background:#f3f6fa;color:#09234d;border:1px solid #dce5f2}}
+</style></head><body><main>
+<div class="brandbar"><span class="brandname">mintol</span><span class="verified">PARTNER TERVERIFIKASI · SIAP REIMBURSE</span></div>
+<header><div><h1>Kwitansi</h1><p class="muted">Mintol · {{entity}}</p></div><span class="stamp">LUNAS</span></header>
+<dl>{{meta}}</dl>
+<table>{{lines}}</table>
+<div class="promo"><p><strong>Butuh jasa rumah atau kantor dengan kwitansi resmi &amp; harga pasti?</strong><br>AC, kebersihan, tukang &amp; perawatan — bayar setelah beres di mintol.com</p><a href="https://mintol.com">Buka Mintol</a></div>
+<footer>{{warranty}}Pertanyaan: {{contact}}.</footer>
+<button onclick="window.print()">Cetak / simpan PDF</button>
+</main></body></html>

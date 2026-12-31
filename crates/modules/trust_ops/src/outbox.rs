@@ -1,18 +1,26 @@
 use std::sync::Arc;
 
-use adapters::{AiVisionProvider, ObjectStorage, ProofJudgmentInput, PushPayload, PushProvider};
-use identity::list_push_tokens_for_account;
+use adapters::{AiVisionProvider, ObjectStorage, ProofJudgmentInput};
+use async_trait::async_trait;
 use shared::{AppError, AppResult};
 use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::repo;
 
+/// Mengabari orang tentang sebuah peristiwa. Isinya milik `realtime_comms`; di sini hanya
+/// antreannya, supaya modul ini tidak bergantung pada pesanan.
+#[async_trait]
+pub trait EventNotifier: Send + Sync {
+    /// Topik yang tidak perlu dikabarkan dilewati tanpa kesalahan.
+    async fn notify(&self, topic: &str, payload: &serde_json::Value) -> AppResult<()>;
+}
+
 #[derive(Clone)]
 pub struct WorkerDeps {
     pub pool: PgPool,
     pub ai: Arc<dyn AiVisionProvider>,
-    pub push: Arc<dyn PushProvider>,
+    pub notifier: Arc<dyn EventNotifier>,
     pub storage: Arc<dyn ObjectStorage>,
     pub media_bucket: String,
 }
@@ -113,48 +121,9 @@ async fn dispatch_outbox_event(
                 verdict: judgment.verdict,
             }))
         }
-        "ORDER_CREATED"
-        | "ORDER_ASSIGNED"
-        | "ORDER_STATUS_CHANGED"
-        | "EXTRA_PROPOSED"
-        | "PAYMENT_SETTLED"
-        | "WALLET_NOT_READY"
-        | "PAYOUT_SETTLED" => {
-            if let Some(account_str) = payload["customer_id"]
-                .as_str()
-                .or_else(|| payload["account_id"].as_str())
-                && let Ok(account_id) = Uuid::parse_str(account_str)
-            {
-                let tokens = list_push_tokens_for_account(&deps.pool, account_id).await?;
-                for token in tokens {
-                    let _ = deps
-                        .push
-                        .send_push(PushPayload {
-                            push_token: token,
-                            title: push_title(topic).to_owned(),
-                            body: "Buka aplikasi Mintol untuk melihat detailnya.".to_owned(),
-                            data_json: payload.clone(),
-                        })
-                        .await;
-                }
-            }
-            Ok(None)
-        }
         _ => {
-            tracing::info!(topic, "topik outbox diakui tanpa aksi khusus tambahan");
+            deps.notifier.notify(topic, payload).await?;
             Ok(None)
         }
-    }
-}
-
-fn push_title(topic: &str) -> &'static str {
-    match topic {
-        "ORDER_CREATED" => "Pesanan kamu sudah kami terima",
-        "ORDER_ASSIGNED" => "Mitra sudah ditemukan",
-        "EXTRA_PROPOSED" => "Mitra mengajukan biaya tambahan",
-        "PAYMENT_SETTLED" => "Pembayaran berhasil",
-        "WALLET_NOT_READY" => "Uang di DOKU Wallet belum bisa dipakai",
-        "PAYOUT_SETTLED" => "Pencairan saldo berhasil",
-        _ => "Ada pembaruan pesanan kamu",
     }
 }

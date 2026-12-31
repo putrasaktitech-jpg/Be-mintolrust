@@ -1,5 +1,8 @@
 //! Adapter S3-compatible untuk Cloudflare R2 pre-signed URL (`E1-3`) memakai AWS SigV4.
 
+use std::{path::PathBuf, time::Duration};
+
+use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use hmac::{Hmac, Mac};
 use sha2::{Digest, Sha256};
@@ -15,6 +18,16 @@ pub const PROVIDER: &str = "cloudflare_r2";
 #[derive(Debug, Default, Clone)]
 pub struct LocalMockObjectStorage;
 
+impl LocalMockObjectStorage {
+    fn path(bucket: &str, key: &str) -> PathBuf {
+        std::env::temp_dir()
+            .join("mintol-objects")
+            .join(bucket)
+            .join(key.replace('/', "_"))
+    }
+}
+
+#[async_trait]
 impl ObjectStorage for LocalMockObjectStorage {
     fn provider_name(&self) -> &'static str {
         "local_mock_r2"
@@ -38,7 +51,37 @@ impl ObjectStorage for LocalMockObjectStorage {
             "https://mock-r2.mintol.local/{bucket}/{key}?op=get&expires={expires_secs}"
         ))
     }
+
+    async fn put(
+        &self,
+        bucket: &str,
+        key: &str,
+        _content_type: &str,
+        data: Vec<u8>,
+    ) -> AppResult<()> {
+        let path = Self::path(bucket, key);
+        if let Some(dir) = path.parent() {
+            tokio::fs::create_dir_all(dir)
+                .await
+                .map_err(storage_failed)?;
+        }
+        tokio::fs::write(path, data).await.map_err(storage_failed)
+    }
+
+    async fn get(&self, bucket: &str, key: &str) -> AppResult<Vec<u8>> {
+        tokio::fs::read(Self::path(bucket, key))
+            .await
+            .map_err(storage_failed)
+    }
 }
+
+fn storage_failed(err: impl std::fmt::Display) -> AppError {
+    AppError::ExternalService(format!("Penyimpanan berkas gagal: {err}"))
+}
+
+/// Lama tautan internal untuk satu unggahan atau unduhan dari server.
+const TRANSFER_EXPIRES_SECS: u64 = 60;
+const TRANSFER_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Adapter Cloudflare R2 resmi berbasis AWS Signature Version 4 (`AWS4-HMAC-SHA256`).
 #[derive(Debug, Clone)]
@@ -47,6 +90,7 @@ pub struct R2ObjectStorage {
     pub access_key_id: String,
     pub secret_access_key: String,
     pub region: String,
+    http: reqwest::Client,
 }
 
 impl R2ObjectStorage {
@@ -60,6 +104,7 @@ impl R2ObjectStorage {
             access_key_id: access_key_id.into(),
             secret_access_key: secret_access_key.into(),
             region: "auto".to_owned(),
+            http: reqwest::Client::new(),
         }
     }
 
@@ -141,6 +186,7 @@ impl R2ObjectStorage {
     }
 }
 
+#[async_trait]
 impl ObjectStorage for R2ObjectStorage {
     fn provider_name(&self) -> &'static str {
         PROVIDER
@@ -165,6 +211,43 @@ impl ObjectStorage for R2ObjectStorage {
 
     fn presign_get(&self, bucket: &str, key: &str, expires_secs: u64) -> AppResult<String> {
         self.presign_at("GET", bucket, key, None, expires_secs, Utc::now())
+    }
+
+    async fn put(
+        &self,
+        bucket: &str,
+        key: &str,
+        content_type: &str,
+        data: Vec<u8>,
+    ) -> AppResult<()> {
+        let url = self.presign_put(bucket, key, content_type, TRANSFER_EXPIRES_SECS)?;
+        self.http
+            .put(url)
+            .header("content-type", content_type)
+            .timeout(TRANSFER_TIMEOUT)
+            .body(data)
+            .send()
+            .await
+            .and_then(reqwest::Response::error_for_status)
+            .map_err(|err| storage_failed(err.without_url()))?;
+        Ok(())
+    }
+
+    async fn get(&self, bucket: &str, key: &str) -> AppResult<Vec<u8>> {
+        let url = self.presign_get(bucket, key, TRANSFER_EXPIRES_SECS)?;
+        let response = self
+            .http
+            .get(url)
+            .timeout(TRANSFER_TIMEOUT)
+            .send()
+            .await
+            .and_then(reqwest::Response::error_for_status)
+            .map_err(|err| storage_failed(err.without_url()))?;
+        let data = response
+            .bytes()
+            .await
+            .map_err(|err| storage_failed(err.without_url()))?;
+        Ok(data.to_vec())
     }
 }
 

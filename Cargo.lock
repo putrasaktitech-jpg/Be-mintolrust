@@ -1260,6 +1260,8 @@ dependencies = [
  "identity",
  "ledger_payments",
  "orders_dispatch",
+ "realtime_comms",
+ "redis",
  "shared",
  "sqlx",
  "tokio",
@@ -1702,6 +1704,7 @@ name = "realtime_comms"
 version = "0.1.0"
 dependencies = [
  "adapters",
+ "async-trait",
  "axum",
  "catalog_pricing",
  "chrono",
@@ -1718,6 +1721,7 @@ dependencies = [
  "tokio-tungstenite",
  "tower",
  "tracing",
+ "trust_ops",
  "utoipa",
  "uuid",
 ]
@@ -2035,6 +2039,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
+ "chrono",
  "dotenvy",
  "rand 0.8.8",
  "ring",
@@ -2683,6 +2688,7 @@ name = "trust_ops"
 version = "0.1.0"
 dependencies = [
  "adapters",
+ "async-trait",
  "axum",
  "catalog_pricing",
  "chrono",

@@ -86,6 +86,16 @@ impl RealtimeService {
         raw_body: &str,
     ) -> AppResult<OrderMessageDto> {
         let (sender_role, _order) = self.authorize_order_participant(order_id, user).await?;
+        self.post_message(order_id, sender_role, raw_body).await
+    }
+
+    /// Menyimpan dan menyiarkan pesan. Pemanggil wajib sudah memastikan pengirimnya peserta order.
+    pub async fn post_message(
+        &self,
+        order_id: Uuid,
+        sender_role: &str,
+        raw_body: &str,
+    ) -> AppResult<OrderMessageDto> {
         let trimmed = raw_body.trim();
         if trimmed.is_empty() {
             return Err(AppError::Validation(
@@ -108,7 +118,7 @@ impl RealtimeService {
         )
         .await?;
 
-        let dto = to_message_dto(row);
+        let dto = OrderMessageDto::from(row);
         self.hub
             .publish_event(
                 &RealtimeHub::order_channel(order_id),
@@ -129,7 +139,7 @@ impl RealtimeService {
     ) -> AppResult<Vec<OrderMessageDto>> {
         let _ = self.authorize_order_participant(order_id, user).await?;
         let rows = repo::list_order_messages(&self.pool, order_id).await?;
-        Ok(rows.into_iter().map(to_message_dto).collect())
+        Ok(rows.into_iter().map(OrderMessageDto::from).collect())
     }
 
     /// Menyiarkan koordinat GPS mitra secara ephemereal lewat Redis Pub/Sub (tanpa membebani Postgres).
@@ -203,23 +213,37 @@ impl RealtimeService {
             )
             .await;
 
-        let tokens = list_push_tokens_for_account(&self.pool, account_id).await?;
-        for token in tokens {
-            if let Err(err) = self
+        self.push_account(account_id, audience, title, body, "pesanan", &dto.data_json)
+            .await?;
+        Ok(dto)
+    }
+
+    /// Push saja, tanpa kotak notifikasi: untuk tawaran yang cepat basi dan pesan chat.
+    pub async fn push_account(
+        &self,
+        account_id: Uuid,
+        audience: &str,
+        title: &str,
+        body: &str,
+        channel: &str,
+        data_json: &Value,
+    ) -> AppResult<()> {
+        for token in list_push_tokens_for_account(&self.pool, account_id, audience).await? {
+            let sent = self
                 .push
                 .send_push(PushPayload {
                     push_token: token,
-                    title: dto.title.clone(),
-                    body: dto.body.clone(),
-                    data_json: dto.data_json.clone(),
+                    title: title.to_owned(),
+                    body: body.to_owned(),
+                    channel: channel.to_owned(),
+                    data_json: data_json.clone(),
                 })
-                .await
-            {
-                tracing::warn!(error = %err, account_id = %account_id, "pengiriman push notification gagal");
+                .await;
+            if let Err(err) = sent {
+                tracing::warn!(error = %err, %account_id, "pengiriman push notification gagal");
             }
         }
-
-        Ok(dto)
+        Ok(())
     }
 
     pub async fn list_notifications(&self, account_id: Uuid) -> AppResult<Vec<NotificationDto>> {
@@ -235,14 +259,17 @@ impl RealtimeService {
     }
 }
 
-fn to_message_dto(row: OrderMessageRow) -> OrderMessageDto {
-    OrderMessageDto {
-        id: row.id,
-        order_id: row.order_id,
-        sender_role: row.sender_role,
-        body_masked: row.body_masked,
-        contact_flagged: row.contact_flagged,
-        created_at: row.created_at,
+impl From<OrderMessageRow> for OrderMessageDto {
+    fn from(row: OrderMessageRow) -> Self {
+        Self {
+            id: row.id,
+            order_id: row.order_id,
+            sender_role: row.sender_role,
+            body_masked: row.body_masked,
+            contact_flagged: row.contact_flagged,
+            read_at: row.read_at,
+            created_at: row.created_at,
+        }
     }
 }
 

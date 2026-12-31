@@ -4,15 +4,15 @@ use std::{
 };
 
 use adapters::{
-    AiVisionProvider, FcmPushProvider, GeminiFlashLiteClient, LocalMockObjectStorage,
-    LogPushProvider, ObjectStorage, PushProvider, R2ObjectStorage, ResilientAiProvider,
-    build_payment_provider,
+    AiVisionProvider, GeminiFlashLiteClient, LocalMockObjectStorage, ObjectStorage,
+    R2ObjectStorage, ResilientAiProvider, build_payment_provider, push_provider_from_env,
 };
 use identity::purge_expired_otps_and_sessions;
 use ledger_payments::{LedgerService, WalletService, wallet::return_wallet_orders_to_checkout};
 use orders_dispatch::{set_order_photo_ai_verdict, sweep_searching_orders};
+use realtime_comms::{RealtimeHub, RealtimeService};
 use shared::{AppConfig, AppError, init_tracing, shutdown_signal};
-use sqlx::{migrate::Migrator, postgres::PgPoolOptions};
+use sqlx::{PgPool, migrate::Migrator, postgres::PgPoolOptions};
 use trust_ops::{WorkerDeps, process_next_outbox_event, requeue_stuck_outbox_events};
 
 const RECONCILE_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
@@ -29,19 +29,24 @@ fn build_ai_provider() -> Arc<dyn AiVisionProvider> {
     Arc::new(ResilientAiProvider::new(gemini))
 }
 
-fn build_push_provider() -> Arc<dyn PushProvider> {
-    match (
-        std::env::var("FCM_ENDPOINT").ok().filter(|v| !v.is_empty()),
-        std::env::var("FCM_AUTH_TOKEN")
-            .ok()
-            .filter(|v| !v.is_empty()),
-    ) {
-        (Some(endpoint), Some(token)) => match FcmPushProvider::new(endpoint, token) {
-            Ok(client) => Arc::new(client),
-            Err(_) => Arc::new(LogPushProvider),
-        },
-        _ => Arc::new(LogPushProvider),
-    }
+/// Kabar juga disiarkan ke layar yang sedang terbuka lewat Redis.
+async fn build_notifier(config: &AppConfig, pool: &PgPool) -> Result<RealtimeService, AppError> {
+    let url = config.redis_url.as_deref().ok_or_else(|| {
+        AppError::Internal(
+            "REDIS_URL wajib dikonfigurasi untuk menjalankan mintol-worker.".to_owned(),
+        )
+    })?;
+    let broken =
+        |err: redis::RedisError| AppError::Internal(format!("mintol-worker gagal ke Redis: {err}"));
+    let client = redis::Client::open(url).map_err(broken)?;
+    let connection = redis::aio::ConnectionManager::new(client.clone())
+        .await
+        .map_err(broken)?;
+    Ok(RealtimeService {
+        pool: pool.clone(),
+        hub: RealtimeHub::new(client, connection),
+        push: push_provider_from_env()?,
+    })
 }
 
 fn build_object_storage(config: &AppConfig) -> Arc<dyn ObjectStorage> {
@@ -110,10 +115,12 @@ async fn main() -> Result<(), AppError> {
         AppError::Internal(format!("mintol-worker gagal memverifikasi migrasi: {e}"))
     })?;
 
+    let notifier = build_notifier(&config, &pool).await?;
+    let push = notifier.push.provider_name();
     let deps = WorkerDeps {
         pool: pool.clone(),
         ai: build_ai_provider(),
-        push: build_push_provider(),
+        notifier: Arc::new(notifier),
         storage: build_object_storage(&config),
         media_bucket: config.r2_bucket_media.clone(),
     };
@@ -121,7 +128,7 @@ async fn main() -> Result<(), AppError> {
     tracing::info!(
         env = config.app_env.as_str(),
         ai = deps.ai.provider_name(),
-        push = deps.push.provider_name(),
+        push,
         "mintol-worker aktif memproses antrean prioritas & sweeper"
     );
 

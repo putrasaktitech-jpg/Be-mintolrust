@@ -231,6 +231,22 @@ pub async fn expire_pending_invoices_tx(
     Ok(())
 }
 
+/// Tagihan terakhir pesanan ini, di luar tip.
+pub async fn find_latest_invoice(
+    pool: &PgPool,
+    order_id: Uuid,
+) -> AppResult<Option<PaymentInvoiceRow>> {
+    let row = sqlx::query_as(&format!(
+        "SELECT {INVOICE_COLUMNS} FROM ledger_payments.payment_invoices
+         WHERE order_id = $1 AND purpose <> 'TIP'
+         ORDER BY (status = 'PAID') DESC, created_at DESC LIMIT 1"
+    ))
+    .bind(order_id)
+    .fetch_optional(pool)
+    .await?;
+    Ok(row)
+}
+
 pub async fn find_invoice_by_external_ref(
     pool: &PgPool,
     external_ref: &str,

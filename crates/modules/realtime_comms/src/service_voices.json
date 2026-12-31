@@ -1,0 +1,1257 @@
+{
+  "groups": {
+    "kebersihan_harian": "bersih_harian",
+    "kebersihan_instahelp": "bersih_harian",
+    "kebersihan_kantor": "bersih_harian",
+    "kebersihan_pasca_renovasi": "bersih_harian",
+    "kebersihan_dapur": "bersih_harian",
+    "kebersihan_cooker_hood": "bersih_harian",
+    "kebersihan_disinfeksi": "disinfeksi_ulv",
+    "kebersihan_organizing": "bersih_harian",
+    "kebersihan_laundry": "laundry_sepatu",
+    "kebersihan_setrika": "bersih_harian",
+    "kebersihan_sepatu_stroller": "laundry_sepatu",
+    "kebersihan_sofa": "cuci_sofa_kasur",
+    "kebersihan_kasur": "cuci_sofa_kasur",
+    "kebersihan_tungau": "cuci_sofa_kasur",
+    "kebersihan_karpet": "cuci_sofa_kasur",
+    "kebersihan_kamar_mandi": "bersih_kamar_mandi",
+    "cuci": "servis_ac",
+    "cuci_besar": "servis_ac",
+    "freon": "servis_ac",
+    "cek": "servis_ac",
+    "pasang": "servis_ac",
+    "bongkar": "servis_ac",
+    "bongkar_pasang": "servis_ac",
+    "elektronik_servis_kulkas": "kulkas_mesin_cuci",
+    "elektronik_cuci_mesin_cuci": "kulkas_mesin_cuci",
+    "elektronik_servis_mesin_cuci": "kulkas_mesin_cuci",
+    "elektronik_dispenser": "filter_ro_dispenser",
+    "elektronik_servis_water_heater": "kulkas_mesin_cuci",
+    "elektronik_servis_kompor": "kulkas_mesin_cuci",
+    "elektronik_pasang_braket_tv": "rakit_pasang",
+    "pipa_kuras_toren": "kuras_toren",
+    "pipa_filter_ro": "filter_ro_dispenser",
+    "it_cctv_pasang": "smart_home",
+    "it_cctv_servis": "smart_home",
+    "it_wifi": "smart_home",
+    "kunci_smart_lock": "smart_home",
+    "it_cek": "kulkas_mesin_cuci",
+    "it_bersih_laptop": "kulkas_mesin_cuci",
+    "it_instal_ulang": "kulkas_mesin_cuci",
+    "it_upgrade": "kulkas_mesin_cuci",
+    "it_servis_printer": "kulkas_mesin_cuci",
+    "hp_ganti_layar": "kulkas_mesin_cuci",
+    "hp_ganti_baterai": "kulkas_mesin_cuci",
+    "hp_ganti_konektor_cas": "kulkas_mesin_cuci",
+    "hp_pindah_data": "kulkas_mesin_cuci",
+    "furnitur_gorden": "rakit_pasang",
+    "furnitur_pasang_dinding": "rakit_pasang",
+    "pipa_keran_shower": "tukang_serbaguna",
+    "listrik_lampu": "tukang_serbaguna",
+    "listrik_stopkontak": "tukang_serbaguna",
+    "listrik_mcb": "tukang_serbaguna",
+    "listrik_cek": "tukang_serbaguna",
+    "pipa_wc_mampet": "tukang_serbaguna",
+    "pipa_servis_pompa": "tukang_serbaguna",
+    "pipa_sedot_wc": "sedot_wc",
+    "furnitur_rakit": "rakit_pasang",
+    "bangunan_cat_dinding": "tukang_serbaguna",
+    "bangunan_atap_bocor": "tukang_serbaguna",
+    "bangunan_plafon": "tukang_serbaguna",
+    "bangunan_tambal_dinding": "tukang_serbaguna",
+    "bangunan_keramik": "tukang_serbaguna",
+    "bangunan_harian": "tukang_serbaguna",
+    "las_perbaikan": "tukang_serbaguna",
+    "las_pagar_geser": "tukang_serbaguna",
+    "las_rolling_door": "tukang_serbaguna",
+    "las_teralis": "tukang_serbaguna",
+    "las_harian": "tukang_serbaguna",
+    "taman_potong_rumput": "tukang_serbaguna",
+    "taman_pangkas": "tukang_serbaguna",
+    "taman_talang": "tukang_serbaguna",
+    "taman_kolam_ikan": "tukang_serbaguna",
+    "taman_kolam_renang": "tukang_serbaguna",
+    "kunci_buka_rumah": "ahli_kunci",
+    "kunci_buka_mobil": "ahli_kunci",
+    "kunci_duplikat": "ahli_kunci",
+    "kunci_ganti": "rakit_pasang",
+    "hama_kecoa_semut": "basmi_hama",
+    "hama_tikus": "basmi_hama",
+    "hama_rayap": "basmi_hama",
+    "hama_kutu_kasur": "basmi_hama",
+    "pijat_badan": "pijat",
+    "pijat_refleksi": "pijat",
+    "pijat_kerokan": "pijat",
+    "pijat_hamil": "pijat",
+    "pijat_pasca_melahirkan": "pijat",
+    "pijat_bayi": "pijat_bayi",
+    "kecantikan_potong_rambut": "cukur_rambut",
+    "kecantikan_creambath": "salon_wanita",
+    "kecantikan_tata_rambut": "salon_wanita",
+    "kecantikan_manicure_pedicure": "salon_wanita",
+    "kecantikan_nail_gel": "salon_wanita",
+    "kecantikan_facial": "salon_wanita",
+    "kecantikan_waxing": "salon_wanita",
+    "kecantikan_rias_acara": "salon_wanita",
+    "olahraga_personal_trainer": "pelatih_olahraga",
+    "olahraga_yoga": "pelatih_olahraga",
+    "olahraga_pilates": "pelatih_olahraga",
+    "olahraga_renang_anak": "pelatih_olahraga",
+    "olahraga_renang_dewasa": "pelatih_olahraga",
+    "olahraga_bela_diri": "pelatih_olahraga",
+    "cuci_kendaraan_mobil": "cuci_mobil_motor",
+    "cuci_kendaraan_motor": "cuci_mobil_motor",
+    "cuci_kendaraan_interior": "cuci_mobil_motor",
+    "cuci_kendaraan_poles": "cuci_mobil_motor",
+    "otomotif_oli_mobil": "oli_aki_mobil",
+    "otomotif_oli_motor": "servis_motor",
+    "otomotif_servis_motor": "servis_motor",
+    "otomotif_ganti_aki": "oli_aki_mobil",
+    "otomotif_ban": "servis_motor",
+    "angkut_pickup": "pindahan_pickup",
+    "angkut_pindahan_kos": "pindahan_pickup",
+    "angkut_pindahan_rumah": "pindahan_pickup",
+    "angkut_tenaga": "tenaga_angkut",
+    "hewan_grooming_kucing": "grooming_hewan",
+    "hewan_grooming_anjing": "grooming_hewan",
+    "hewan_mandi_kutu_jamur": "grooming_hewan",
+    "hewan_potong_kuku": "grooming_hewan",
+    "hewan_jaga": "pet_sitting",
+    "hewan_jalan_anjing": "pet_sitting",
+    "masak_harian": "masak_harian",
+    "masak_meal_prep": "masak_harian",
+    "art_harian": "art_harian",
+    "pengasuhan_bayi": "pengasuh_lansia",
+    "pengasuhan_anak": "pengasuh_lansia",
+    "pengasuhan_lansia": "pengasuh_lansia",
+    "pengasuhan_penunggu_rs": "pengasuh_lansia",
+    "kesehatan_home_lab": "home_lab",
+    "kesehatan_kunjungan_perawat": "perawat_kunjungan",
+    "kesehatan_cek_dasar": "perawat_kunjungan"
+  },
+  "voices": {
+    "umum": {
+      "role": "Partner",
+      "acceptedTitle": "{mitra} siap datang",
+      "acceptedBody": "Kami kabari begitu dia berangkat, ya.",
+      "onTheWay": {
+        "title": "{mitra} lagi otw ke rumahmu 🛵",
+        "body": "Pantau perjalanannya di aplikasi, ya."
+      },
+      "arrived": {
+        "title": "{mitra} udah di depan rumah",
+        "body": "Kasih kode mulai dari aplikasi biar langsung dimulai."
+      },
+      "inProgress": {
+        "title": "Pesananmu lagi ditangani",
+        "body": "{mitra} udah mulai. Santai aja, nanti kami kabari kalau beres."
+      },
+      "awaitingPayment": {
+        "title": "Beres!",
+        "body": "Tagihannya {total}. Cek hasilnya dulu, lalu bayar di aplikasi, ya."
+      },
+      "expired": {
+        "title": "Belum ada partner yang bisa datang",
+        "body": "Pesan lagi dengan jadwal lain, ya."
+      },
+      "visitStatus": {
+        "SEARCHING": "Mencari partner",
+        "ASSIGNED": "Partner siap datang",
+        "ON_THE_WAY": "Partner sedang menuju lokasi",
+        "ARRIVED": "Partner sudah tiba",
+        "IN_PROGRESS": "Sedang ditangani",
+        "AWAITING_PAYMENT": "Pesanan selesai",
+        "COMPLETED": "Pesanan selesai"
+      }
+    },
+    "bersih_harian": {
+      "role": "Cleaner",
+      "acceptedTitle": "Cleaner {mitra} siap bikin ruanganmu kinclong",
+      "acceptedBody": "Sebentar lagi berangkat bawa perlengkapan bersih-bersih, ya.",
+      "onTheWay": {
+        "title": "{mitra} lagi otw ke lokasimu 🛵",
+        "body": "Pantau perjalanan cleaner di aplikasi, ya."
+      },
+      "arrived": {
+        "title": "{mitra} udah sampai di lokasi",
+        "body": "Kasih kode mulai dari aplikasi biar bersih-bersih langsung dimulai."
+      },
+      "inProgress": {
+        "title": "Ruanganmu lagi dibersihin ✨",
+        "body": "{mitra} lagi merapikan & membersihkan area — bentar lagi kinclong!"
+      },
+      "awaitingPayment": {
+        "title": "Bersih-bersih beres!",
+        "body": "Cek kerapiannya dulu, lalu bayar {total} di aplikasi, ya."
+      },
+      "expired": {
+        "title": "Maaf, cleaner di dekatmu lagi penuh",
+        "body": "Pesan lagi dengan jadwal lain, ya."
+      },
+      "visitStatus": {
+        "SEARCHING": "Lagi cari cleaner",
+        "ASSIGNED": "Cleaner siap datang",
+        "ON_THE_WAY": "Cleaner sedang menuju lokasi",
+        "ARRIVED": "Cleaner sudah tiba",
+        "IN_PROGRESS": "Ruangan sedang dibersihkan",
+        "AWAITING_PAYMENT": "Pembersihan selesai",
+        "COMPLETED": "Pembersihan selesai"
+      }
+    },
+    "disinfeksi_ulv": {
+      "role": "Tim Disinfeksi",
+      "acceptedTitle": "Tim Disinfeksi {mitra} siap sanitasi ruanganmu",
+      "acceptedBody": "Pastikan makanan & akuarium tertutup, lalu kosongkan ruangan saat pengkabutan.",
+      "onTheWay": {
+        "title": "{mitra} lagi otw membawa alat ULV 🛵",
+        "body": "Pantau kedatangan tim disinfeksi di aplikasi, ya."
+      },
+      "arrived": {
+        "title": "Tim {mitra} sudah tiba di lokasi",
+        "body": "Kasih kode mulai dari aplikasi dan kosongkan ruangan saat pengkabutan dimulai."
+      },
+      "inProgress": {
+        "title": "Pengkabutan ULV sedang berlangsung 🌫️",
+        "body": "Mohon tunggu di luar ruangan selama proses & jeda ventilasi setelah selesai."
+      },
+      "awaitingPayment": {
+        "title": "Disinfeksi ULV beres!",
+        "body": "Buka ventilasi sesuai arahan partner, lalu bayar {total} di aplikasi, ya."
+      },
+      "expired": {
+        "title": "Maaf, tim disinfeksi di dekatmu lagi penuh",
+        "body": "Coba pilih jadwal lain, ya."
+      },
+      "visitStatus": {
+        "SEARCHING": "Lagi cari tim disinfeksi",
+        "ASSIGNED": "Tim disinfeksi siap datang",
+        "ON_THE_WAY": "Tim disinfeksi menuju lokasi",
+        "ARRIVED": "Tim disinfeksi sudah tiba",
+        "IN_PROGRESS": "Pengkabutan ULV berlangsung",
+        "AWAITING_PAYMENT": "Disinfeksi selesai",
+        "COMPLETED": "Disinfeksi selesai"
+      }
+    },
+    "laundry_sepatu": {
+      "role": "Tim Laundry",
+      "acceptedTitle": "{mitra} siap jemput cucian / sepatumu",
+      "acceptedBody": "Siapkan barang yang akan dicuci ya, kurir segera meluncur.",
+      "onTheWay": {
+        "title": "{mitra} lagi otw jemput ke rumahmu 🛵",
+        "body": "Pantau perjalanan kurir laundry di aplikasi, ya."
+      },
+      "arrived": {
+        "title": "{mitra} udah sampai di depan rumah",
+        "body": "Kasih kode mulai dari aplikasi saat serah terima barang, ya."
+      },
+      "inProgress": {
+        "title": "Cucian / sepatumu lagi diproses ✨",
+        "body": "Tim {mitra} sedang mencuci & merawat barangmu dengan teliti."
+      },
+      "awaitingPayment": {
+        "title": "Laundry / cuci sepatu beres!",
+        "body": "Cek hasil cucianmu dulu, lalu bayar {total} di aplikasi, ya."
+      },
+      "expired": {
+        "title": "Maaf, tim laundry di dekatmu lagi penuh",
+        "body": "Coba pilih jadwal penjemputan lain, ya."
+      },
+      "visitStatus": {
+        "SEARCHING": "Lagi cari tim laundry",
+        "ASSIGNED": "Tim laundry siap jemput",
+        "ON_THE_WAY": "Kurir menuju lokasi",
+        "ARRIVED": "Kurir sudah tiba",
+        "IN_PROGRESS": "Sedang dicuci & dirawat",
+        "AWAITING_PAYMENT": "Laundry selesai",
+        "COMPLETED": "Laundry selesai"
+      }
+    },
+    "cuci_sofa_kasur": {
+      "role": "Tim Kebersihan",
+      "acceptedTitle": "{mitra} siap bikin perabotmu segar lagi",
+      "acceptedBody": "Kami kabari begitu dia berangkat, ya.",
+      "onTheWay": {
+        "title": "{mitra} lagi otw ke rumahmu 🛵",
+        "body": "Pantau perjalanannya di aplikasi, ya."
+      },
+      "arrived": {
+        "title": "{mitra} udah di depan rumah",
+        "body": "Kasih kode mulai dari aplikasi biar langsung mulai dicuci."
+      },
+      "inProgress": {
+        "title": "Perabotmu lagi dicuci ✨",
+        "body": "{mitra} lagi membersihkan debu & noda — bentar lagi segar lagi."
+      },
+      "awaitingPayment": {
+        "title": "Cuci perabot beres!",
+        "body": "Cek hasilnya dulu, lalu bayar {total} di aplikasi, ya."
+      },
+      "expired": {
+        "title": "Maaf, tim cuci di dekatmu lagi penuh",
+        "body": "Pesan lagi dengan jadwal lain, ya."
+      },
+      "visitStatus": {
+        "SEARCHING": "Lagi cari tim cuci",
+        "ASSIGNED": "Tim cuci siap datang",
+        "ON_THE_WAY": "Tim cuci sedang menuju lokasi",
+        "ARRIVED": "Tim cuci sudah tiba",
+        "IN_PROGRESS": "Perabot sedang dicuci",
+        "AWAITING_PAYMENT": "Cuci perabot selesai",
+        "COMPLETED": "Cuci perabot selesai"
+      }
+    },
+    "bersih_kamar_mandi": {
+      "role": "Tim Kebersihan",
+      "acceptedTitle": "{mitra} siap bikin kamar mandimu kinclong",
+      "acceptedBody": "Kami kabari begitu dia berangkat, ya.",
+      "onTheWay": {
+        "title": "{mitra} lagi otw ke rumahmu 🛵",
+        "body": "Pantau perjalanannya di aplikasi, ya."
+      },
+      "arrived": {
+        "title": "{mitra} udah di depan rumah",
+        "body": "Kasih kode mulai dari aplikasi biar langsung mulai dibersihin."
+      },
+      "inProgress": {
+        "title": "Kamar mandi lagi dibersihin ✨",
+        "body": "{mitra} lagi bikin kamar mandimu kinclong & wangi."
+      },
+      "awaitingPayment": {
+        "title": "Kamar mandi udah kinclong!",
+        "body": "Cek hasilnya dulu, lalu bayar {total} di aplikasi, ya."
+      },
+      "expired": {
+        "title": "Maaf, tim kebersihan di dekatmu lagi penuh",
+        "body": "Pesan lagi dengan jadwal lain, ya."
+      },
+      "visitStatus": {
+        "SEARCHING": "Lagi cari tim kebersihan",
+        "ASSIGNED": "Tim kebersihan siap datang",
+        "ON_THE_WAY": "Tim kebersihan sedang menuju lokasi",
+        "ARRIVED": "Tim kebersihan sudah tiba",
+        "IN_PROGRESS": "Kamar mandi sedang dibersihkan",
+        "AWAITING_PAYMENT": "Pembersihan selesai",
+        "COMPLETED": "Pembersihan selesai"
+      }
+    },
+    "servis_ac": {
+      "role": "Teknisi AC",
+      "acceptedTitle": "Teknisi {mitra} siap bikin AC adem lagi",
+      "acceptedBody": "Kami kabari begitu dia berangkat bawa alat servis, ya.",
+      "onTheWay": {
+        "title": "{mitra} lagi otw ke rumahmu 🛵",
+        "body": "Pantau perjalanan teknisi AC di aplikasi, ya."
+      },
+      "arrived": {
+        "title": "{mitra} udah di depan rumah",
+        "body": "Kasih kode mulai dari aplikasi biar AC langsung dikerjain."
+      },
+      "inProgress": {
+        "title": "AC kamu lagi diservis ❄️",
+        "body": "{mitra} lagi ngerjain AC kamu — sebentar lagi ruangan adem lagi."
+      },
+      "awaitingPayment": {
+        "title": "Servis AC beres!",
+        "body": "Cek dinginnya dulu, lalu bayar {total} di aplikasi, ya."
+      },
+      "expired": {
+        "title": "Maaf, teknisi AC di dekatmu lagi penuh",
+        "body": "Pesan lagi dengan jadwal lain, ya."
+      },
+      "visitStatus": {
+        "SEARCHING": "Lagi cari teknisi AC",
+        "ASSIGNED": "Teknisi AC siap datang",
+        "ON_THE_WAY": "Teknisi AC sedang menuju lokasi",
+        "ARRIVED": "Teknisi AC sudah tiba",
+        "IN_PROGRESS": "AC sedang diservis",
+        "AWAITING_PAYMENT": "Servis AC selesai",
+        "COMPLETED": "Servis AC selesai"
+      }
+    },
+    "kulkas_mesin_cuci": {
+      "role": "Teknisi",
+      "acceptedTitle": "Teknisi {mitra} siap cek perangkatmu",
+      "acceptedBody": "Kami kabari begitu dia berangkat, ya.",
+      "onTheWay": {
+        "title": "{mitra} lagi otw ke rumahmu 🛵",
+        "body": "Pantau perjalanannya di aplikasi, ya."
+      },
+      "arrived": {
+        "title": "{mitra} udah di depan rumah",
+        "body": "Kasih kode mulai dari aplikasi biar langsung ditangani."
+      },
+      "inProgress": {
+        "title": "Perangkatmu lagi diservis 🔧",
+        "body": "{mitra} lagi menangani perangkatmu, nanti kami kabari kalau beres."
+      },
+      "awaitingPayment": {
+        "title": "Servis beres!",
+        "body": "Tes hasilnya dulu, lalu bayar {total} di aplikasi, ya."
+      },
+      "expired": {
+        "title": "Maaf, teknisi di dekatmu lagi penuh",
+        "body": "Pesan lagi dengan jadwal lain, ya."
+      },
+      "visitStatus": {
+        "SEARCHING": "Lagi cari teknisi",
+        "ASSIGNED": "Teknisi siap datang",
+        "ON_THE_WAY": "Teknisi sedang menuju lokasi",
+        "ARRIVED": "Teknisi sudah tiba",
+        "IN_PROGRESS": "Perangkat sedang diservis",
+        "AWAITING_PAYMENT": "Servis selesai",
+        "COMPLETED": "Servis selesai"
+      }
+    },
+    "filter_ro_dispenser": {
+      "role": "Teknisi Air",
+      "acceptedTitle": "Teknisi {mitra} siap tangani filter air & dispensermu",
+      "acceptedBody": "Sebentar lagi berangkat bawa perlengkapan sanitasi air, ya.",
+      "onTheWay": {
+        "title": "{mitra} lagi otw ke lokasimu 🛵",
+        "body": "Pantau perjalanan teknisi di aplikasi, ya."
+      },
+      "arrived": {
+        "title": "{mitra} udah sampai di rumahmu",
+        "body": "Kasih kode mulai dari aplikasi biar pengerjaan langsung dimulai."
+      },
+      "inProgress": {
+        "title": "Filter air / dispenser lagi dibersihkan 💧",
+        "body": "{mitra} sedang mengerjakan unit air minummu agar higienis kembali."
+      },
+      "awaitingPayment": {
+        "title": "Perawatan filter & dispenser beres!",
+        "body": "Cek aliran & kebersihan airnya dulu, lalu bayar {total} di aplikasi, ya."
+      },
+      "expired": {
+        "title": "Maaf, teknisi air di dekatmu lagi penuh",
+        "body": "Pesan lagi dengan jadwal lain, ya."
+      },
+      "visitStatus": {
+        "SEARCHING": "Lagi cari teknisi air",
+        "ASSIGNED": "Teknisi siap datang",
+        "ON_THE_WAY": "Teknisi sedang menuju lokasi",
+        "ARRIVED": "Teknisi sudah tiba",
+        "IN_PROGRESS": "Sedang membersihkan filter/dispenser",
+        "AWAITING_PAYMENT": "Pengerjaan selesai",
+        "COMPLETED": "Pengerjaan selesai"
+      }
+    },
+    "rakit_pasang": {
+      "role": "Handyman",
+      "acceptedTitle": "Handyman {mitra} siap rakit & pasang di rumahmu",
+      "acceptedBody": "Sebentar lagi berangkat membawa bor & peralatan lengkap, ya.",
+      "onTheWay": {
+        "title": "{mitra} lagi otw ke rumahmu 🛵",
+        "body": "Pantau kedatangan handyman di aplikasi, ya."
+      },
+      "arrived": {
+        "title": "{mitra} udah di depan rumah",
+        "body": "Kasih kode mulai dari aplikasi biar pemasangan langsung dimulai."
+      },
+      "inProgress": {
+        "title": "Lagi dirakit & dipasang rapi 🛠️",
+        "body": "{mitra} sedang mengerjakan pemasangan — bentar lagi siap dipakai!"
+      },
+      "awaitingPayment": {
+        "title": "Rakit & pasang beres!",
+        "body": "Cek kekokohan & kerapiannya dulu, lalu bayar {total} di aplikasi, ya."
+      },
+      "expired": {
+        "title": "Maaf, handyman di dekatmu lagi penuh",
+        "body": "Pesan lagi dengan jadwal lain, ya."
+      },
+      "visitStatus": {
+        "SEARCHING": "Lagi cari handyman",
+        "ASSIGNED": "Handyman siap datang",
+        "ON_THE_WAY": "Handyman menuju lokasi",
+        "ARRIVED": "Handyman sudah tiba",
+        "IN_PROGRESS": "Sedang dirakit & dipasang",
+        "AWAITING_PAYMENT": "Pemasangan selesai",
+        "COMPLETED": "Pemasangan selesai"
+      }
+    },
+    "kuras_toren": {
+      "role": "Teknisi Toren",
+      "acceptedTitle": "{mitra} siap bikin torenmu bersih lagi",
+      "acceptedBody": "Kami kabari begitu dia berangkat, ya.",
+      "onTheWay": {
+        "title": "{mitra} lagi otw ke rumahmu 🛵",
+        "body": "Pantau perjalanannya di aplikasi, ya."
+      },
+      "arrived": {
+        "title": "{mitra} udah di depan rumah",
+        "body": "Kasih kode mulai dari aplikasi biar toren langsung dikuras."
+      },
+      "inProgress": {
+        "title": "Toren air lagi dikuras 💧",
+        "body": "{mitra} lagi membersihkan torenmu — sebentar lagi air makin jernih."
+      },
+      "awaitingPayment": {
+        "title": "Kuras toren beres!",
+        "body": "Cek hasilnya dulu, lalu bayar {total} di aplikasi, ya."
+      },
+      "expired": {
+        "title": "Maaf, teknisi di dekatmu lagi penuh",
+        "body": "Pesan lagi dengan jadwal lain, ya."
+      },
+      "visitStatus": {
+        "SEARCHING": "Lagi cari teknisi toren",
+        "ASSIGNED": "Teknisi siap datang",
+        "ON_THE_WAY": "Teknisi sedang menuju lokasi",
+        "ARRIVED": "Teknisi sudah tiba",
+        "IN_PROGRESS": "Toren air sedang dikuras",
+        "AWAITING_PAYMENT": "Kuras toren selesai",
+        "COMPLETED": "Kuras toren selesai"
+      }
+    },
+    "smart_home": {
+      "role": "Teknisi Smart Home",
+      "acceptedTitle": "Teknisi {mitra} siap pasang & setting perangkatmu",
+      "acceptedBody": "Sebentar lagi berangkat bawa peralatan instalasi, ya.",
+      "onTheWay": {
+        "title": "{mitra} lagi otw ke lokasimu 🛵",
+        "body": "Pantau perjalanan teknisi di aplikasi, ya."
+      },
+      "arrived": {
+        "title": "{mitra} udah sampai di lokasi",
+        "body": "Kasih kode mulai dari aplikasi biar instalasi langsung dimulai."
+      },
+      "inProgress": {
+        "title": "Perangkat smart home lagi dipasang & diatur 📡",
+        "body": "{mitra} sedang memasang & menguji koneksinya ke HP kamu."
+      },
+      "awaitingPayment": {
+        "title": "Instalasi smart home beres!",
+        "body": "Cek koneksi di aplikasi HP kamu dulu, lalu bayar {total} di aplikasi, ya."
+      },
+      "expired": {
+        "title": "Maaf, teknisi smart home lagi penuh",
+        "body": "Coba pilih jadwal lain, ya."
+      },
+      "visitStatus": {
+        "SEARCHING": "Lagi cari teknisi smart home",
+        "ASSIGNED": "Teknisi siap datang",
+        "ON_THE_WAY": "Teknisi menuju lokasi",
+        "ARRIVED": "Teknisi sudah tiba",
+        "IN_PROGRESS": "Instalasi berlangsung",
+        "AWAITING_PAYMENT": "Instalasi selesai",
+        "COMPLETED": "Instalasi selesai"
+      }
+    },
+    "tukang_serbaguna": {
+      "role": "Tukang",
+      "acceptedTitle": "Tukang {mitra} siap bantu beresin rumahmu",
+      "acceptedBody": "Kami kabari begitu dia berangkat, ya.",
+      "onTheWay": {
+        "title": "{mitra} lagi otw ke rumahmu 🛵",
+        "body": "Pantau perjalanannya di aplikasi, ya."
+      },
+      "arrived": {
+        "title": "{mitra} udah di depan rumah",
+        "body": "Kasih kode mulai dari aplikasi biar langsung dikerjain."
+      },
+      "inProgress": {
+        "title": "Lagi dikerjain tukang 🛠️",
+        "body": "{mitra} lagi membereskan pekerjaan rumahmu, santai dulu ya."
+      },
+      "awaitingPayment": {
+        "title": "Beres! Cek dulu kerapiannya",
+        "body": "Tagihannya {total}. Cek hasilnya dulu, lalu bayar di aplikasi, ya."
+      },
+      "expired": {
+        "title": "Maaf, tukang di dekatmu lagi penuh",
+        "body": "Pesan lagi dengan jadwal lain, ya."
+      },
+      "visitStatus": {
+        "SEARCHING": "Lagi cari tukang",
+        "ASSIGNED": "Tukang siap datang",
+        "ON_THE_WAY": "Tukang sedang menuju lokasi",
+        "ARRIVED": "Tukang sudah tiba",
+        "IN_PROGRESS": "Sedang dikerjakan tukang",
+        "AWAITING_PAYMENT": "Pekerjaan selesai",
+        "COMPLETED": "Pekerjaan selesai"
+      }
+    },
+    "sedot_wc": {
+      "role": "Tim Sedot WC",
+      "acceptedTitle": "Tim Sedot WC {mitra} siap meluncur",
+      "acceptedBody": "Pastikan akses parkir truk vakum & tutup septic tank siap, ya.",
+      "onTheWay": {
+        "title": "Truk vakum {mitra} lagi menuju lokasimu 🚚",
+        "body": "Pantau kedatangan armada di aplikasi, ya."
+      },
+      "arrived": {
+        "title": "Tim {mitra} sudah tiba dengan truk vakum",
+        "body": "Kasih kode mulai dari aplikasi agar penyedotan langsung dimulai."
+      },
+      "inProgress": {
+        "title": "Penyedotan septic tank sedang berlangsung 🚚",
+        "body": "Tim {mitra} sedang menangani septic tank sesuai SOP pembuangan resmi."
+      },
+      "awaitingPayment": {
+        "title": "Sedot WC beres!",
+        "body": "Cek kebersihan area kerja dulu, lalu bayar {total} di aplikasi, ya."
+      },
+      "expired": {
+        "title": "Maaf, armada sedot WC di dekatmu lagi penuh",
+        "body": "Coba pilih jadwal lain, ya."
+      },
+      "visitStatus": {
+        "SEARCHING": "Lagi cari armada sedot WC",
+        "ASSIGNED": "Tim sedot WC siap berangkat",
+        "ON_THE_WAY": "Truk vakum menuju lokasi",
+        "ARRIVED": "Truk vakum sudah tiba",
+        "IN_PROGRESS": "Sedang penyedotan septic tank",
+        "AWAITING_PAYMENT": "Sedot WC selesai",
+        "COMPLETED": "Sedot WC selesai"
+      }
+    },
+    "ahli_kunci": {
+      "role": "Ahli Kunci",
+      "acceptedTitle": "Ahli Kunci {mitra} siap membantu",
+      "acceptedBody": "Sebentar lagi berangkat. Siapkan e-KTP/bukti pemilik di lokasi, ya.",
+      "onTheWay": {
+        "title": "{mitra} lagi otw ke lokasimu 🛵",
+        "body": "Pantau perjalanannya di aplikasi, ya."
+      },
+      "arrived": {
+        "title": "{mitra} udah sampai",
+        "body": "Tunjukkan bukti kepemilikan dan kode mulai dari aplikasi, ya."
+      },
+      "inProgress": {
+        "title": "Kunci lagi ditangani 🔑",
+        "body": "{mitra} lagi mengerjakan kuncimu dengan aman."
+      },
+      "awaitingPayment": {
+        "title": "Pekerjaan kunci beres!",
+        "body": "Cek fungsinya dulu, lalu bayar {total} di aplikasi, ya."
+      },
+      "expired": {
+        "title": "Maaf, ahli kunci di dekatmu lagi penuh",
+        "body": "Coba cari lagi atau pilih jadwal lain, ya."
+      },
+      "visitStatus": {
+        "SEARCHING": "Lagi cari ahli kunci",
+        "ASSIGNED": "Ahli kunci siap datang",
+        "ON_THE_WAY": "Ahli kunci sedang menuju lokasi",
+        "ARRIVED": "Ahli kunci sudah tiba",
+        "IN_PROGRESS": "Kunci sedang ditangani",
+        "AWAITING_PAYMENT": "Pekerjaan kunci selesai",
+        "COMPLETED": "Pekerjaan kunci selesai"
+      }
+    },
+    "basmi_hama": {
+      "role": "Tim Pest Control",
+      "acceptedTitle": "{mitra} siap bantu basmi hama di rumahmu",
+      "acceptedBody": "Kami kabari begitu dia berangkat, ya.",
+      "onTheWay": {
+        "title": "{mitra} lagi otw ke rumahmu 🛵",
+        "body": "Amankan makanan terbuka dulu sambil pantau di aplikasi, ya."
+      },
+      "arrived": {
+        "title": "{mitra} udah di depan rumah",
+        "body": "Kasih kode mulai dari aplikasi biar treatment segera dimulai."
+      },
+      "inProgress": {
+        "title": "Treatment hama berjalan 🛡️",
+        "body": "{mitra} lagi menangani area rumahmu — jaga jarak aman dulu, ya."
+      },
+      "awaitingPayment": {
+        "title": "Treatment hama beres!",
+        "body": "Simak anjuran pasca-treatment, lalu bayar {total} di aplikasi, ya."
+      },
+      "expired": {
+        "title": "Maaf, tim pest control di dekatmu lagi penuh",
+        "body": "Pesan lagi dengan jadwal lain, ya."
+      },
+      "visitStatus": {
+        "SEARCHING": "Lagi cari tim pest control",
+        "ASSIGNED": "Tim pest control siap datang",
+        "ON_THE_WAY": "Tim pest control sedang menuju lokasi",
+        "ARRIVED": "Tim pest control sudah tiba",
+        "IN_PROGRESS": "Treatment hama sedang berjalan",
+        "AWAITING_PAYMENT": "Treatment selesai",
+        "COMPLETED": "Treatment selesai"
+      }
+    },
+    "pijat": {
+      "role": "Terapis",
+      "acceptedTitle": "Terapis {mitra} siap memanjakanmu",
+      "acceptedBody": "Sebentar lagi berangkat bawa perlengkapan pijat, ya.",
+      "onTheWay": {
+        "title": "{mitra} lagi meluncur ke tempatmu 🛵",
+        "body": "Siapin ruangan yang nyaman sambil pantau di aplikasi, ya."
+      },
+      "arrived": {
+        "title": "{mitra} udah sampai — siap rileks!",
+        "body": "Kasih kode mulai dari aplikasi biar sesi pijat langsung dimulai."
+      },
+      "inProgress": {
+        "title": "Sesi pijat dimulai 💆",
+        "body": "{mitra} lagi memijatmu. Rebahan santai aja, ya."
+      },
+      "awaitingPayment": {
+        "title": "Sesi pijat beres!",
+        "body": "Semoga badan makin enteng. Tagihannya {total}, yuk selesaikan di aplikasi."
+      },
+      "expired": {
+        "title": "Maaf, terapis di dekatmu lagi penuh",
+        "body": "Coba pesan lagi dengan jadwal lain biar lebih cepat dapat terapis, ya."
+      },
+      "visitStatus": {
+        "SEARCHING": "Lagi cari terapis",
+        "ASSIGNED": "Terapis siap datang",
+        "ON_THE_WAY": "Terapis sedang menuju lokasi",
+        "ARRIVED": "Terapis sudah tiba",
+        "IN_PROGRESS": "Sesi pijat sedang berlangsung",
+        "AWAITING_PAYMENT": "Sesi pijat selesai",
+        "COMPLETED": "Sesi pijat selesai"
+      }
+    },
+    "pijat_bayi": {
+      "role": "Terapis Bayi",
+      "acceptedTitle": "Terapis {mitra} siap memijat si kecil",
+      "acceptedBody": "Sebentar lagi berangkat membawa perlengkapan pijat lembut untuk bayi.",
+      "onTheWay": {
+        "title": "{mitra} lagi menuju tempatmu 🛵",
+        "body": "Siapkan alas nyaman untuk si kecil sambil pantau di aplikasi, ya."
+      },
+      "arrived": {
+        "title": "{mitra} sudah tiba untuk sesi pijat bayi",
+        "body": "Kasih kode mulai dari aplikasi saat si kecil sudah siap."
+      },
+      "inProgress": {
+        "title": "Si kecil lagi dipijat lembut 👶",
+        "body": "{mitra} sedang memijat si kecil — semoga tidurnya makin nyenyak."
+      },
+      "awaitingPayment": {
+        "title": "Sesi pijat bayi selesai!",
+        "body": "Semoga si kecil makin rileks. Bayar {total} di aplikasi, ya."
+      },
+      "expired": {
+        "title": "Maaf, terapis pijat bayi lagi penuh",
+        "body": "Coba pilih jadwal lain, ya."
+      },
+      "visitStatus": {
+        "SEARCHING": "Lagi cari terapis bayi",
+        "ASSIGNED": "Terapis bayi siap datang",
+        "ON_THE_WAY": "Terapis menuju lokasi",
+        "ARRIVED": "Terapis sudah tiba",
+        "IN_PROGRESS": "Sesi pijat bayi berlangsung",
+        "AWAITING_PAYMENT": "Pijat bayi selesai",
+        "COMPLETED": "Pijat bayi selesai"
+      }
+    },
+    "cukur_rambut": {
+      "role": "Barber",
+      "acceptedTitle": "Barber {mitra} siap datang",
+      "acceptedBody": "Sebentar lagi berangkat bawa alat cukur steril, ya.",
+      "onTheWay": {
+        "title": "{mitra} lagi otw ke tempatmu 🛵",
+        "body": "Siapin tempat duduk yang terang sambil pantau di aplikasi, ya."
+      },
+      "arrived": {
+        "title": "{mitra} udah di depan rumah",
+        "body": "Kasih kode mulai dari aplikasi biar langsung potong rambut."
+      },
+      "inProgress": {
+        "title": "Lagi potong rambut ✂️",
+        "body": "{mitra} lagi merapikan rambutmu. Duduk manis dulu, ya."
+      },
+      "awaitingPayment": {
+        "title": "Potong rambut beres!",
+        "body": "Cek hasilnya dulu, lalu bayar {total} di aplikasi, ya."
+      },
+      "expired": {
+        "title": "Maaf, barber di dekatmu lagi penuh",
+        "body": "Pesan lagi dengan jadwal lain, ya."
+      },
+      "visitStatus": {
+        "SEARCHING": "Lagi cari barber",
+        "ASSIGNED": "Barber siap datang",
+        "ON_THE_WAY": "Barber sedang menuju lokasi",
+        "ARRIVED": "Barber sudah tiba",
+        "IN_PROGRESS": "Sedang potong rambut",
+        "AWAITING_PAYMENT": "Potong rambut selesai",
+        "COMPLETED": "Potong rambut selesai"
+      }
+    },
+    "salon_wanita": {
+      "role": "Terapis Salon",
+      "acceptedTitle": "Terapis {mitra} siap merawatmu di rumah",
+      "acceptedBody": "Sebentar lagi berangkat bawa peralatan salon higienis, ya.",
+      "onTheWay": {
+        "title": "{mitra} lagi meluncur ke tempatmu 🛵",
+        "body": "Siapin ruang nyaman untuk perawatan salon di rumah, ya."
+      },
+      "arrived": {
+        "title": "{mitra} udah sampai — siap tampil segar!",
+        "body": "Kasih kode mulai dari aplikasi biar sesi salon langsung dimulai."
+      },
+      "inProgress": {
+        "title": "Sesi salon dimulai ✨",
+        "body": "{mitra} lagi melakukan perawatan untukmu. Santai dulu, ya."
+      },
+      "awaitingPayment": {
+        "title": "Sesi salon beres!",
+        "body": "Cek hasilnya dulu, lalu bayar {total} di aplikasi, ya."
+      },
+      "expired": {
+        "title": "Maaf, terapis salon di dekatmu lagi penuh",
+        "body": "Coba pesan lagi dengan jadwal lain, ya."
+      },
+      "visitStatus": {
+        "SEARCHING": "Lagi cari terapis salon",
+        "ASSIGNED": "Terapis salon siap datang",
+        "ON_THE_WAY": "Terapis salon sedang menuju lokasi",
+        "ARRIVED": "Terapis salon sudah tiba",
+        "IN_PROGRESS": "Sesi salon sedang berlangsung",
+        "AWAITING_PAYMENT": "Sesi salon selesai",
+        "COMPLETED": "Sesi salon selesai"
+      }
+    },
+    "pelatih_olahraga": {
+      "role": "Coach",
+      "acceptedTitle": "Coach {mitra} siap melatihmu",
+      "acceptedBody": "Sebentar lagi berangkat. Siapkan pakaian olahraga & air minum, ya.",
+      "onTheWay": {
+        "title": "Coach {mitra} lagi otw ke lokasimu 🛵",
+        "body": "Pemanasan ringan dulu sambil pantau di aplikasi, ya."
+      },
+      "arrived": {
+        "title": "Coach {mitra} udah sampai!",
+        "body": "Kasih kode mulai dari aplikasi biar sesi latihan langsung mulai."
+      },
+      "inProgress": {
+        "title": "Sesi latihan berlangsung 💪",
+        "body": "Semangat latihan bareng Coach {mitra}!"
+      },
+      "awaitingPayment": {
+        "title": "Latihan beres! Keren banget!",
+        "body": "Tagihannya {total}, yuk selesaikan di aplikasi."
+      },
+      "expired": {
+        "title": "Maaf, coach di dekatmu lagi penuh",
+        "body": "Pilih jam lain biar cepat dapat coach, ya."
+      },
+      "visitStatus": {
+        "SEARCHING": "Lagi cari coach",
+        "ASSIGNED": "Coach siap datang",
+        "ON_THE_WAY": "Coach sedang menuju lokasi",
+        "ARRIVED": "Coach sudah tiba",
+        "IN_PROGRESS": "Sesi latihan berlangsung",
+        "AWAITING_PAYMENT": "Latihan selesai",
+        "COMPLETED": "Latihan selesai"
+      }
+    },
+    "cuci_mobil_motor": {
+      "role": "Tim Cuci",
+      "acceptedTitle": "{mitra} siap bikin kendaraanmu kinclong",
+      "acceptedBody": "Kami kabari begitu dia berangkat, ya.",
+      "onTheWay": {
+        "title": "{mitra} lagi otw ke tempatmu 🛵",
+        "body": "Pantau perjalanannya di aplikasi, ya."
+      },
+      "arrived": {
+        "title": "{mitra} udah di depan rumah",
+        "body": "Kasih kode mulai dari aplikasi biar kendaraan langsung dicuci."
+      },
+      "inProgress": {
+        "title": "Kendaraanmu lagi dicuci 🫧",
+        "body": "{mitra} lagi mencuci kendaraanmu — bentar lagi mengilap!"
+      },
+      "awaitingPayment": {
+        "title": "Cuci beres! Kendaraanmu kinclong lagi",
+        "body": "Cek hasilnya dulu, lalu bayar {total} di aplikasi, ya."
+      },
+      "expired": {
+        "title": "Maaf, tim cuci di dekatmu lagi penuh",
+        "body": "Pesan lagi dengan jadwal lain, ya."
+      },
+      "visitStatus": {
+        "SEARCHING": "Lagi cari tim cuci",
+        "ASSIGNED": "Tim cuci siap datang",
+        "ON_THE_WAY": "Tim cuci sedang menuju lokasi",
+        "ARRIVED": "Tim cuci sudah tiba",
+        "IN_PROGRESS": "Kendaraan sedang dicuci",
+        "AWAITING_PAYMENT": "Cuci kendaraan selesai",
+        "COMPLETED": "Cuci kendaraan selesai"
+      }
+    },
+    "oli_aki_mobil": {
+      "role": "Mekanik Mobil",
+      "acceptedTitle": "Mekanik {mitra} siap tangani mobilmu",
+      "acceptedBody": "Kami kabari begitu dia berangkat bawa peralatan, ya.",
+      "onTheWay": {
+        "title": "{mitra} lagi otw ke tempatmu 🛵",
+        "body": "Pastikan mobil terparkir di permukaan rata sambil pantau di aplikasi."
+      },
+      "arrived": {
+        "title": "{mitra} udah di depan rumah",
+        "body": "Kasih kode mulai dari aplikasi biar mobilmu langsung ditangani."
+      },
+      "inProgress": {
+        "title": "Mobilmu lagi ditangani 🔧",
+        "body": "{mitra} lagi mengganti oli/aki mobilmu — sebentar lagi siap jalan."
+      },
+      "awaitingPayment": {
+        "title": "Perawatan mobil beres!",
+        "body": "Coba nyalain mesin mobilmu dulu, lalu bayar {total} di aplikasi, ya."
+      },
+      "expired": {
+        "title": "Maaf, mekanik mobil di dekatmu lagi penuh",
+        "body": "Pesan lagi dengan jadwal lain, ya."
+      },
+      "visitStatus": {
+        "SEARCHING": "Lagi cari mekanik mobil",
+        "ASSIGNED": "Mekanik mobil siap datang",
+        "ON_THE_WAY": "Mekanik sedang menuju lokasi",
+        "ARRIVED": "Mekanik sudah tiba",
+        "IN_PROGRESS": "Mobil sedang ditangani",
+        "AWAITING_PAYMENT": "Perawatan mobil selesai",
+        "COMPLETED": "Perawatan mobil selesai"
+      }
+    },
+    "servis_motor": {
+      "role": "Mekanik",
+      "acceptedTitle": "Mekanik {mitra} siap tangani motormu",
+      "acceptedBody": "Kami kabari begitu dia berangkat bawa peralatan, ya.",
+      "onTheWay": {
+        "title": "{mitra} lagi otw ke tempatmu 🛵",
+        "body": "Pantau perjalanan mekanik di aplikasi, ya."
+      },
+      "arrived": {
+        "title": "{mitra} udah di depan rumah",
+        "body": "Kasih kode mulai dari aplikasi biar motormu langsung diservis."
+      },
+      "inProgress": {
+        "title": "Motormu lagi diservis 🔧",
+        "body": "{mitra} lagi menyervis motormu — sebentar lagi siap tancap gas."
+      },
+      "awaitingPayment": {
+        "title": "Servis motor beres!",
+        "body": "Coba nyalain motormu dulu, lalu bayar {total} di aplikasi, ya."
+      },
+      "expired": {
+        "title": "Maaf, mekanik di dekatmu lagi penuh",
+        "body": "Pesan lagi dengan jadwal lain, ya."
+      },
+      "visitStatus": {
+        "SEARCHING": "Lagi cari mekanik",
+        "ASSIGNED": "Mekanik siap datang",
+        "ON_THE_WAY": "Mekanik sedang menuju lokasi",
+        "ARRIVED": "Mekanik sudah tiba",
+        "IN_PROGRESS": "Motor sedang diservis",
+        "AWAITING_PAYMENT": "Servis motor selesai",
+        "COMPLETED": "Servis motor selesai"
+      }
+    },
+    "pindahan_pickup": {
+      "role": "Tim Angkut",
+      "acceptedTitle": "Tim {mitra} siap bantu pindahanmu",
+      "acceptedBody": "Sebentar lagi berangkat membawa armada & perlengkapan ikat.",
+      "onTheWay": {
+        "title": "{mitra} lagi otw ke lokasi muat 🚚",
+        "body": "Pastikan barang sudah dikemas rapi sambil pantau di aplikasi, ya."
+      },
+      "arrived": {
+        "title": "{mitra} udah sampai di lokasi muat",
+        "body": "Kasih kode mulai dari aplikasi biar proses muat segera berjalan."
+      },
+      "inProgress": {
+        "title": "Barangmu lagi diangkut 🚚",
+        "body": "{mitra} lagi menangani muat-antar barangmu dengan aman."
+      },
+      "awaitingPayment": {
+        "title": "Pindahan beres!",
+        "body": "Cek semua barangmu dulu, lalu bayar {total} di aplikasi, ya."
+      },
+      "expired": {
+        "title": "Maaf, armada di dekatmu lagi penuh",
+        "body": "Coba pilih jadwal lain, ya."
+      },
+      "visitStatus": {
+        "SEARCHING": "Lagi cari tim angkut",
+        "ASSIGNED": "Tim angkut siap datang",
+        "ON_THE_WAY": "Armada menuju lokasi",
+        "ARRIVED": "Armada sudah tiba",
+        "IN_PROGRESS": "Proses angkut berjalan",
+        "AWAITING_PAYMENT": "Pindahan selesai",
+        "COMPLETED": "Pindahan selesai"
+      }
+    },
+    "tenaga_angkut": {
+      "role": "Tenaga Angkut",
+      "acceptedTitle": "Tenaga angkut {mitra} siap bantu pindahkan barang",
+      "acceptedBody": "Sebentar lagi berangkat membawa troli & sarung tangan kerja.",
+      "onTheWay": {
+        "title": "{mitra} lagi otw ke lokasimu 🛵",
+        "body": "Pantau kedatangan partner di aplikasi, ya."
+      },
+      "arrived": {
+        "title": "{mitra} udah sampai di lokasi",
+        "body": "Kasih kode mulai dari aplikasi biar pengangkutan langsung dimulai."
+      },
+      "inProgress": {
+        "title": "Barangmu lagi diangkat & ditata 📦",
+        "body": "{mitra} sedang membantu memindahkan barangmu dengan hati-hati."
+      },
+      "awaitingPayment": {
+        "title": "Angkut barang beres!",
+        "body": "Cek kondisi semua barangmu dulu, lalu bayar {total} di aplikasi, ya."
+      },
+      "expired": {
+        "title": "Maaf, tenaga angkut di dekatmu lagi penuh",
+        "body": "Coba pilih jadwal lain, ya."
+      },
+      "visitStatus": {
+        "SEARCHING": "Lagi cari tenaga angkut",
+        "ASSIGNED": "Tenaga angkut siap datang",
+        "ON_THE_WAY": "Tenaga angkut menuju lokasi",
+        "ARRIVED": "Tenaga angkut sudah tiba",
+        "IN_PROGRESS": "Sedang memindahkan barang",
+        "AWAITING_PAYMENT": "Angkut barang selesai",
+        "COMPLETED": "Angkut barang selesai"
+      }
+    },
+    "grooming_hewan": {
+      "role": "Groomer",
+      "acceptedTitle": "Groomer {mitra} siap manjain anabulmu",
+      "acceptedBody": "Sebentar lagi berangkat bawa perlengkapan grooming, ya.",
+      "onTheWay": {
+        "title": "{mitra} lagi otw ke rumahmu 🛵",
+        "body": "Siapin anabulnya sambil pantau di aplikasi, ya!"
+      },
+      "arrived": {
+        "title": "{mitra} udah sampai!",
+        "body": "Kasih kode mulai dari aplikasi biar anabul langsung di-grooming."
+      },
+      "inProgress": {
+        "title": "Anabul lagi di-grooming 🐾",
+        "body": "{mitra} lagi merawat anabulmu — bentar lagi bersih & wangi!"
+      },
+      "awaitingPayment": {
+        "title": "Grooming beres! Anabul makin wangi",
+        "body": "Cek anabulmu dulu, lalu bayar {total} di aplikasi, ya."
+      },
+      "expired": {
+        "title": "Maaf, groomer di dekatmu lagi penuh",
+        "body": "Pesan lagi dengan jadwal lain biar anabul cepat kebagian, ya."
+      },
+      "visitStatus": {
+        "SEARCHING": "Lagi cari groomer",
+        "ASSIGNED": "Groomer siap datang",
+        "ON_THE_WAY": "Groomer sedang menuju lokasi",
+        "ARRIVED": "Groomer sudah tiba",
+        "IN_PROGRESS": "Anabul sedang di-grooming",
+        "AWAITING_PAYMENT": "Grooming selesai",
+        "COMPLETED": "Grooming selesai"
+      }
+    },
+    "pet_sitting": {
+      "role": "Pet Sitter",
+      "acceptedTitle": "Pet sitter {mitra} siap temani anabulmu",
+      "acceptedBody": "Sebentar lagi berangkat sesuai jadwal kunjunganmu, ya.",
+      "onTheWay": {
+        "title": "{mitra} lagi otw ke rumahmu 🐾",
+        "body": "Pantau perjalanan pet sitter di aplikasi, ya."
+      },
+      "arrived": {
+        "title": "{mitra} udah tiba di lokasi",
+        "body": "Kasih kode mulai dari aplikasi agar sesi jaga/jalan anabul dimulai."
+      },
+      "inProgress": {
+        "title": "Anabulmu lagi ditemani 🐾",
+        "body": "{mitra} lagi merawat & mengajak main anabulmu — foto update dikirim di aplikasi."
+      },
+      "awaitingPayment": {
+        "title": "Sesi pet sitting beres!",
+        "body": "Cek kondisi anabulmu dulu, lalu bayar {total} di aplikasi, ya."
+      },
+      "expired": {
+        "title": "Maaf, pet sitter di dekatmu lagi penuh",
+        "body": "Pesan lagi dengan jadwal lain, ya."
+      },
+      "visitStatus": {
+        "SEARCHING": "Lagi cari pet sitter",
+        "ASSIGNED": "Pet sitter siap datang",
+        "ON_THE_WAY": "Pet sitter menuju lokasi",
+        "ARRIVED": "Pet sitter sudah tiba",
+        "IN_PROGRESS": "Anabul sedang ditemani",
+        "AWAITING_PAYMENT": "Sesi pet sitting selesai",
+        "COMPLETED": "Sesi pet sitting selesai"
+      }
+    },
+    "masak_harian": {
+      "role": "Juru Masak",
+      "acceptedTitle": "Chef {mitra} siap masak di dapurmu",
+      "acceptedBody": "Sebentar lagi berangkat. Siapkan bahan & wadah masak, ya.",
+      "onTheWay": {
+        "title": "{mitra} lagi otw ke rumahmu 🛵",
+        "body": "Pantau perjalanannya di aplikasi, ya."
+      },
+      "arrived": {
+        "title": "{mitra} udah sampai di rumahmu",
+        "body": "Kasih kode mulai dari aplikasi biar langsung mulai memasak."
+      },
+      "inProgress": {
+        "title": "Masakan lagi disiapkan 🍳",
+        "body": "{mitra} lagi memasak menu pilihanmu di dapur."
+      },
+      "awaitingPayment": {
+        "title": "Masak beres! Siap disantap",
+        "body": "Cek masakan & kerapian dapur, lalu bayar {total} di aplikasi."
+      },
+      "expired": {
+        "title": "Maaf, juru masak di dekatmu lagi penuh",
+        "body": "Coba pilih jadwal lain, ya."
+      },
+      "visitStatus": {
+        "SEARCHING": "Lagi cari juru masak",
+        "ASSIGNED": "Juru masak siap datang",
+        "ON_THE_WAY": "Juru masak menuju lokasi",
+        "ARRIVED": "Juru masak sudah tiba",
+        "IN_PROGRESS": "Sedang memasak",
+        "AWAITING_PAYMENT": "Memasak selesai",
+        "COMPLETED": "Memasak selesai"
+      }
+    },
+    "art_harian": {
+      "role": "ART Harian",
+      "acceptedTitle": "{mitra} siap bantu urusan rumahmu",
+      "acceptedBody": "Sebentar lagi berangkat ke rumahmu, ya.",
+      "onTheWay": {
+        "title": "{mitra} lagi otw ke rumahmu 🛵",
+        "body": "Pantau perjalanannya di aplikasi, ya."
+      },
+      "arrived": {
+        "title": "{mitra} udah sampai di depan rumah",
+        "body": "Kasih kode mulai dari aplikasi biar bisa langsung mulai bekerja."
+      },
+      "inProgress": {
+        "title": "ART harian sedang bekerja 🏡",
+        "body": "{mitra} lagi membantu pekerjaan rumah sesuai daftar tugasmu."
+      },
+      "awaitingPayment": {
+        "title": "Shift ART harian beres!",
+        "body": "Cek hasilnya dulu, lalu bayar {total} di aplikasi, ya."
+      },
+      "expired": {
+        "title": "Maaf, ART harian di dekatmu lagi penuh",
+        "body": "Coba pesan lagi dengan jadwal lain, ya."
+      },
+      "visitStatus": {
+        "SEARCHING": "Lagi cari ART harian",
+        "ASSIGNED": "ART harian siap datang",
+        "ON_THE_WAY": "ART harian menuju lokasi",
+        "ARRIVED": "ART harian sudah tiba",
+        "IN_PROGRESS": "Shift ART berjalan",
+        "AWAITING_PAYMENT": "Shift ART selesai",
+        "COMPLETED": "Shift ART selesai"
+      }
+    },
+    "pengasuh_lansia": {
+      "role": "Pendamping",
+      "acceptedTitle": "Pendamping {mitra} siap menjaga keluargamu",
+      "acceptedBody": "Sebentar lagi berangkat. Siapkan catatan jadwal & kontak darurat, ya.",
+      "onTheWay": {
+        "title": "{mitra} lagi otw ke lokasimu 🛵",
+        "body": "Pantau perjalanannya di aplikasi, ya."
+      },
+      "arrived": {
+        "title": "{mitra} udah sampai",
+        "body": "Serah terimakan instruksi dan kasih kode mulai dari aplikasi, ya."
+      },
+      "inProgress": {
+        "title": "Pendampingan sedang berjalan 💛",
+        "body": "{mitra} lagi mendampingi anggota keluargamu dengan penuh perhatian."
+      },
+      "awaitingPayment": {
+        "title": "Shift pendampingan beres!",
+        "body": "Simak laporan shift, lalu bayar {total} di aplikasi, ya."
+      },
+      "expired": {
+        "title": "Maaf, pendamping di dekatmu lagi penuh",
+        "body": "Coba pilih jadwal lain, ya."
+      },
+      "visitStatus": {
+        "SEARCHING": "Lagi cari pendamping",
+        "ASSIGNED": "Pendamping siap datang",
+        "ON_THE_WAY": "Pendamping menuju lokasi",
+        "ARRIVED": "Pendamping sudah tiba",
+        "IN_PROGRESS": "Pendampingan berjalan",
+        "AWAITING_PAYMENT": "Pendampingan selesai",
+        "COMPLETED": "Pendampingan selesai"
+      }
+    },
+    "home_lab": {
+      "role": "Nakes Klinik Mitra",
+      "acceptedTitle": "Nakes {mitra} dari Klinik Mitra siap datang",
+      "acceptedBody": "Sebentar lagi berangkat membawa peralatan steril medis.",
+      "onTheWay": {
+        "title": "Nakes {mitra} lagi otw ke lokasimu 🛵",
+        "body": "Siapkan area bersih dan catatan alergi pasien, ya."
+      },
+      "arrived": {
+        "title": "Nakes {mitra} udah sampai",
+        "body": "Kasih kode mulai dari aplikasi setelah verifikasi identitas nakes."
+      },
+      "inProgress": {
+        "title": "Tindakan Home Lab berjalan 🩺",
+        "body": "Nakes {mitra} dari Klinik Mitra sedang melakukan tindakan medis ringan."
+      },
+      "awaitingPayment": {
+        "title": "Kunjungan Home Lab beres!",
+        "body": "Hasil akan dikirim resmi oleh Klinik Mitra. Selesaikan pembayaran {total} di aplikasi."
+      },
+      "expired": {
+        "title": "Maaf, jadwal nakes Klinik Mitra sedang penuh",
+        "body": "Pilih slot waktu lain agar nakes segera terjadwal, ya."
+      },
+      "visitStatus": {
+        "SEARCHING": "Menghubungi Klinik Mitra",
+        "ASSIGNED": "Nakes Klinik Mitra siap datang",
+        "ON_THE_WAY": "Nakes menuju lokasi",
+        "ARRIVED": "Nakes sudah tiba",
+        "IN_PROGRESS": "Tindakan Home Lab berjalan",
+        "AWAITING_PAYMENT": "Kunjungan selesai",
+        "COMPLETED": "Kunjungan selesai"
+      }
+    },
+    "perawat_kunjungan": {
+      "role": "Perawat Klinik",
+      "acceptedTitle": "Perawat {mitra} dari Klinik Mitra siap datang",
+      "acceptedBody": "Sebentar lagi berangkat membawa perlengkapan medis steril.",
+      "onTheWay": {
+        "title": "Perawat {mitra} menuju lokasimu 🩺",
+        "body": "Pantau perjalanan perawat Klinik Mitra di aplikasi, ya."
+      },
+      "arrived": {
+        "title": "Perawat {mitra} sudah tiba",
+        "body": "Berikan kode mulai dari aplikasi agar pemeriksaan/kunjungan dimulai."
+      },
+      "inProgress": {
+        "title": "Kunjungan perawat sedang berlangsung 🩺",
+        "body": "Perawat {mitra} sedang melakukan pemeriksaan sesuai SOP Klinik Mitra."
+      },
+      "awaitingPayment": {
+        "title": "Kunjungan medis selesai!",
+        "body": "Tagihannya {total}. Selesaikan pembayaran di aplikasi, ya."
+      },
+      "expired": {
+        "title": "Jadwal Klinik Mitra sedang penuh",
+        "body": "Coba pilih jadwal kunjungan lain, ya."
+      },
+      "visitStatus": {
+        "SEARCHING": "Menghubungi Klinik Mitra",
+        "ASSIGNED": "Perawat Klinik Mitra siap datang",
+        "ON_THE_WAY": "Perawat menuju lokasi",
+        "ARRIVED": "Perawat sudah tiba",
+        "IN_PROGRESS": "Pemeriksaan berlangsung",
+        "AWAITING_PAYMENT": "Kunjungan selesai",
+        "COMPLETED": "Kunjungan selesai"
+      }
+    }
+  }
+}
