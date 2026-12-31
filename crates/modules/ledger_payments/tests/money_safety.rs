@@ -858,16 +858,15 @@ async fn unpaid_orders_and_cancellation_fees_block_new_orders_and_overpaid_fee_i
     let (status, _, _) = w.try_order(debtor, mitra.1, "cuci-ac-split", None).await;
     assert_eq!(status, StatusCode::CONFLICT);
 
+    // Mitra pertama masih menunggu dibayar, jadi pesanan berikutnya untuk mitra lain.
+    let mitra = seed_mitra_with_bank(&w.pool, false).await;
     let spam = w.customer().await;
-    for expected in [
-        StatusCode::CREATED,
-        StatusCode::CREATED,
-        StatusCode::CREATED,
-        StatusCode::CONFLICT,
-    ] {
+    for _ in 0..5 {
         let (status, _, _) = w.try_order(spam, mitra.1, "cuci-ac-split", None).await;
-        assert_eq!(status, expected);
+        assert_eq!(status, StatusCode::CREATED);
     }
+    let (status, _, _) = w.try_order(spam, mitra.1, "cuci-ac-split", None).await;
+    assert_eq!(status, StatusCode::CONFLICT);
 
     // Pembatalan pertama gratis, kedua kena denda.
     let customer = w.customer().await;

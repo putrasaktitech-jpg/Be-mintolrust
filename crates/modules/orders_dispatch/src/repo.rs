@@ -1,12 +1,12 @@
 use chrono::{DateTime, NaiveDate, Utc};
 use serde_json::Value;
-use shared::{AppError, AppResult};
+use shared::{AppError, AppResult, LatLng};
 use sqlx::{FromRow, PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
 use crate::state_machine::{MAX_EXTRAS_PER_ORDER, compute_totals_after_extra};
 
-#[derive(Debug, Clone, FromRow)]
+#[derive(Debug, Clone, Default, FromRow)]
 pub struct OrderRow {
     pub id: Uuid,
     pub code: String,
@@ -52,6 +52,29 @@ pub struct OrderRow {
     pub wallet_status: String,
     /// Belum perlu dicoba lagi ke DOKU sebelum waktu ini.
     pub wallet_next_at: Option<DateTime<Utc>>,
+    pub contact_name: String,
+    pub address_line: String,
+    pub address_note: Option<String>,
+    pub access_note: Option<String>,
+    pub area_label: String,
+    pub lat: Option<f64>,
+    pub lng: Option<f64>,
+    pub dest_address_line: Option<String>,
+    pub dest_address_note: Option<String>,
+    pub dest_area_label: Option<String>,
+    pub dest_lat: Option<f64>,
+    pub dest_lng: Option<f64>,
+    pub notes: Option<String>,
+    pub intake_json: Value,
+    pub payment_method: Option<String>,
+    /// Tidak ada mitra di jam yang dipilih; pelanggan diminta memilih jam lain.
+    pub needs_slot_at: Option<DateTime<Utc>>,
+    pub customer_confirmed_done_at: Option<DateTime<Utc>>,
+    pub customer_check_json: Option<Value>,
+    pub payment_nudged_at: Option<DateTime<Utc>>,
+    pub mitra_lat: Option<f64>,
+    pub mitra_lng: Option<f64>,
+    pub mitra_located_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
 }
 
@@ -62,6 +85,17 @@ pub struct OrderOfferRow {
     pub mitra_id: Uuid,
     pub status: String,
     pub expires_at: DateTime<Utc>,
+    pub is_preferred: bool,
+    pub created_at: DateTime<Utc>,
+}
+
+const OFFER_COLUMNS: &str = "id, order_id, mitra_id, status, expires_at, is_preferred, created_at";
+
+pub struct NewOffer {
+    pub mitra_id: Uuid,
+    pub expires_at: DateTime<Utc>,
+    pub is_preferred: bool,
+    pub no_penalty: bool,
 }
 
 #[derive(Debug, Clone, FromRow)]
@@ -86,6 +120,7 @@ pub struct OrderPhotoRow {
     pub created_at: DateTime<Utc>,
 }
 
+#[derive(Default)]
 pub struct NewOrderInsert {
     pub id: Uuid,
     pub code: String,
@@ -104,11 +139,19 @@ pub struct NewOrderInsert {
     pub mitra_share_rp: i64,
     pub start_code_4digit: String,
     pub district_code: String,
-    pub lat: f64,
-    pub lng: f64,
+    pub location: Option<LatLng>,
+    pub contact_name: String,
+    pub address_line: String,
+    pub address_note: Option<String>,
+    pub access_note: Option<String>,
+    pub area_label: String,
+    pub notes: Option<String>,
+    pub payment_method: Option<String>,
     pub dest_address_line: Option<String>,
+    pub dest_address_note: Option<String>,
     pub dest_district_code: Option<String>,
-    pub dest_lat_lng: Option<(f64, f64)>,
+    pub dest_area_label: Option<String>,
+    pub dest_location: Option<LatLng>,
     pub visit_date: NaiveDate,
     pub visit_slot: String,
     pub search_expires_at: DateTime<Utc>,
@@ -126,6 +169,14 @@ const ORDER_COLUMNS: &str = "
            visit_date, visit_slot, rescheduled_at, search_expires_at, partner_gender,
            warranty_until, assigned_at, departed_at, arrived_at, started_at, work_done_at,
            paid_at, cancelled_at, cancelled_by, wallet_status, wallet_next_at,
+           contact_name, address_line, address_note, access_note, area_label,
+           ST_Y(location::geometry) AS lat, ST_X(location::geometry) AS lng,
+           dest_address_line, dest_address_note, dest_area_label,
+           ST_Y(dest_location::geometry) AS dest_lat, ST_X(dest_location::geometry) AS dest_lng,
+           notes, intake_json, payment_method, needs_slot_at, customer_confirmed_done_at,
+           customer_check_json, payment_nudged_at,
+           ST_Y(mitra_location::geometry) AS mitra_lat,
+           ST_X(mitra_location::geometry) AS mitra_lng, mitra_located_at,
            created_at";
 
 /// Mengantrekan pembuatan/pembatalan order dari pelanggan yang sama agar batasan
@@ -154,21 +205,30 @@ pub async fn lock_order_tx(
         .ok_or_else(|| AppError::NotFound("Pesanan tidak ditemukan.".to_owned()))
 }
 
-/// Mengembalikan `(jumlah order belum dibayar, jumlah order berjalan)`.
-pub async fn count_open_orders_tx(
+#[derive(Debug, Clone, FromRow)]
+pub struct ActiveOrderRow {
+    pub code: String,
+    pub status: String,
+    pub service_code: String,
+    pub address_line: String,
+    pub district_code: String,
+    pub visit_date: NaiveDate,
+    pub visit_slot: String,
+}
+
+pub async fn list_active_orders_tx(
     tx: &mut Transaction<'_, Postgres>,
     customer_id: Uuid,
-) -> AppResult<(i64, i64)> {
-    let counts: (i64, i64) = sqlx::query_as(
-        "SELECT COUNT(*) FILTER (WHERE status = 'AWAITING_PAYMENT'),
-                COUNT(*) FILTER (WHERE status IN ('SEARCHING', 'ASSIGNED', 'ON_THE_WAY', 'ARRIVED', 'IN_PROGRESS'))
+) -> AppResult<Vec<ActiveOrderRow>> {
+    let rows = sqlx::query_as(
+        "SELECT code, status, service_code, address_line, district_code, visit_date, visit_slot
          FROM orders_dispatch.orders
-         WHERE customer_id = $1",
+         WHERE customer_id = $1 AND status NOT IN ('COMPLETED', 'CANCELLED', 'EXPIRED')",
     )
     .bind(customer_id)
-    .fetch_one(&mut **tx)
+    .fetch_all(&mut **tx)
     .await?;
-    Ok(counts)
+    Ok(rows)
 }
 
 pub async fn has_running_order(pool: &PgPool, customer_id: Uuid) -> AppResult<bool> {
@@ -258,11 +318,6 @@ pub async fn insert_order_with_outbox_tx(
     tx: &mut Transaction<'_, Postgres>,
     data: &NewOrderInsert,
 ) -> AppResult<OrderRow> {
-    let (dest_lng, dest_lat) = match data.dest_lat_lng {
-        Some((lat, lng)) => (Some(lng), Some(lat)),
-        None => (None, None),
-    };
-
     let sql = format!(
         "INSERT INTO orders_dispatch.orders (
             id, code, customer_id, preferred_mitra_id, service_code, variant_code, units,
@@ -270,21 +325,22 @@ pub async fn insert_order_with_outbox_tx(
             partner_commission_rp, promo_discount_rp, locked_total_rp, mitra_share_rp,
             start_code_4digit, district_code, location, dest_address_line, dest_district_code,
             dest_location, visit_date, visit_slot, search_expires_at, partner_gender,
-            recipient_relation, intake_json
+            recipient_relation, intake_json, contact_name, address_line, address_note,
+            access_note, area_label, notes, payment_method, dest_address_note, dest_area_label
         ) VALUES (
-            $29, $1, $2, $3, $4, $5, $6,
-            $7, $8, 'SEARCHING', $9, $10,
-            $11, $12, $13, $14,
-            $15, $16, ST_SetSRID(ST_MakePoint($17, $18), 4326)::geography, $19, $20,
-            CASE WHEN $21::double precision IS NOT NULL AND $22::double precision IS NOT NULL
-                 THEN ST_SetSRID(ST_MakePoint($21, $22), 4326)::geography
-                 ELSE NULL END,
-            $23, $24, $25, $26, $27, $28
+            $1, $2, $3, $4, $5, $6, $7,
+            $8, $9, 'SEARCHING', $10, $11,
+            $12, $13, $14, $15,
+            $16, $17, ST_SetSRID(ST_MakePoint($18, $19), 4326)::geography, $20, $21,
+            ST_SetSRID(ST_MakePoint($22, $23), 4326)::geography, $24, $25, $26, $27,
+            $28, $29, $30, $31, $32,
+            $33, $34, $35, $36, $37, $38
         )
         RETURNING {ORDER_COLUMNS}"
     );
 
     let row = sqlx::query_as::<_, OrderRow>(&sql)
+        .bind(data.id)
         .bind(&data.code)
         .bind(data.customer_id)
         .bind(data.preferred_mitra_id)
@@ -301,19 +357,27 @@ pub async fn insert_order_with_outbox_tx(
         .bind(data.mitra_share_rp)
         .bind(&data.start_code_4digit)
         .bind(&data.district_code)
-        .bind(data.lng)
-        .bind(data.lat)
+        .bind(data.location.map(|p| p.lng))
+        .bind(data.location.map(|p| p.lat))
         .bind(&data.dest_address_line)
         .bind(&data.dest_district_code)
-        .bind(dest_lng)
-        .bind(dest_lat)
+        .bind(data.dest_location.map(|p| p.lng))
+        .bind(data.dest_location.map(|p| p.lat))
         .bind(data.visit_date)
         .bind(&data.visit_slot)
         .bind(data.search_expires_at)
         .bind(&data.partner_gender)
         .bind(&data.recipient_relation)
         .bind(&data.intake_json)
-        .bind(data.id)
+        .bind(&data.contact_name)
+        .bind(&data.address_line)
+        .bind(&data.address_note)
+        .bind(&data.access_note)
+        .bind(&data.area_label)
+        .bind(&data.notes)
+        .bind(&data.payment_method)
+        .bind(&data.dest_address_note)
+        .bind(&data.dest_area_label)
         .fetch_one(&mut **tx)
         .await?;
 
@@ -333,27 +397,248 @@ pub async fn insert_order_with_outbox_tx(
     Ok(row)
 }
 
-pub async fn insert_offers_batch(
+/// Menawarkan pesanan selama masih mencari mitra, tidak pernah dua kali ke mitra yang sama dan
+/// tidak lebih dari `limit` tawaran terbuka sekaligus.
+pub async fn insert_offers(
     pool: &PgPool,
     order_id: Uuid,
-    mitra_ids: &[Uuid],
-    expires_at: DateTime<Utc>,
-) -> AppResult<Vec<OrderOfferRow>> {
-    let mut created = Vec::with_capacity(mitra_ids.len());
-    for &mitra_id in mitra_ids {
-        let offer = sqlx::query_as::<_, OrderOfferRow>(
-            "INSERT INTO orders_dispatch.order_offers (order_id, mitra_id, status, expires_at)
-             VALUES ($1, $2, 'PENDING', $3)
-             RETURNING id, order_id, mitra_id, status, expires_at",
+    offers: &[NewOffer],
+    limit: usize,
+) -> AppResult<usize> {
+    if offers.is_empty() {
+        return Ok(0);
+    }
+    let mut tx = pool.begin().await?;
+    let order = lock_order_tx(&mut tx, order_id).await?;
+    if order.status != "SEARCHING" || order.needs_slot_at.is_some() {
+        return Ok(0);
+    }
+    let open: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM orders_dispatch.order_offers
+         WHERE order_id = $1 AND status = 'PENDING' AND expires_at > NOW()",
+    )
+    .bind(order_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    let room = limit.saturating_sub(usize::try_from(open).unwrap_or(usize::MAX));
+    let mut offered = Vec::new();
+    for offer in offers {
+        if offered.len() >= room {
+            break;
+        }
+        let inserted = sqlx::query(
+            "INSERT INTO orders_dispatch.order_offers
+                 (order_id, mitra_id, status, expires_at, is_preferred, no_penalty)
+             SELECT $1, $2, 'PENDING', $3, $4, $5
+             WHERE NOT EXISTS (
+                 SELECT 1 FROM orders_dispatch.order_offers WHERE order_id = $1 AND mitra_id = $2
+             )",
         )
         .bind(order_id)
-        .bind(mitra_id)
-        .bind(expires_at)
-        .fetch_one(pool)
+        .bind(offer.mitra_id)
+        .bind(offer.expires_at)
+        .bind(offer.is_preferred)
+        .bind(offer.no_penalty)
+        .execute(&mut *tx)
         .await?;
-        created.push(offer);
+        if inserted.rows_affected() == 1 {
+            offered.push(offer.mitra_id);
+        }
     }
-    Ok(created)
+    if !offered.is_empty() {
+        trust_ops::insert_outbox_event_tx(
+            &mut tx,
+            "OFFERS_CREATED",
+            "CRITICAL",
+            &serde_json::json!({ "order_id": order_id, "mitra_ids": offered }),
+        )
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(offered.len())
+}
+
+pub async fn list_order_offers(pool: &PgPool, order_id: Uuid) -> AppResult<Vec<OrderOfferRow>> {
+    let rows = sqlx::query_as(&format!(
+        "SELECT {OFFER_COLUMNS} FROM orders_dispatch.order_offers WHERE order_id = $1"
+    ))
+    .bind(order_id)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows)
+}
+
+/// Tawaran yang lewat waktu tanpa jawaban. Diam saat sedang bekerja bukan kesalahan mitra.
+pub async fn expire_unanswered_offers(pool: &PgPool) -> AppResult<u64> {
+    let res = sqlx::query(
+        "UPDATE orders_dispatch.order_offers f
+         SET status = 'EXPIRED', responded_at = NOW(),
+             no_penalty = f.no_penalty OR EXISTS (
+                 SELECT 1 FROM orders_dispatch.orders w
+                 WHERE w.mitra_id = f.mitra_id
+                   AND w.status IN ('ON_THE_WAY', 'ARRIVED', 'IN_PROGRESS')
+             )
+         WHERE f.status = 'PENDING' AND f.expires_at <= NOW()",
+    )
+    .execute(pool)
+    .await?;
+    Ok(res.rows_affected())
+}
+
+/// Tidak ada mitra di jam ini: pelanggan memilih jam baru dalam 24 jam, tanpa biaya.
+pub async fn ask_new_slot(pool: &PgPool, order_id: Uuid) -> AppResult<bool> {
+    let mut tx = pool.begin().await?;
+    let customer_id: Option<Uuid> = sqlx::query_scalar(
+        "UPDATE orders_dispatch.orders
+         SET needs_slot_at = NOW(), search_expires_at = NOW() + INTERVAL '24 hours',
+             updated_at = NOW()
+         WHERE id = $1 AND status = 'SEARCHING' AND needs_slot_at IS NULL
+         RETURNING customer_id",
+    )
+    .bind(order_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(customer_id) = customer_id else {
+        return Ok(false);
+    };
+    sqlx::query(
+        "UPDATE orders_dispatch.order_offers
+         SET status = 'EXPIRED', no_penalty = TRUE, responded_at = NOW()
+         WHERE order_id = $1 AND status = 'PENDING'",
+    )
+    .bind(order_id)
+    .execute(&mut *tx)
+    .await?;
+    trust_ops::insert_outbox_event_tx(
+        &mut tx,
+        "ORDER_NEEDS_SLOT",
+        "CRITICAL",
+        &serde_json::json!({ "order_id": order_id, "customer_id": customer_id }),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(true)
+}
+
+/// Pencarian yang habis waktunya tanpa mitra dan pelanggannya belum diminta memilih jam baru.
+pub async fn list_unanswered_searches(pool: &PgPool) -> AppResult<Vec<Uuid>> {
+    let ids = sqlx::query_scalar(
+        "SELECT id FROM orders_dispatch.orders
+         WHERE status = 'SEARCHING' AND needs_slot_at IS NULL AND search_expires_at <= NOW()",
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(ids)
+}
+
+pub async fn list_searching_order_ids(pool: &PgPool) -> AppResult<Vec<Uuid>> {
+    let ids = sqlx::query_scalar(
+        "SELECT id FROM orders_dispatch.orders
+         WHERE status = 'SEARCHING' AND needs_slot_at IS NULL AND search_expires_at > NOW()
+         ORDER BY created_at
+         LIMIT 200",
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(ids)
+}
+
+/// Pekerjaan yang sedang dipegang mitra, untuk menghitung kapan ia kosong.
+#[derive(Debug, Clone, FromRow)]
+pub struct PartnerJobRow {
+    pub order_id: Uuid,
+    pub mitra_id: Uuid,
+    pub status: String,
+    pub visit_date: NaiveDate,
+    pub visit_slot: String,
+    pub work_done_at: Option<DateTime<Utc>>,
+}
+
+pub async fn list_partner_jobs(pool: &PgPool, mitra_ids: &[Uuid]) -> AppResult<Vec<PartnerJobRow>> {
+    let rows = sqlx::query_as(
+        "SELECT id AS order_id, mitra_id, status, visit_date, visit_slot, work_done_at
+         FROM orders_dispatch.orders
+         WHERE mitra_id = ANY($1)
+           AND status IN ('ASSIGNED', 'ON_THE_WAY', 'ARRIVED', 'IN_PROGRESS', 'AWAITING_PAYMENT')",
+    )
+    .bind(mitra_ids)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows)
+}
+
+pub async fn list_mitras_with_completed_job(
+    pool: &PgPool,
+    mitra_ids: &[Uuid],
+) -> AppResult<Vec<Uuid>> {
+    let ids = sqlx::query_scalar(
+        "SELECT DISTINCT mitra_id FROM orders_dispatch.orders
+         WHERE mitra_id = ANY($1) AND status = 'COMPLETED'",
+    )
+    .bind(mitra_ids)
+    .fetch_all(pool)
+    .await?;
+    Ok(ids)
+}
+
+/// Mitra yang pernah melaporkan pelanggan ini tidak ditawari pesanannya lagi.
+pub async fn list_mitras_avoiding_customer(
+    pool: &PgPool,
+    customer_id: Uuid,
+) -> AppResult<Vec<Uuid>> {
+    let ids = sqlx::query_scalar(
+        "SELECT mitra_id FROM orders_dispatch.customer_flags
+         WHERE customer_id = $1 AND mitra_id IS NOT NULL",
+    )
+    .bind(customer_id)
+    .fetch_all(pool)
+    .await?;
+    Ok(ids)
+}
+
+/// Mitra yang tawarannya untuk jam yang sama masih menunggu jawaban.
+pub async fn list_reserved_mitras(
+    pool: &PgPool,
+    visit_date: NaiveDate,
+    visit_slot: &str,
+) -> AppResult<Vec<Uuid>> {
+    let ids = sqlx::query_scalar(
+        "SELECT f.mitra_id
+         FROM orders_dispatch.order_offers f
+         JOIN orders_dispatch.orders o ON o.id = f.order_id
+         WHERE f.status = 'PENDING' AND f.expires_at > NOW()
+           AND o.status = 'SEARCHING' AND o.visit_date = $1 AND o.visit_slot = $2",
+    )
+    .bind(visit_date)
+    .bind(visit_slot)
+    .fetch_all(pool)
+    .await?;
+    Ok(ids)
+}
+
+/// Pesanan lain di kabupaten/kota yang sama yang juga sedang dicarikan mitra.
+#[derive(Debug, Clone, FromRow)]
+pub struct WaitingVisitRow {
+    pub order_id: Uuid,
+    pub service_code: String,
+    pub visit_date: NaiveDate,
+    pub visit_slot: String,
+}
+
+pub async fn list_waiting_visits(
+    pool: &PgPool,
+    regency_code: &str,
+) -> AppResult<Vec<WaitingVisitRow>> {
+    let rows = sqlx::query_as(
+        "SELECT id AS order_id, service_code, visit_date, visit_slot
+         FROM orders_dispatch.orders
+         WHERE status = 'SEARCHING' AND needs_slot_at IS NULL AND search_expires_at > NOW()
+           AND left(district_code, 5) = $1",
+    )
+    .bind(regency_code)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows)
 }
 
 pub async fn find_order_by_id(pool: &PgPool, order_id: Uuid) -> AppResult<Option<OrderRow>> {
@@ -380,12 +665,12 @@ pub async fn list_pending_offers_for_mitra(
     pool: &PgPool,
     mitra_id: Uuid,
 ) -> AppResult<Vec<OrderOfferRow>> {
-    let rows = sqlx::query_as::<_, OrderOfferRow>(
-        "SELECT id, order_id, mitra_id, status, expires_at
+    let rows = sqlx::query_as::<_, OrderOfferRow>(&format!(
+        "SELECT {OFFER_COLUMNS}
          FROM orders_dispatch.order_offers
          WHERE mitra_id = $1 AND status = 'PENDING' AND expires_at > NOW()
-         ORDER BY created_at DESC",
-    )
+         ORDER BY created_at DESC"
+    ))
     .bind(mitra_id)
     .fetch_all(pool)
     .await?;
@@ -401,11 +686,11 @@ pub async fn accept_offer_atomic(
 ) -> AppResult<OrderRow> {
     let mut tx = pool.begin().await?;
 
-    let offer = sqlx::query_as::<_, OrderOfferRow>(
-        "SELECT id, order_id, mitra_id, status, expires_at
+    let offer = sqlx::query_as::<_, OrderOfferRow>(&format!(
+        "SELECT {OFFER_COLUMNS}
          FROM orders_dispatch.order_offers
-         WHERE id = $1 AND mitra_id = $2",
-    )
+         WHERE id = $1 AND mitra_id = $2"
+    ))
     .bind(offer_id)
     .bind(mitra_id)
     .fetch_optional(&mut *tx)
@@ -429,6 +714,7 @@ pub async fn accept_offer_atomic(
          SET status = 'ASSIGNED',
              mitra_id = $2,
              assigned_at = NOW(),
+             needs_slot_at = NULL,
              updated_at = NOW()
          WHERE id = $1 AND status = 'SEARCHING'
          RETURNING {ORDER_COLUMNS}"
@@ -581,6 +867,7 @@ pub async fn release_order(
     order_id: Uuid,
     mitra_id: Uuid,
     reason: &str,
+    search_expires_at: DateTime<Utc>,
 ) -> AppResult<OrderRow> {
     let mut tx = pool.begin().await?;
 
@@ -590,13 +877,16 @@ pub async fn release_order(
              mitra_id = NULL,
              assigned_at = NULL,
              departed_at = NULL,
-             search_expires_at = GREATEST(search_expires_at, NOW() + INTERVAL '30 minutes'),
+             mitra_location = NULL,
+             mitra_located_at = NULL,
+             search_expires_at = $3,
              updated_at = NOW()
          WHERE id = $1 AND mitra_id = $2 AND status IN ('ASSIGNED', 'ON_THE_WAY')
          RETURNING {ORDER_COLUMNS}"
     ))
     .bind(order_id)
     .bind(mitra_id)
+    .bind(search_expires_at)
     .fetch_optional(&mut *tx)
     .await?
     .ok_or_else(|| {
@@ -612,6 +902,7 @@ pub async fn release_order(
     .bind(reason)
     .execute(&mut *tx)
     .await?;
+    delete_unaccepted_offers_tx(&mut tx, order_id, &["SUPERSEDED", "EXPIRED"]).await?;
 
     trust_ops::insert_outbox_event_tx(
         &mut tx,
@@ -619,6 +910,7 @@ pub async fn release_order(
         "HIGH",
         &serde_json::json!({
             "order_id": order_id,
+            "customer_id": row.customer_id,
             "mitra_id": mitra_id,
         }),
     )
@@ -626,6 +918,22 @@ pub async fn release_order(
 
     tx.commit().await?;
     Ok(row)
+}
+
+/// Mitra yang kalah cepat atau tidak sempat menjawab boleh ditawari lagi; yang melepas tidak.
+async fn delete_unaccepted_offers_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    order_id: Uuid,
+    statuses: &[&str],
+) -> AppResult<()> {
+    sqlx::query(
+        "DELETE FROM orders_dispatch.order_offers WHERE order_id = $1 AND status = ANY($2)",
+    )
+    .bind(order_id)
+    .bind(statuses)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
 }
 
 pub struct CancelOrderUpdate {
@@ -699,39 +1007,80 @@ pub async fn cancel_order_tx(
     Ok(row)
 }
 
-pub async fn reschedule_order(
-    pool: &PgPool,
-    order_id: Uuid,
-    customer_id: Uuid,
-    visit_date: NaiveDate,
-    visit_slot: &str,
-    new_search_expiry: DateTime<Utc>,
-) -> AppResult<OrderRow> {
+pub struct RescheduleUpdate {
+    pub order_id: Uuid,
+    pub customer_id: Uuid,
+    pub visit_date: NaiveDate,
+    pub visit_slot: String,
+    pub search_expires_at: DateTime<Utc>,
+    /// Mitra lama tidak bisa di jadwal baru; dilepas tanpa penalti.
+    pub detach_partner: bool,
+}
+
+pub async fn reschedule_order(pool: &PgPool, input: &RescheduleUpdate) -> AppResult<OrderRow> {
+    let mut tx = pool.begin().await?;
+    let order = lock_order_tx(&mut tx, input.order_id).await?;
+    if order.customer_id != input.customer_id {
+        return Err(AppError::Forbidden);
+    }
+    if !matches!(order.status.as_str(), "SEARCHING" | "ASSIGNED") {
+        return Err(AppError::Conflict(
+            "Jadwal tidak bisa diubah setelah partner berangkat.".to_owned(),
+        ));
+    }
+    // Memilih jam baru karena tidak ada mitra bukan jatah ubah jadwal pelanggan.
+    let is_own_change = order.needs_slot_at.is_none();
+    if is_own_change && order.rescheduled_at.is_some() {
+        return Err(AppError::Conflict(
+            "Jadwal hanya bisa diubah satu kali.".to_owned(),
+        ));
+    }
+    let search_again = order.status == "SEARCHING" || input.detach_partner;
     let row = sqlx::query_as::<_, OrderRow>(&format!(
         "UPDATE orders_dispatch.orders
-         SET visit_date = $3,
-             visit_slot = $4,
-             search_expires_at = $5,
-             rescheduled_at = NOW(),
+         SET visit_date = $2,
+             visit_slot = $3,
+             needs_slot_at = NULL,
+             rescheduled_at = CASE WHEN $4 THEN NOW() ELSE rescheduled_at END,
+             search_expires_at = CASE WHEN $5 THEN $6 ELSE search_expires_at END,
+             status = CASE WHEN $5 THEN 'SEARCHING' ELSE status END,
+             mitra_id = CASE WHEN $5 THEN NULL ELSE mitra_id END,
+             assigned_at = CASE WHEN $5 THEN NULL ELSE assigned_at END,
              updated_at = NOW()
          WHERE id = $1
-           AND customer_id = $2
-           AND status IN ('SEARCHING', 'ASSIGNED')
-           AND rescheduled_at IS NULL
          RETURNING {ORDER_COLUMNS}"
     ))
-    .bind(order_id)
-    .bind(customer_id)
-    .bind(visit_date)
-    .bind(visit_slot)
-    .bind(new_search_expiry)
-    .fetch_optional(pool)
-    .await?
-    .ok_or_else(|| {
-        AppError::Conflict(
-            "Jadwal hanya bisa diubah maksimal 1 kali saat order belum dimulai.".to_owned(),
+    .bind(input.order_id)
+    .bind(input.visit_date)
+    .bind(&input.visit_slot)
+    .bind(is_own_change)
+    .bind(search_again)
+    .bind(input.search_expires_at)
+    .fetch_one(&mut *tx)
+    .await?;
+    if search_again {
+        // Jam baru berarti pencarian baru: yang tidak bisa di jam lama boleh ditawari lagi.
+        let reset = ["PENDING", "DECLINED", "EXPIRED", "SUPERSEDED"];
+        delete_unaccepted_offers_tx(&mut tx, input.order_id, &reset).await?;
+    }
+    if order.mitra_id.is_some() {
+        trust_ops::insert_outbox_event_tx(
+            &mut tx,
+            if search_again {
+                "ORDER_RELEASED"
+            } else {
+                "ORDER_RESCHEDULED"
+            },
+            "HIGH",
+            &serde_json::json!({
+                "order_id": row.id,
+                "customer_id": row.customer_id,
+                "mitra_id": order.mitra_id,
+            }),
         )
-    })?;
+        .await?;
+    }
+    tx.commit().await?;
     Ok(row)
 }
 
@@ -1038,14 +1387,15 @@ pub async fn mark_cancellation_fee_paid_tx(
     Ok(())
 }
 
-/// Sweeper latar (`E2-4`): menandai order `SEARCHING` yang sudah melewati `search_expires_at` menjadi `EXPIRED`.
-pub async fn expire_stale_searching_orders(pool: &PgPool) -> AppResult<u64> {
+/// Pelanggan tidak memilih jam baru dalam 24 jam: pesanan ditutup tanpa biaya.
+pub async fn expire_orders_without_new_slot(pool: &PgPool) -> AppResult<usize> {
     let mut tx = pool.begin().await?;
 
     let expired_ids: Vec<Uuid> = sqlx::query_scalar(
         "UPDATE orders_dispatch.orders
          SET status = 'EXPIRED', updated_at = NOW()
-         WHERE status = 'SEARCHING' AND search_expires_at < NOW()
+         WHERE status = 'SEARCHING' AND needs_slot_at IS NOT NULL
+           AND search_expires_at <= NOW()
          RETURNING id",
     )
     .fetch_all(&mut *tx)
@@ -1064,7 +1414,7 @@ pub async fn expire_stale_searching_orders(pool: &PgPool) -> AppResult<u64> {
     }
 
     tx.commit().await?;
-    Ok(expired_ids.len() as u64)
+    Ok(expired_ids.len())
 }
 
 /// Fungsi lintas-modul untuk `trust_ops`/`mintol-worker` mencatat hasil verdict AI foto kerja.
@@ -1085,41 +1435,6 @@ pub async fn set_order_photo_ai_verdict(
     .execute(pool)
     .await?;
     Ok(res.rows_affected())
-}
-
-/// Order `SEARCHING` yang tidak lagi memiliki penawaran aktif (ditolak, kedaluwarsa, atau dilepas mitra).
-#[derive(Debug, Clone, FromRow)]
-pub struct UndispatchedOrderRow {
-    pub id: Uuid,
-    pub service_code: String,
-    pub district_code: String,
-    pub lat: f64,
-    pub lng: f64,
-    pub partner_gender: Option<String>,
-}
-
-pub async fn list_undispatched_orders(
-    pool: &PgPool,
-    only_order: Option<Uuid>,
-) -> AppResult<Vec<UndispatchedOrderRow>> {
-    let rows = sqlx::query_as::<_, UndispatchedOrderRow>(
-        "SELECT o.id, o.service_code, o.district_code,
-                ST_Y(o.location::geometry) AS lat, ST_X(o.location::geometry) AS lng,
-                o.partner_gender
-         FROM orders_dispatch.orders o
-         WHERE o.status = 'SEARCHING' AND o.search_expires_at > NOW()
-           AND ($1::uuid IS NULL OR o.id = $1)
-           AND NOT EXISTS (
-               SELECT 1 FROM orders_dispatch.order_offers f
-               WHERE f.order_id = o.id AND f.status = 'PENDING' AND f.expires_at > NOW()
-           )
-         ORDER BY o.created_at ASC
-         LIMIT 100",
-    )
-    .bind(only_order)
-    .fetch_all(pool)
-    .await?;
-    Ok(rows)
 }
 
 pub async fn list_offered_mitra_ids(pool: &PgPool, order_id: Uuid) -> AppResult<Vec<Uuid>> {

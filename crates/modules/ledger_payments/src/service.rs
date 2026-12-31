@@ -33,6 +33,8 @@ pub const DEFAULT_MIN_PAYOUT_RP: i64 = 50_000;
 const REUSE_MIN_REMAINING_MINUTES: i64 = 2;
 const ORDER_PAYMENT: &str = "ORDER_PAYMENT";
 const CANCELLATION_FEE: &str = "CANCELLATION_FEE";
+/// Dipakai hanya bila jasanya sudah dihapus dari katalog.
+const DEFAULT_WARRANTY_DAYS: i32 = 14;
 const TIP: &str = "TIP";
 pub(crate) const WALLET_METHOD: &str = "WALLET";
 const WALLET_PROVIDER: &str = "doku_wallet";
@@ -371,14 +373,15 @@ impl LedgerService {
         let found = repo::find_invoice_by_external_ref(&self.pool, external_ref)
             .await?
             .ok_or_else(|| AppError::NotFound("Invoice pembayaran tidak ditemukan.".to_owned()))?;
-        let warranty_days = match find_order_by_id(&self.pool, found.order_id).await? {
-            Some(order) => {
-                catalog_pricing::get_active_service_meta(&self.pool, &order.service_code)
-                    .await
-                    .map_or(14, |meta| meta.warranty_days)
-            }
-            None => 14,
-        };
+        let order = find_order_by_id(&self.pool, found.order_id)
+            .await?
+            .ok_or_else(|| AppError::NotFound("Pesanan tagihan tidak ditemukan.".to_owned()))?;
+        // Termasuk jasa yang sudah tidak dijual: garansinya tetap yang dijanjikan ke pelanggan.
+        let warranty_days =
+            catalog_pricing::find_services(&self.pool, std::slice::from_ref(&order.service_code))
+                .await?
+                .get(&order.service_code)
+                .map_or(DEFAULT_WARRANTY_DAYS, |service| service.warranty_days);
 
         // Urutan kunci selalu order lalu invoice, sama dengan checkout, agar tidak saling mengunci.
         let mut tx = self.pool.begin().await?;

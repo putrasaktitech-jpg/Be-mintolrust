@@ -434,15 +434,10 @@ mod tests {
     fn sample_order() -> OrderRow {
         OrderRow {
             id: Uuid::new_v4(),
-            code: "MNT-TEST".to_owned(),
             customer_id: Uuid::new_v4(),
             mitra_id: Some(Uuid::new_v4()),
-            preferred_mitra_id: None,
-            service_code: "cuci-ac-split".to_owned(),
-            variant_code: "0.5-1pk".to_owned(),
             units: 1,
             price_per_unit_rp: 100_000,
-            items_json: serde_json::json!([]),
             status: "AWAITING_PAYMENT".to_owned(),
             subtotal_rp: 100_000,
             app_fee_rp: 10_000,
@@ -451,31 +446,11 @@ mod tests {
             extras_total_rp: 100_000,
             locked_total_rp: 205_000, // 100k + 10k - 5k + 100k extras
             mitra_share_rp: 187_000,  // 92k + 95k extras
-            cancellation_fee_rp: 0,
-            cancellation_fee_paid_rp: 0,
-            cancellation_fee_waived: false,
-            safety_compensation_rp: 0,
-            tip_rp: 0,
-            tip_paid_at: None,
-            start_code_4digit: "1234".to_owned(),
-            district_code: "31.74.07".to_owned(),
             visit_date: NaiveDate::from_ymd_opt(2026, 12, 10).unwrap(),
-            visit_slot: "ASAP".to_owned(),
-            rescheduled_at: None,
             search_expires_at: chrono::Utc::now(),
-            partner_gender: None,
-            warranty_until: None,
-            assigned_at: None,
-            departed_at: None,
-            arrived_at: None,
-            started_at: None,
-            work_done_at: None,
-            paid_at: None,
-            cancelled_at: None,
-            cancelled_by: None,
             wallet_status: "NONE".to_owned(),
-            wallet_next_at: None,
             created_at: chrono::Utc::now(),
+            ..OrderRow::default()
         }
     }
 

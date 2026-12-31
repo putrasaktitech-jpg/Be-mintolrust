@@ -121,7 +121,7 @@ async fn seed_order_with_assigned_mitra(
             district_code, current_location, last_selfie_at
          ) VALUES (
             $1, $2, $3, 'Mitra Realtime', 'L', 'ACTIVE', 100,
-            ARRAY['ac_cleaning'], ARRAY['cuci-ac-split'], ARRAY[1,2,3,4,5,6,7], 0, 23, TRUE,
+            ARRAY['servis-ac'], ARRAY['cuci-ac-split'], ARRAY[1,2,3,4,5,6,7], 0, 23, TRUE,
             '31.74.07', ST_SetSRID(ST_MakePoint(106.7989, -6.2442), 4326), NOW()
          )",
     )

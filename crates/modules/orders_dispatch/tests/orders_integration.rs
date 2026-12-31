@@ -63,7 +63,7 @@ async fn seed_active_mitra(pool: &PgPool, district: &str) -> (Uuid, Uuid) {
          )
          VALUES (
             $1, $2, 'Teknisi Uji', 'L', 'ACTIVE', 95,
-            ARRAY['servis-ac'], ARRAY['cuci-ac-split'], TRUE, $3,
+            ARRAY['servis-ac'], '{}', TRUE, $3,
             ST_SetSRID(ST_MakePoint(106.7989, -6.2442), 4326)::geography, NOW()
          )
          RETURNING id",

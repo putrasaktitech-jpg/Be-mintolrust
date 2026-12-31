@@ -10,9 +10,7 @@ use adapters::{
 };
 use identity::purge_expired_otps_and_sessions;
 use ledger_payments::{LedgerService, WalletService, wallet::return_wallet_orders_to_checkout};
-use orders_dispatch::{
-    dispatch_pending_orders, expire_stale_searching_orders, set_order_photo_ai_verdict,
-};
+use orders_dispatch::{set_order_photo_ai_verdict, sweep_searching_orders};
 use shared::{AppConfig, AppError, init_tracing, shutdown_signal};
 use sqlx::{migrate::Migrator, postgres::PgPoolOptions};
 use trust_ops::{WorkerDeps, process_next_outbox_event, requeue_stuck_outbox_events};
@@ -188,19 +186,12 @@ async fn main() -> Result<(), AppError> {
     let sweeper_pool = pool.clone();
     let sweeper_task = tokio::spawn(async move {
         loop {
-            match expire_stale_searching_orders(&sweeper_pool).await {
-                Ok(cnt) if cnt > 0 => {
-                    tracing::info!(
-                        expired = cnt,
-                        "order SEARCHING kedaluwarsa ditandai EXPIRED"
-                    );
+            match sweep_searching_orders(&sweeper_pool).await {
+                Ok(report) if report.expired + report.needs_slot + report.offered > 0 => {
+                    tracing::info!(?report, "putaran pencarian mitra selesai");
                 }
-                Err(err) => tracing::warn!(error = %err, "sweeper kedaluwarsa order gagal"),
+                Err(err) => tracing::warn!(error = %err, "putaran pencarian mitra gagal"),
                 _ => {}
-            }
-
-            if let Err(err) = dispatch_pending_orders(&sweeper_pool, None).await {
-                tracing::warn!(error = %err, "pencarian ulang mitra gagal");
             }
             if let Err(err) = requeue_stuck_outbox_events(&sweeper_pool).await {
                 tracing::warn!(error = %err, "pemulihan outbox macet gagal");

@@ -1,7 +1,7 @@
-use chrono::{DateTime, Duration, FixedOffset, NaiveDate, NaiveTime, Utc};
+use chrono::{DateTime, Duration, Utc};
 use shared::{AppError, AppResult, Rupiah};
 
-use crate::repo::OrderRow;
+use crate::{repo::OrderRow, schedule::visit_window_end};
 
 pub const CANCEL_FEE_ON_THE_WAY_RP: i64 = 10_000;
 pub const CANCEL_FEE_ARRIVED_RP: i64 = 25_000;
@@ -17,7 +17,7 @@ pub const MAX_EXTRAS_PER_ORDER: i64 = 10;
 pub const EXTRAS_PHOTO_REQUIRED_RP: i64 = 100_000;
 pub const EXTRAS_COMMISSION_BPS: i64 = 500; // 5%
 
-pub const MAX_ACTIVE_ORDERS_PER_CUSTOMER: i64 = 3;
+pub const MAX_ACTIVE_ORDERS_PER_CUSTOMER: usize = 5;
 /// Kompensasi keselamatan otomatis per mitra per 30 hari; selebihnya ditinjau admin.
 pub const AUTO_SAFETY_COMPENSATIONS_PER_30_DAYS: i64 = 1;
 
@@ -157,68 +157,26 @@ impl VisitSlot {
             Self::Malam => "MALAM",
         }
     }
-}
 
-/// Menghitung `search_expires_at`:
-/// - `ASAP`: 30 menit dari sekarang.
-/// - Terjadwal: 3 jam sebelum jendela kunjungan dimulai, menurut jam setempat.
-pub fn compute_search_expiry(
-    visit_date: NaiveDate,
-    slot: VisitSlot,
-    district_code: &str,
-    now: DateTime<Utc>,
-) -> AppResult<DateTime<Utc>> {
-    let Some(window_start_utc) = visit_window_start(visit_date, slot, district_code)? else {
-        return Ok(now + Duration::minutes(30));
-    };
-    if window_start_utc <= now {
-        return Err(AppError::Validation(
-            "Jadwal kunjungan yang dipilih sudah terlewat.".to_owned(),
-        ));
-    }
-
-    let three_hours_before = window_start_utc - Duration::hours(3);
-    Ok(three_hours_before.max(now + Duration::minutes(30)))
-}
-
-const VISIT_WINDOW_HOURS: i64 = 3;
-
-/// Selisih jam dari UTC menurut dua digit pertama kode kecamatan (provinsi); tidak dikenal = WIB.
-fn utc_offset_hours(district_code: &str) -> i32 {
-    match district_code.get(..2) {
-        Some("51" | "52" | "53" | "63" | "64" | "65" | "71" | "72" | "73" | "74" | "75" | "76") => {
-            8
+    /// Jam mulai dan selesai setempat; `None` untuk `ASAP`.
+    #[must_use]
+    pub const fn hours(self) -> Option<(i32, i32)> {
+        match self {
+            Self::Asap => None,
+            Self::Pagi => Some((8, 11)),
+            Self::Siang => Some((11, 14)),
+            Self::Sore => Some((14, 17)),
+            Self::Malam => Some((17, 20)),
         }
-        Some("81" | "82" | "91" | "92" | "93" | "94" | "95" | "96") => 9,
-        _ => 7,
     }
-}
 
-/// Awal jendela kunjungan jam setempat; `None` untuk `ASAP` yang berarti sekarang juga.
-pub fn visit_window_start(
-    visit_date: NaiveDate,
-    slot: VisitSlot,
-    district_code: &str,
-) -> AppResult<Option<DateTime<Utc>>> {
-    let start_hour = match slot {
-        VisitSlot::Pagi => 8,
-        VisitSlot::Siang => 11,
-        VisitSlot::Sore => 14,
-        VisitSlot::Malam => 17,
-        VisitSlot::Asap => return Ok(None),
-    };
-
-    let zone = FixedOffset::east_opt(utc_offset_hours(district_code) * 3600)
-        .ok_or_else(|| AppError::Internal("Offset zona waktu tidak valid.".to_owned()))?;
-    let start_time = NaiveTime::from_hms_opt(start_hour, 0, 0)
-        .ok_or_else(|| AppError::Internal("Jam slot kunjungan tidak valid.".to_owned()))?;
-    let local_start = visit_date
-        .and_time(start_time)
-        .and_local_timezone(zone)
-        .single()
-        .ok_or_else(|| AppError::Validation("Tanggal kunjungan tidak valid.".to_owned()))?;
-
-    Ok(Some(local_start.with_timezone(&Utc)))
+    /// Jendela kunjungan seperti tampil di aplikasi, mis. "08.00–11.00"; kosong untuk `ASAP`.
+    #[must_use]
+    pub fn window(self) -> String {
+        self.hours().map_or_else(String::new, |(start, end)| {
+            format!("{start:02}.00–{end:02}.00")
+        })
+    }
 }
 
 /// Mitra terlambat: belum tiba padahal jam kunjungan sudah lewat, atau pesanan "Sekarang" yang
@@ -229,8 +187,8 @@ fn partner_is_late(order: &OrderRow, now: DateTime<Utc>) -> AppResult<bool> {
     }
     let slot = VisitSlot::parse(&order.visit_slot)?;
     Ok(
-        match visit_window_start(order.visit_date, slot, &order.district_code)? {
-            Some(start) => now > start + Duration::hours(VISIT_WINDOW_HOURS),
+        match visit_window_end(order.visit_date, slot, &order.district_code)? {
+            Some(end) => now > end,
             None => order
                 .assigned_at
                 .is_some_and(|at| now - at > Duration::minutes(ON_DEMAND_LATE_MINUTES)),
@@ -278,6 +236,8 @@ pub fn compute_customer_cancel_fee(
 
 #[cfg(test)]
 mod tests {
+    use chrono::{FixedOffset, NaiveDate};
+
     use super::*;
 
     #[test]
@@ -305,49 +265,20 @@ mod tests {
     fn order(status: &str, slot: &str) -> OrderRow {
         let now = at(9, 0);
         OrderRow {
-            id: uuid::Uuid::nil(),
-            code: String::new(),
-            customer_id: uuid::Uuid::nil(),
-            mitra_id: None,
-            preferred_mitra_id: None,
-            service_code: String::new(),
-            variant_code: String::new(),
             units: 1,
             price_per_unit_rp: 75_000,
-            items_json: serde_json::json!([]),
             status: status.to_owned(),
             subtotal_rp: 75_000,
             app_fee_rp: 8_000,
             partner_commission_rp: 6_000,
-            promo_discount_rp: 0,
-            extras_total_rp: 0,
             locked_total_rp: 83_000,
             mitra_share_rp: 69_000,
-            cancellation_fee_rp: 0,
-            cancellation_fee_paid_rp: 0,
-            cancellation_fee_waived: false,
-            safety_compensation_rp: 0,
-            tip_rp: 0,
-            tip_paid_at: None,
-            start_code_4digit: String::new(),
             district_code: "31.74.07".to_owned(),
             visit_date: now.date_naive(),
             visit_slot: slot.to_owned(),
-            rescheduled_at: None,
-            search_expires_at: now,
-            partner_gender: None,
-            warranty_until: None,
             assigned_at: Some(now),
             departed_at: Some(now),
-            arrived_at: None,
-            started_at: None,
-            work_done_at: None,
-            paid_at: None,
-            cancelled_at: None,
-            cancelled_by: None,
-            wallet_status: "NONE".to_owned(),
-            wallet_next_at: None,
-            created_at: now,
+            ..OrderRow::default()
         }
     }
 

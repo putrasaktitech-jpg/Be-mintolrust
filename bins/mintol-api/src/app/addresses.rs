@@ -6,10 +6,10 @@ use axum::{
 use catalog_pricing::wilayah::{self, Place};
 use identity::{
     AuthUser,
-    addresses::{self, AddressPatch, AddressRow, GeoPoint, LocationChange, NewAddress},
+    addresses::{self, AddressPatch, AddressRow, LocationChange, NewAddress},
 };
 use serde::{Deserialize, Deserializer, Serialize};
-use shared::{AppError, AppResult};
+use shared::{AppError, AppResult, LatLng};
 use uuid::Uuid;
 
 use super::{AppApi, AppJson};
@@ -42,12 +42,6 @@ where
     T: Deserialize<'de>,
 {
     Option::<T>::deserialize(deserializer).map(Some)
-}
-
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
-pub struct LatLng {
-    lat: f64,
-    lng: f64,
 }
 
 #[derive(Debug, Serialize)]
@@ -154,10 +148,7 @@ impl AddressBody {
         let location = match self.location {
             None => LocationChange::Keep,
             Some(None) => LocationChange::Clear,
-            Some(Some(p)) if in_indonesia(p) => LocationChange::Set(GeoPoint {
-                lat: p.lat,
-                lng: p.lng,
-            }),
+            Some(Some(p)) if p.is_in_indonesia() => LocationChange::Set(p),
             Some(Some(_)) => return Err(invalid("Titik lokasi di luar Indonesia.")),
         };
         Ok(AddressPatch {
@@ -173,7 +164,12 @@ impl AddressBody {
     }
 }
 
-fn text(value: Option<String>, min: usize, max: usize, message: &str) -> AppResult<Option<String>> {
+pub(super) fn text(
+    value: Option<String>,
+    min: usize,
+    max: usize,
+    message: &str,
+) -> AppResult<Option<String>> {
     let Some(value) = value.map(|v| v.trim().to_owned()) else {
         return Ok(None);
     };
@@ -183,13 +179,9 @@ fn text(value: Option<String>, min: usize, max: usize, message: &str) -> AppResu
     Ok(Some(value))
 }
 
-fn note(value: Option<Option<String>>) -> AppResult<Option<String>> {
+pub(super) fn note(value: Option<Option<String>>) -> AppResult<Option<String>> {
     let value = value.map(Option::unwrap_or_default);
     text(value, 0, NOTE_MAX, "Catatan maksimal 120 karakter.")
-}
-
-fn in_indonesia(p: LatLng) -> bool {
-    (-11.5..=6.5).contains(&p.lat) && (94.5..=141.5).contains(&p.lng)
 }
 
 fn invalid(message: &str) -> AppError {

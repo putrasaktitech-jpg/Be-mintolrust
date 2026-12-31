@@ -24,6 +24,7 @@ Seluruh tabel PostgreSQL 16 + PostGIS di `migrations/` dipisahkan ke dalam **7 s
 | `0012_app_account_addresses.sql` | `identity` | `customer_addresses` mendapat patokan, alamat utama, dan titik peta opsional; tabel `trusted_devices` (HP yang boleh masuk dengan PIN). |
 | `0013_app_catalog.sql` | `catalog_pricing` | Tabel `service_categories`, kolom `services.details_json` (standar kerja) dan `sort_order`, 239 layanan beserta harganya dari `krayo-api` (34 dijual). Dua layanan contoh dari `0009` tidak lagi dijual. |
 | `0014_kemendagri_district_codes.sql` | `catalog_pricing` | `wilayah_districts.bps_code` menjadi `code` berisi kode Kemendagri, sama dengan alamat pelanggan. |
+| `0015_app_orders.sql` | `orders_dispatch`, `partner`, `trust_ops` | `orders` mendapat kontak, alamat lengkap, catatan, posisi mitra, dan `needs_slot_at`; titik peta boleh kosong. `mitras` mendapat tipe AC dan umur posisi. Tabel `capture_tokens` membuktikan foto diambil langsung dari kamera. |
 
 ---
 

@@ -1,6 +1,6 @@
 //! Alamat tersimpan pelanggan. Nama wilayah diterjemahkan pemanggil lewat `catalog_pricing`.
 
-use shared::{AppError, AppResult};
+use shared::{AppError, AppResult, LatLng};
 use sqlx::{FromRow, PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
@@ -18,12 +18,6 @@ pub struct AddressRow {
     pub is_default: bool,
     pub lat: Option<f64>,
     pub lng: Option<f64>,
-}
-
-#[derive(Debug, Clone, Copy)]
-pub struct GeoPoint {
-    pub lat: f64,
-    pub lng: f64,
 }
 
 #[derive(Debug, Clone)]
@@ -56,7 +50,7 @@ pub enum LocationChange {
     #[default]
     Keep,
     Clear,
-    Set(GeoPoint),
+    Set(LatLng),
 }
 
 impl LocationChange {

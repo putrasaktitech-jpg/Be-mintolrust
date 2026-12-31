@@ -39,7 +39,7 @@ Yang masih beda, dikerjakan bersama bagiannya:
   berlaku saat menuju lokasi atau sudah tiba.
 - **Promo:** `krayo-api` juga mengecilkan potongan sesuai sisa jatah nomor HP; di sini ditolak.
 - **Tip:** `krayo-api` memakai pilihan Rp5.000, Rp10.000, Rp20.000; di sini bebas mulai Rp5.000.
-- **Order berjalan:** 5 dengan pengecekan pesanan kembar di `krayo-api`; 3 di sini.
+- **Pesanan kembar:** `krayo-api` menolak pesanan yang sama persis dua kali; di sini belum.
 
 ## Syarat pindah ke produksi
 

@@ -1,28 +1,30 @@
 use catalog_pricing::{
-    CatalogService, PromoReservationInput, QuoteItemInput, QuoteRequestInput,
+    CatalogService, PromoReservationInput, QuoteItemInput, QuoteRequestInput, find_services,
     get_active_service_meta, reserve_promo_tx,
 };
 use chrono::{DateTime, Duration, NaiveDate, Utc};
 use identity::get_account_phone_hash;
-use partner::{get_mitra_id_for_account, match_candidates_for_order, penalize_mitra_quality};
+use partner::{get_mitra_id_for_account, penalize_mitra_quality};
 use rand::Rng;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use shared::{AppError, AppResult};
+use shared::{AppError, AppResult, LatLng};
 use sqlx::{PgPool, Postgres, Transaction};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::{
+    dispatch::{category_of, find_replacement, need_of, top_up_offers},
+    pool::can_keep_partner,
     repo::{
         self, CancelOrderUpdate, NewOrderInsert, OrderExtraRow, OrderOfferRow, OrderPhotoRow,
-        OrderRow,
+        OrderRow, RescheduleUpdate,
     },
+    schedule::{compute_search_expiry, ensure_visit_bookable},
     state_machine::{
         AUTO_SAFETY_COMPENSATIONS_PER_30_DAYS, EXTRAS_MAX_RP, EXTRAS_MIN_RP,
         EXTRAS_PHOTO_REQUIRED_RP, MAX_ACTIVE_ORDERS_PER_CUSTOMER, NO_SHOW_WAIT_MINUTES,
         OrderStatus, SAFETY_COMPENSATION_RP, VisitSlot, compute_customer_cancel_fee,
-        compute_search_expiry,
     },
 };
 
@@ -131,8 +133,9 @@ impl OrdersService {
         }
 
         let slot = VisitSlot::parse(&input.visit_slot)?;
-        let search_expires_at =
-            compute_search_expiry(input.visit_date, slot, district, Utc::now())?;
+        let now = Utc::now();
+        ensure_visit_bookable(input.visit_date, slot, district, now)?;
+        let search_expires_at = compute_search_expiry(input.visit_date, slot, district, now)?;
         let service_meta = get_active_service_meta(&self.pool, &input.service_code).await?;
 
         if service_meta.requires_same_gender_safety && input.partner_gender.is_none() {
@@ -151,11 +154,6 @@ impl OrdersService {
                 promo_code: input.promo_code.clone(),
             })
             .await?;
-
-        let dest_lat_lng = match (input.dest_lat, input.dest_lng) {
-            (Some(la), Some(ln)) => Some((la, ln)),
-            _ => None,
-        };
 
         let units = match input.items.as_ref().filter(|items| !items.is_empty()) {
             Some(items) => items.iter().map(|item| item.units).sum::<i32>().max(1),
@@ -201,11 +199,16 @@ impl OrdersService {
                 mitra_share_rp: quote.mitra_share_rp,
                 start_code_4digit: generate_start_code(),
                 district_code: district.to_owned(),
-                lat: input.lat,
-                lng: input.lng,
+                location: Some(LatLng {
+                    lat: input.lat,
+                    lng: input.lng,
+                }),
                 dest_address_line: input.dest_address_line.clone(),
                 dest_district_code: input.dest_district_code.clone(),
-                dest_lat_lng,
+                dest_location: input
+                    .dest_lat
+                    .zip(input.dest_lng)
+                    .map(|(lat, lng)| LatLng { lat, lng }),
                 visit_date: input.visit_date,
                 visit_slot: slot.as_str().to_owned(),
                 search_expires_at,
@@ -215,6 +218,7 @@ impl OrdersService {
                     .intake_json
                     .clone()
                     .unwrap_or_else(|| serde_json::json!({})),
+                ..NewOrderInsert::default()
             },
         )
         .await?;
@@ -234,16 +238,8 @@ impl OrdersService {
         }
         tx.commit().await?;
 
-        // Geo-Matching 4 Tahap & Penawaran Bertahap
-        if let Some(pref_id) = input.preferred_mitra_id {
-            let exclusive_ttl = Utc::now() + Duration::minutes(3);
-            let _ =
-                repo::insert_offers_batch(&self.pool, order.id, &[pref_id], exclusive_ttl).await?;
-        } else {
-            // Bila gagal di sini, `mintol-worker` mencari ulang mitra untuk order tanpa penawaran.
-            dispatch_pending_orders(&self.pool, Some(order.id)).await?;
-        }
-
+        // Bila gagal di sini, `mintol-worker` mencari ulang mitra untuk pesanan ini.
+        top_up_offers(&self.pool, order.id).await?;
         Ok(to_customer_dto(order))
     }
 
@@ -304,17 +300,7 @@ impl OrdersService {
     ) -> AppResult<CustomerOrderDto> {
         let order = require_customer_order(&self.pool, customer_id, order_id).await?;
         let slot = VisitSlot::parse(visit_slot)?;
-        let new_expiry = compute_search_expiry(visit_date, slot, &order.district_code, Utc::now())?;
-
-        let updated = repo::reschedule_order(
-            &self.pool,
-            order_id,
-            customer_id,
-            visit_date,
-            slot.as_str(),
-            new_expiry,
-        )
-        .await?;
+        let updated = move_visit(&self.pool, &order, visit_date, slot).await?;
         Ok(to_customer_dto(updated))
     }
 
@@ -411,10 +397,17 @@ impl OrdersService {
             ));
         }
         let mitra_id = get_mitra_id_for_account(&self.pool, mitra_account_id).await?;
-        let _ = repo::release_order(&self.pool, order_id, mitra_id, trimmed).await?;
+        let order = require_mitra_order(&self.pool, mitra_id, order_id).await?;
+        let expiry = compute_search_expiry(
+            order.visit_date,
+            VisitSlot::parse(&order.visit_slot)?,
+            &order.district_code,
+            Utc::now(),
+        )?;
+        repo::release_order(&self.pool, order_id, mitra_id, trimmed, expiry).await?;
         // Penalti skor mutu -5 poin saat melepas order yang sudah diambil
         penalize_mitra_quality(&self.pool, mitra_id, -5).await?;
-        dispatch_pending_orders(&self.pool, Some(order_id)).await?;
+        find_replacement(&self.pool, order_id).await?;
         Ok(())
     }
 
@@ -602,16 +595,13 @@ impl OrdersService {
         extra_id: Uuid,
     ) -> AppResult<CustomerOrderDto> {
         let order = require_customer_order(&self.pool, customer_id, order_id).await?;
-        let meta = get_active_service_meta(&self.pool, &order.service_code).await?;
+        let is_inspection = find_services(&self.pool, std::slice::from_ref(&order.service_code))
+            .await?
+            .get(&order.service_code)
+            .is_some_and(|service| service.is_inspection);
 
-        let updated = repo::approve_extra(
-            &self.pool,
-            order_id,
-            extra_id,
-            customer_id,
-            meta.is_inspection,
-        )
-        .await?;
+        let updated =
+            repo::approve_extra(&self.pool, order_id, extra_id, customer_id, is_inspection).await?;
         Ok(to_customer_dto(updated))
     }
 
@@ -715,51 +705,55 @@ async fn ensure_customer_may_order(
                 .to_owned(),
         ));
     }
-    let (unpaid, active) = repo::count_open_orders_tx(tx, customer_id).await?;
-    if unpaid > 0 {
-        return Err(AppError::Conflict(
-            "Masih ada pesanan selesai yang belum dibayar. Bayar dulu sebelum membuat pesanan baru."
-                .to_owned(),
-        ));
-    }
-    if active >= MAX_ACTIVE_ORDERS_PER_CUSTOMER {
+    let active = repo::list_active_orders_tx(tx, customer_id).await?;
+    if let Some(unpaid) = active.iter().find(|o| o.status == "AWAITING_PAYMENT") {
         return Err(AppError::Conflict(format!(
-            "Maksimal {MAX_ACTIVE_ORDERS_PER_CUSTOMER} pesanan berjalan sekaligus."
+            "Bayar dulu tagihan {} sebelum memesan lagi.",
+            unpaid.code
+        )));
+    }
+    if active.len() >= MAX_ACTIVE_ORDERS_PER_CUSTOMER {
+        return Err(AppError::Conflict(format!(
+            "Maksimal {MAX_ACTIVE_ORDERS_PER_CUSTOMER} pesanan berjalan sekaligus. Selesaikan salah satu dulu."
         )));
     }
     Ok(())
 }
 
-/// Mencarikan mitra untuk order `SEARCHING` yang tidak punya penawaran aktif.
-/// Mitra yang sudah pernah ditawari atau melepas order tersebut dilewati.
-pub async fn dispatch_pending_orders(pool: &PgPool, only_order: Option<Uuid>) -> AppResult<usize> {
-    let mut dispatched = 0_usize;
-    for order in repo::list_undispatched_orders(pool, only_order).await? {
-        let meta = get_active_service_meta(pool, &order.service_code).await?;
-        let already = repo::list_offered_mitra_ids(pool, order.id).await?;
-        let limit = i64::try_from(already.len()).unwrap_or(i64::MAX - 5) + 5;
-        let ids: Vec<Uuid> = match_candidates_for_order(
-            pool,
-            &meta.category,
-            &order.district_code,
-            order.lat,
-            order.lng,
-            order.partner_gender.as_deref(),
-            limit,
-        )
-        .await?
-        .into_iter()
-        .map(|c| c.mitra_id)
-        .filter(|id| !already.contains(id))
-        .take(5)
-        .collect();
-        if !ids.is_empty() {
-            let batch_ttl = Utc::now() + Duration::minutes(15);
-            repo::insert_offers_batch(pool, order.id, &ids, batch_ttl).await?;
-            dispatched += 1;
+/// Memindahkan jadwal; mitra yang tidak bisa di jam baru dilepas tanpa penalti lalu dicarikan
+/// pengganti.
+pub async fn move_visit(
+    pool: &PgPool,
+    order: &OrderRow,
+    visit_date: NaiveDate,
+    slot: VisitSlot,
+) -> AppResult<OrderRow> {
+    let now = Utc::now();
+    ensure_visit_bookable(visit_date, slot, &order.district_code, now)?;
+    let detach_partner = match order.mitra_id {
+        Some(mitra_id) if order.status == "ASSIGNED" && slot != VisitSlot::Asap => {
+            let category = category_of(pool, &order.service_code).await?;
+            let need = need_of(order, &category);
+            !can_keep_partner(pool, &need, mitra_id, order.id, visit_date, slot, now).await?
         }
+        _ => false,
+    };
+    let updated = repo::reschedule_order(
+        pool,
+        &RescheduleUpdate {
+            order_id: order.id,
+            customer_id: order.customer_id,
+            visit_date,
+            visit_slot: slot.as_str().to_owned(),
+            search_expires_at: compute_search_expiry(visit_date, slot, &order.district_code, now)?,
+            detach_partner,
+        },
+    )
+    .await?;
+    if updated.status == "SEARCHING" {
+        top_up_offers(pool, order.id).await?;
     }
-    Ok(dispatched)
+    Ok(updated)
 }
 
 fn ensure_job_owner(order: &OrderRow, mitra_id: Uuid) -> AppResult<()> {

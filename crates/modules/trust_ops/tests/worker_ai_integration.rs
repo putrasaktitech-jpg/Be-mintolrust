@@ -10,7 +10,7 @@ use axum::{
 };
 use chrono::Utc;
 use identity::{JwtKeys, purge_expired_otps_and_sessions};
-use orders_dispatch::{expire_stale_searching_orders, set_order_photo_ai_verdict};
+use orders_dispatch::{set_order_photo_ai_verdict, sweep_searching_orders};
 use serde_json::{Value, json};
 use shared::AppConfig;
 use sqlx::{PgPool, migrate::Migrator, postgres::PgPoolOptions};
@@ -128,7 +128,10 @@ async fn outbox_priority_queue_drains_critical_before_high_normal_low_and_checks
                 .await
                 .unwrap();
         }
-        processed_order.push(outcome.topic);
+        // Tes lain di berkas ini berbagi antrean yang sama.
+        if !outcome.topic.starts_with("ORDER_") {
+            processed_order.push(outcome.topic);
+        }
     }
 
     assert_eq!(
@@ -232,15 +235,27 @@ async fn customer_diagnosis_enforces_2_turns_and_sweeper_expires_stale_orders() 
     .await
     .unwrap();
 
-    let expired_cnt = expire_stale_searching_orders(&pool).await.unwrap();
-    assert!(expired_cnt >= 1);
-    let new_status: String =
-        sqlx::query_scalar("SELECT status FROM orders_dispatch.orders WHERE id = $1")
-            .bind(stale_id)
-            .fetch_one(&pool)
-            .await
-            .unwrap();
-    assert_eq!(new_status, "EXPIRED");
+    // Pencarian habis: pelanggan diminta memilih jam baru dulu, belum ditutup.
+    let status = || async {
+        sqlx::query_as::<_, (String, bool)>(
+            "SELECT status, needs_slot_at IS NOT NULL FROM orders_dispatch.orders WHERE id = $1",
+        )
+        .bind(stale_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
+    sweep_searching_orders(&pool).await.unwrap();
+    assert_eq!(status().await, ("SEARCHING".to_owned(), true));
+
+    // Tidak memilih dalam 24 jam: pesanan ditutup.
+    sqlx::query("UPDATE orders_dispatch.orders SET search_expires_at = NOW() WHERE id = $1")
+        .bind(stale_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sweep_searching_orders(&pool).await.unwrap();
+    assert_eq!(status().await, ("EXPIRED".to_owned(), true));
 
     let _ = purge_expired_otps_and_sessions(&pool).await.unwrap();
 }

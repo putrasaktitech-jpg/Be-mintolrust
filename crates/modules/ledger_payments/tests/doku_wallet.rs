@@ -373,12 +373,17 @@ impl World {
     }
 
     async fn accept(&self, job: &Job) {
-        let offer: Uuid =
-            sqlx::query_scalar("SELECT id FROM orders_dispatch.order_offers WHERE order_id = $1")
-                .bind(job.id)
-                .fetch_one(&self.pool)
-                .await
-                .unwrap();
+        // Tawaran dibuat langsung: mitra baru normalnya hanya boleh memegang satu pesanan.
+        let offer: Uuid = sqlx::query_scalar(
+            "INSERT INTO orders_dispatch.order_offers (order_id, mitra_id, status, expires_at)
+             VALUES ($1, $2, 'PENDING', NOW() + INTERVAL '5 minutes')
+             RETURNING id",
+        )
+        .bind(job.id)
+        .bind(self.mitra.1)
+        .fetch_one(&self.pool)
+        .await
+        .unwrap();
         let (status, body) = self
             .post(
                 &format!("/v1/mitra/offers/{offer}/accept"),

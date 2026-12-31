@@ -451,43 +451,26 @@ pub async fn set_online_status(
     is_online: bool,
     lat_lng: Option<(f64, f64)>,
 ) -> AppResult<MitraRow> {
-    let row = match lat_lng {
-        Some((lat, lng)) => {
-            sqlx::query_as::<_, MitraRow>(
-                "UPDATE partner.mitras
-                 SET is_online = $2,
-                     current_location = ST_SetSRID(ST_MakePoint($3, $4), 4326)::geography,
-                     updated_at = NOW()
-                 WHERE id = $1
-                 RETURNING id, phone_e164, account_id, name, gender, status, quality_score,
-                           categories, services, work_days, work_start, work_end, off_from, off_until,
-                           is_online, district_code, last_selfie_at, last_selfie_r2_key,
-                           terms_version, terms_accepted_at, criova_technician_id",
-            )
-            .bind(mitra_id)
-            .bind(is_online)
-            .bind(lng)
-            .bind(lat)
-            .fetch_one(pool)
-            .await?
-        }
-        None => {
-            sqlx::query_as::<_, MitraRow>(
-                "UPDATE partner.mitras
-                 SET is_online = $2,
-                     updated_at = NOW()
-                 WHERE id = $1
-                 RETURNING id, phone_e164, account_id, name, gender, status, quality_score,
-                           categories, services, work_days, work_start, work_end, off_from, off_until,
-                           is_online, district_code, last_selfie_at, last_selfie_r2_key,
-                           terms_version, terms_accepted_at, criova_technician_id",
-            )
-            .bind(mitra_id)
-            .bind(is_online)
-            .fetch_one(pool)
-            .await?
-        }
-    };
+    let row = sqlx::query_as::<_, MitraRow>(
+        "UPDATE partner.mitras
+         SET is_online = $2,
+             last_online_at = NOW(),
+             current_location = COALESCE(
+                 ST_SetSRID(ST_MakePoint($3, $4), 4326)::geography, current_location),
+             located_at = CASE WHEN $3::float8 IS NULL THEN located_at ELSE NOW() END,
+             updated_at = NOW()
+         WHERE id = $1
+         RETURNING id, phone_e164, account_id, name, gender, status, quality_score,
+                   categories, services, work_days, work_start, work_end, off_from, off_until,
+                   is_online, district_code, last_selfie_at, last_selfie_r2_key,
+                   terms_version, terms_accepted_at, criova_technician_id",
+    )
+    .bind(mitra_id)
+    .bind(is_online)
+    .bind(lat_lng.map(|(_, lng)| lng))
+    .bind(lat_lng.map(|(lat, _)| lat))
+    .fetch_one(pool)
+    .await?;
     Ok(row)
 }
 
@@ -506,67 +489,6 @@ pub async fn approve_mitra_status(pool: &PgPool, mitra_id: Uuid) -> AppResult<Mi
     .await?
     .ok_or_else(|| AppError::NotFound("Data mitra tidak ditemukan.".to_owned()))?;
     Ok(row)
-}
-
-#[derive(Debug, Clone, FromRow)]
-pub struct MatchedCandidateRow {
-    pub mitra_id: Uuid,
-    pub account_id: Option<Uuid>,
-    pub name: String,
-    pub quality_score: i32,
-    pub distance_meters: f64,
-}
-
-/// Pencocokan kandidat mitra 4 tahap (kualifikasi + status + PostGIS 15 km + ranking skor mutu).
-pub async fn find_matching_candidates(
-    pool: &PgPool,
-    category: &str,
-    district_code: &str,
-    lat: f64,
-    lng: f64,
-    required_gender: Option<&str>,
-    limit: i64,
-) -> AppResult<Vec<MatchedCandidateRow>> {
-    let rows = sqlx::query_as::<_, MatchedCandidateRow>(
-        "SELECT id AS mitra_id,
-                account_id,
-                name,
-                quality_score,
-                COALESCE(
-                    ST_Distance(
-                        current_location,
-                        ST_SetSRID(ST_MakePoint($2, $3), 4326)::geography
-                    ),
-                    0.0
-                ) AS distance_meters
-         FROM partner.mitras
-         WHERE status = 'ACTIVE'
-           AND is_online = TRUE
-           AND $1 = ANY(categories)
-           AND ($4::text IS NULL OR gender = $4)
-           AND (
-               current_location IS NULL
-               OR ST_DWithin(
-                   current_location,
-                   ST_SetSRID(ST_MakePoint($2, $3), 4326)::geography,
-                   15000
-               )
-           )
-         ORDER BY
-           (district_code = $5) DESC,
-           quality_score DESC,
-           distance_meters ASC
-         LIMIT $6",
-    )
-    .bind(category)
-    .bind(lng)
-    .bind(lat)
-    .bind(required_gender)
-    .bind(district_code)
-    .bind(limit)
-    .fetch_all(pool)
-    .await?;
-    Ok(rows)
 }
 
 pub async fn adjust_quality_score(pool: &PgPool, mitra_id: Uuid, delta: i32) -> AppResult<()> {
