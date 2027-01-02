@@ -117,9 +117,16 @@ async fn load_pool(
                     .work_done_at
                     .is_some_and(|at| now - at < Duration::hours(WAIT_PAYMENT_HOURS)))
     });
+    let stuck: HashSet<Uuid> = jobs
+        .iter()
+        .filter(|job| job.is_stuck)
+        .map(|job| job.mitra_id)
+        .collect();
     let holding: HashSet<Uuid> = jobs.iter().map(|job| job.mitra_id).collect();
     partners.retain(|p| {
-        !flagged.contains(&p.id) && (experienced.contains(&p.id) || !holding.contains(&p.id))
+        !flagged.contains(&p.id)
+            && !stuck.contains(&p.id)
+            && (experienced.contains(&p.id) || !holding.contains(&p.id))
     });
     Ok(Pool { partners, jobs })
 }
@@ -363,6 +370,7 @@ mod tests {
             visit_date: date,
             visit_slot: slot.to_owned(),
             work_done_at: None,
+            is_stuck: false,
         }
     }
 

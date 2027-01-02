@@ -448,7 +448,7 @@ pub async fn release(pool: &PgPool, mitra_id: Uuid, order_id: Uuid, reason: &str
         &order.district_code,
         Utc::now(),
     )?;
-    repo::release_order(pool, order_id, mitra_id, reason, expiry).await?;
+    repo::release_order(pool, order_id, mitra_id, &order.status, reason, expiry).await?;
     find_replacement(pool, order_id).await?;
     refresh_quality(pool, mitra_id).await?;
     review_offers(pool, mitra_id).await

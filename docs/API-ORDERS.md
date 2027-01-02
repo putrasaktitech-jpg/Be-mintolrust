@@ -133,3 +133,22 @@ Aturannya sama dengan `/v1/mitra/...` karena memakai fungsi yang sama (`orders_d
 | `GET damage-reports`, `POST damage-reports/{id}/reject` | SUPERADMIN, OPS_MITRA, CS | Laporan tidak terbukti |
 | `POST damage-reports/{id}/compensate` | SUPERADMIN, FINANCE | Ganti rugi, maksimal Rp1.000.000, masuk antrean `refunds` |
 | `GET support-tickets`, `POST support-tickets/{id}/reply` | SUPERADMIN, OPS_MITRA, CS | Keamanan selalu paling atas |
+
+### Penjaga pesanan berjalan
+
+`mintol-worker` memeriksa semua pesanan berjalan tiap menit (`orders_dispatch::watch`):
+
+| Keadaan | Tindakan |
+|---|---|
+| Malam sebelum kunjungan, 19.00–22.00 setempat | Mitra diingatkan |
+| Sudah boleh berangkat | Mitra diingatkan |
+| Belum berangkat 30 menit setelah jam kunjungan, menerima, atau uangnya tertahan | Diganti mitra lain dan dimatikan dari online; setelah dua kali, pelanggan memilih jam baru |
+| Saat yang sama, tetapi saldo DOKU Wallet kurang | Dibatalkan tanpa biaya |
+| 3 jam di jalan | Diganti mitra lain |
+| 6 jam tiba tanpa mulai kerja | Dibatalkan tanpa biaya |
+| Dikerjakan lebih lama dari 6 jam atau dua kali perkiraan | Keduanya dikabari; mitra tidak mendapat pesanan baru |
+| Dikerjakan lebih dari 24 jam | Tarik saldo mitra ditahan sampai selesai |
+| Belum dibayar 1, 6, dan 24 jam | Pelanggan diingatkan, tidak pada 21.00–07.00 |
+| Belum dibayar 72 jam | Ditandai menunggak |
+
+Yang macet dan menunggak tampil di `GET /v1/admin/stuck-orders` (SUPERADMIN, OPS_MITRA, CS).

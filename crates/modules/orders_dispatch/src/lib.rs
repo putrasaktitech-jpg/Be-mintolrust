@@ -21,6 +21,7 @@ pub mod schedule;
 pub mod service;
 pub mod state_machine;
 pub mod warranty;
+pub mod watch;
 
 pub use aftercare_routes::AftercareApiDoc;
 pub use dispatch::{SweepReport, sweep_searching_orders};

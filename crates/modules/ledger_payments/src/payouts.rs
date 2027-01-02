@@ -9,6 +9,7 @@ use chrono::{DateTime, FixedOffset, NaiveDate, Utc};
 use orders_dispatch::{
     damage::held_wages,
     partner_stats::{week_progress, week_start},
+    watch::ensure_no_escalated_job,
 };
 use partner::{VerifiedPayoutBankDto, get_verified_payout_bank, record_payout_bank_verdict};
 use serde::Deserialize;
@@ -86,6 +87,13 @@ impl LedgerService {
             let held_rp = held_wages(&self.pool, candidate.mitra_id).await?;
             let amount_rp = candidate.available_balance_rp - held_rp;
             if amount_rp < min_rp {
+                continue;
+            }
+            if ensure_no_escalated_job(&self.pool, candidate.mitra_id)
+                .await
+                .is_err()
+            {
+                skipped_cooldown_count += 1;
                 continue;
             }
             match get_verified_payout_bank(&self.pool, candidate.mitra_id).await {
@@ -224,6 +232,7 @@ impl LedgerService {
                 Rupiah(DEFAULT_MIN_PAYOUT_RP)
             )));
         }
+        ensure_no_escalated_job(&self.pool, mitra_id).await?;
         let bank = get_verified_payout_bank(&self.pool, mitra_id).await?;
         if normalize_bank_code(&bank.bank_code).is_none() {
             return Err(AppError::Conflict(

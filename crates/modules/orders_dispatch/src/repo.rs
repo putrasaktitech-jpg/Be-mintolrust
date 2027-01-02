@@ -618,11 +618,13 @@ pub struct PartnerJobRow {
     pub visit_date: NaiveDate,
     pub visit_slot: String,
     pub work_done_at: Option<DateTime<Utc>>,
+    pub is_stuck: bool,
 }
 
 pub async fn list_partner_jobs(pool: &PgPool, mitra_ids: &[Uuid]) -> AppResult<Vec<PartnerJobRow>> {
     let rows = sqlx::query_as(
-        "SELECT id AS order_id, mitra_id, status, visit_date, visit_slot, work_done_at
+        "SELECT id AS order_id, mitra_id, status, visit_date, visit_slot, work_done_at,
+                COALESCE(stuck_status = status, FALSE) AS is_stuck
          FROM orders_dispatch.orders
          WHERE mitra_id = ANY($1)
            AND status IN ('ASSIGNED', 'ON_THE_WAY', 'ARRIVED', 'IN_PROGRESS', 'AWAITING_PAYMENT')",
@@ -995,6 +997,7 @@ pub async fn release_order(
     pool: &PgPool,
     order_id: Uuid,
     mitra_id: Uuid,
+    from_status: &str,
     reason: &str,
     search_expires_at: DateTime<Utc>,
 ) -> AppResult<OrderRow> {
@@ -1008,14 +1011,19 @@ pub async fn release_order(
              departed_at = NULL,
              mitra_location = NULL,
              mitra_located_at = NULL,
+             visit_eve_reminded_at = NULL,
+             depart_reminded_at = NULL,
+             stuck_status = NULL,
              search_expires_at = $3,
              updated_at = NOW()
-         WHERE id = $1 AND mitra_id = $2 AND status IN ('ASSIGNED', 'ON_THE_WAY')
+         WHERE id = $1 AND mitra_id = $2 AND status = $4
+           AND status IN ('ASSIGNED', 'ON_THE_WAY')
          RETURNING {ORDER_COLUMNS}"
     ))
     .bind(order_id)
     .bind(mitra_id)
     .bind(search_expires_at)
+    .bind(from_status)
     .fetch_optional(&mut *tx)
     .await?
     .ok_or_else(|| {
@@ -1186,6 +1194,9 @@ pub async fn reschedule_order(pool: &PgPool, input: &RescheduleUpdate) -> AppRes
          SET visit_date = $2,
              visit_slot = $3,
              needs_slot_at = NULL,
+             visit_eve_reminded_at = NULL,
+             depart_reminded_at = NULL,
+             stuck_status = NULL,
              rescheduled_at = CASE WHEN $4 THEN NOW() ELSE rescheduled_at END,
              search_expires_at = CASE WHEN $5 THEN $6 ELSE search_expires_at END,
              status = CASE WHEN $5 THEN 'SEARCHING' ELSE status END,
@@ -1764,7 +1775,10 @@ pub async fn set_wallet_status(
     }
     sqlx::query(
         "UPDATE orders_dispatch.orders
-         SET wallet_status = $2, wallet_next_at = $3, updated_at = NOW()
+         SET wallet_held_at = CASE WHEN $2 <> 'HELD' THEN NULL
+                                   WHEN wallet_status = 'HELD' THEN wallet_held_at
+                                   ELSE NOW() END,
+             wallet_status = $2, wallet_next_at = $3, updated_at = NOW()
          WHERE id = $1",
     )
     .bind(order_id)

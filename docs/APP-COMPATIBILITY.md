@@ -45,8 +45,6 @@ Yang ditolak dengan pesan jelas karena fiturnya belum ada: poin, pesan bareng, d
 2. **Pertumbuhan:** Plus, poin dan rujukan, promo, langganan rutin, grup keluarga,
    barang di rumah, lanjutan diagnosis.
 
-Pengingat terjadwal (kunjungan besok, waktunya berangkat, tagihan belum dibayar) juga belum dikirim.
-
 Aplikasi juga membuka halaman `/legal/privasi`, `/legal/ketentuan`, dan `/legal/mitra` dari server
 yang sama; halaman itu belum ada di sini.
 

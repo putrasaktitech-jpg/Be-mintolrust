@@ -16,12 +16,13 @@ use crate::{
     damage::{self, DamageReview},
     routes::OrdersRouterState,
     warranty::{self, ClaimReview},
+    watch::{self, StuckOrder},
 };
 
 #[derive(OpenApi)]
 #[openapi(
-    paths(list_claims, settle_claim, list_damage, reject_damage),
-    components(schemas(ClaimReview, DamageReview, DecisionBody))
+    paths(list_claims, settle_claim, list_damage, reject_damage, list_stuck),
+    components(schemas(ClaimReview, DamageReview, StuckOrder, DecisionBody))
 )]
 pub struct AftercareApiDoc;
 
@@ -29,6 +30,7 @@ pub(crate) fn router() -> Router<OrdersRouterState> {
     Router::new()
         .route("/admin/warranty", get(list_claims))
         .route("/admin/warranty/{id}/resolve", post(settle_claim))
+        .route("/admin/stuck-orders", get(list_stuck))
         .route("/admin/damage-reports", get(list_damage))
         .route("/admin/damage-reports/{id}/reject", post(reject_damage))
 }
@@ -91,4 +93,15 @@ async fn reject_damage(
     require_support(&user)?;
     damage::reject_damage(&state.service.pool, user.account_id, id, &body.note).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(get, path = "/v1/admin/stuck-orders", tag = "admin_aftercare",
+    responses((status = 200, description = "Pesanan macet dan tagihan yang menunggak", body = [StuckOrder])))]
+async fn list_stuck(
+    State(state): State<OrdersRouterState>,
+    user: AuthUser,
+) -> AppResult<Json<Vec<StuckOrder>>> {
+    require_support(&user)?;
+    let orders = watch::list_stuck_orders(&state.service.pool).await?;
+    Ok(Json(orders))
 }

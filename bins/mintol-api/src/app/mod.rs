@@ -38,6 +38,8 @@ mod support;
 #[cfg(test)]
 mod tests;
 mod uploads;
+#[cfg(test)]
+mod watch_tests;
 
 use std::sync::Arc;
 

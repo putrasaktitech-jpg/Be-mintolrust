@@ -11,7 +11,7 @@ use identity::purge_expired_otps_and_sessions;
 use ledger_payments::{LedgerService, WalletService, wallet::return_wallet_orders_to_checkout};
 use orders_dispatch::{
     damage::sweep_damage, set_order_photo_ai_verdict, sweep_searching_orders,
-    warranty::sweep_claims,
+    warranty::sweep_claims, watch::sweep_running_orders,
 };
 use partner::skills::{list_expired_videos, mark_video_purged};
 use realtime_comms::{RealtimeHub, RealtimeService};
@@ -215,6 +215,9 @@ async fn main() -> Result<(), AppError> {
                 }
                 Err(err) => tracing::warn!(error = %err, "putaran pencarian mitra gagal"),
                 _ => {}
+            }
+            if let Err(err) = sweep_running_orders(&sweeper_pool).await {
+                tracing::warn!(error = %err, "pemeriksaan pesanan berjalan gagal");
             }
             if let Err(err) = sweep_claims(&sweeper_pool).await {
                 tracing::warn!(error = %err, "pemeriksaan klaim garansi gagal");

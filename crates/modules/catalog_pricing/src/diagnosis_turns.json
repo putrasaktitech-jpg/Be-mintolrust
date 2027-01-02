@@ -1,0 +1,362 @@
+{
+  "first": {
+    "kind": "question",
+    "message": "Ada masalah apa? Ceritakan singkat, nanti kami bantu cari penyebabnya.",
+    "options": [
+      "AC bermasalah",
+      "Pipa bocor atau mampet",
+      "Elektronik rusak",
+      "Lainnya"
+    ]
+  },
+  "ac": {
+    "kind": "question",
+    "message": "AC-nya kenapa?",
+    "options": [
+      "Tidak dingin",
+      "Netes air",
+      "Bau tidak sedap",
+      "Berisik",
+      "Tidak mau menyala",
+      "Lainnya"
+    ]
+  },
+  "tell_us": {
+    "kind": "question",
+    "message": "Ceritakan singkat masalahnya, ya.",
+    "options": []
+  },
+  "cold_cleaned": {
+    "kind": "question",
+    "message": "Kapan terakhir AC ini dicuci?",
+    "options": [
+      "Kurang dari 3 bulan",
+      "3–6 bulan lalu",
+      "Lebih dari 6 bulan / lupa"
+    ]
+  },
+  "cold_outdoor": {
+    "kind": "question",
+    "message": "Saat AC menyala, apakah kipas unit luar (outdoor) berputar?",
+    "options": [
+      "Ya",
+      "Tidak",
+      "Tidak tahu"
+    ]
+  },
+  "cold_fan_stuck": {
+    "kind": "diagnosis",
+    "category": "ac",
+    "message": "Kipas outdoor tidak berputar biasanya tanda unit luar bermasalah, bukan kotor.",
+    "causes": [
+      {
+        "title": "Kapasitor outdoor lemah atau rusak",
+        "likelihood": "tinggi",
+        "explanation": "Kapasitor yang lemah membuat kipas dan kompresor tidak bisa mulai berputar."
+      },
+      {
+        "title": "Kompresor atau kelistrikan outdoor bermasalah",
+        "likelihood": "sedang",
+        "explanation": "Perlu diukur partner di lokasi."
+      }
+    ],
+    "selfCheck": [
+      "Pastikan MCB/sekring untuk AC tidak turun."
+    ],
+    "service": "cek",
+    "urgent": false
+  },
+  "cold_dirty": {
+    "kind": "diagnosis",
+    "category": "ac",
+    "message": "AC yang lama tidak dicuci biasanya kurang dingin karena kotoran menyumbat udara.",
+    "causes": [
+      {
+        "title": "Filter dan evaporator kotor",
+        "likelihood": "tinggi",
+        "explanation": "Debu menghambat udara dingin keluar dan membuat AC bekerja lebih berat."
+      },
+      {
+        "title": "Freon berkurang",
+        "likelihood": "sedang",
+        "explanation": "Partner mengukur tekanan saat cuci; isi freon hanya kalau memang kurang."
+      }
+    ],
+    "selfCheck": [
+      "Cuci filter dengan air mengalir lalu keringkan sebelum dipasang lagi."
+    ],
+    "service": "cuci",
+    "urgent": false
+  },
+  "cold_freon": {
+    "kind": "diagnosis",
+    "category": "ac",
+    "message": "Baru dicuci dan outdoor berputar tapi kurang dingin: kemungkinan freon atau sensor.",
+    "causes": [
+      {
+        "title": "Freon kurang atau bocor halus",
+        "likelihood": "tinggi",
+        "explanation": "Sering ditandai bunga es di pipa atau udara keluar tidak dingin."
+      },
+      {
+        "title": "Sensor suhu atau setelan remote",
+        "likelihood": "rendah",
+        "explanation": "Pastikan mode Cool dan suhu di bawah suhu ruangan."
+      }
+    ],
+    "selfCheck": [
+      "Pastikan remote di mode Cool (ikon salju), bukan Fan atau Dry."
+    ],
+    "service": "cek",
+    "urgent": false
+  },
+  "drip_cleaned": {
+    "kind": "question",
+    "message": "Kapan terakhir AC ini dicuci?",
+    "options": [
+      "Kurang dari 3 bulan",
+      "3–6 bulan lalu",
+      "Lebih dari 6 bulan / lupa"
+    ]
+  },
+  "drip_dirty": {
+    "kind": "diagnosis",
+    "category": "ac",
+    "message": "Netes pada AC yang lama tidak dicuci hampir selalu karena saluran buang tersumbat.",
+    "causes": [
+      {
+        "title": "Saluran pembuangan (drain) tersumbat",
+        "likelihood": "tinggi",
+        "explanation": "Air embun tidak bisa mengalir keluar lalu meluber dari unit dalam."
+      },
+      {
+        "title": "Evaporator kotor",
+        "likelihood": "sedang",
+        "explanation": "Kotoran membuat embun menetes di luar talang."
+      }
+    ],
+    "selfCheck": [
+      "Pastikan selang pembuangan di luar tidak tertekuk atau tertindih."
+    ],
+    "service": "cuci",
+    "urgent": false
+  },
+  "drip_hose": {
+    "kind": "diagnosis",
+    "category": "ac",
+    "message": "Sudah dicuci tapi masih netes? Biasanya karena posisi unit atau selang pembuangan.",
+    "causes": [
+      {
+        "title": "Selang pembuangan tertekuk atau ujungnya terendam",
+        "likelihood": "tinggi",
+        "explanation": "Air tidak bisa mengalir sehingga balik ke unit dalam."
+      },
+      {
+        "title": "Kemiringan unit indoor kurang",
+        "likelihood": "sedang",
+        "explanation": "Unit harus sedikit miring ke arah pembuangan."
+      }
+    ],
+    "selfCheck": [
+      "Cek selang pembuangan dari ujung luar, luruskan kalau tertekuk."
+    ],
+    "service": "cek",
+    "urgent": false
+  },
+  "smell_kind": {
+    "kind": "question",
+    "message": "Baunya seperti apa?",
+    "options": [
+      "Apek / lembap",
+      "Gosong / terbakar",
+      "Lainnya"
+    ]
+  },
+  "smell_burnt": {
+    "kind": "diagnosis",
+    "category": "ac",
+    "message": "Bau gosong berbahaya. Matikan AC, turunkan MCB, jangan nyalakan sebelum dicek partner.",
+    "causes": [
+      {
+        "title": "Kabel atau komponen listrik terbakar",
+        "likelihood": "tinggi",
+        "explanation": "Perlu dicek langsung agar tidak memicu korsleting."
+      }
+    ],
+    "selfCheck": [
+      "Matikan AC dan turunkan MCB.",
+      "Jangan membuka panel listrik AC sendiri."
+    ],
+    "service": "cek",
+    "urgent": true
+  },
+  "smell_musty": {
+    "kind": "diagnosis",
+    "category": "ac",
+    "message": "Bau apek berasal dari jamur dan kotoran yang lembap di dalam unit.",
+    "causes": [
+      {
+        "title": "Jamur di evaporator dan filter",
+        "likelihood": "tinggi",
+        "explanation": "Hilang setelah unit dicuci bersih."
+      }
+    ],
+    "selfCheck": [
+      "Nyalakan mode Fan 10 menit sebelum AC dimatikan agar bagian dalam kering."
+    ],
+    "service": "cuci",
+    "urgent": false
+  },
+  "noise_where": {
+    "kind": "question",
+    "message": "Bunyinya dari mana?",
+    "options": [
+      "Unit dalam ruangan",
+      "Unit luar (outdoor)",
+      "Tidak tahu"
+    ]
+  },
+  "noise_indoor": {
+    "kind": "diagnosis",
+    "category": "ac",
+    "message": "Bunyi dari unit dalam paling sering karena kipas (blower) kotor atau tidak seimbang.",
+    "causes": [
+      {
+        "title": "Blower kotor",
+        "likelihood": "tinggi",
+        "explanation": "Kotoran membuat kipas tidak seimbang dan berbunyi."
+      },
+      {
+        "title": "Penutup atau baut longgar",
+        "likelihood": "rendah",
+        "explanation": "Getaran kecil terdengar keras di malam hari."
+      }
+    ],
+    "selfCheck": [],
+    "service": "cuci",
+    "urgent": false
+  },
+  "noise_outdoor": {
+    "kind": "diagnosis",
+    "category": "ac",
+    "message": "Bunyi dari unit luar perlu dilihat langsung: bisa dudukan, kipas, atau kompresor.",
+    "causes": [
+      {
+        "title": "Dudukan atau baut outdoor longgar",
+        "likelihood": "sedang",
+        "explanation": "Getaran merambat ke tembok."
+      },
+      {
+        "title": "Kipas atau kompresor outdoor bermasalah",
+        "likelihood": "sedang",
+        "explanation": "Perlu diperiksa partner."
+      }
+    ],
+    "selfCheck": [],
+    "service": "cek",
+    "urgent": false
+  },
+  "off_lamp": {
+    "kind": "question",
+    "message": "Lampu indikator di unit dalam menyala?",
+    "options": [
+      "Ya, berkedip",
+      "Ya, normal",
+      "Tidak menyala sama sekali"
+    ]
+  },
+  "off_blink": {
+    "kind": "diagnosis",
+    "category": "ac",
+    "message": "Lampu yang berkedip biasanya kode kerusakan dari mesin AC, perlu dibaca partner.",
+    "causes": [
+      {
+        "title": "Kode error dari sensor atau modul (PCB)",
+        "likelihood": "tinggi",
+        "explanation": "Arti kedipan berbeda tiap merek."
+      },
+      {
+        "title": "Kapasitor atau kompresor",
+        "likelihood": "sedang",
+        "explanation": "Perlu diukur di lokasi."
+      }
+    ],
+    "selfCheck": [
+      "Ganti baterai remote.",
+      "Cek MCB dan stop kontak AC."
+    ],
+    "service": "cek",
+    "urgent": false
+  },
+  "off_power": {
+    "kind": "diagnosis",
+    "category": "ac",
+    "message": "Kalau listrik dan remote sudah dipastikan normal, masalahnya di mesin AC.",
+    "causes": [
+      {
+        "title": "Remote atau penerima sinyal",
+        "likelihood": "sedang",
+        "explanation": "Baterai lemah paling sering jadi penyebab."
+      },
+      {
+        "title": "Modul (PCB) atau kelistrikan",
+        "likelihood": "sedang",
+        "explanation": "Perlu dicek partner."
+      }
+    ],
+    "selfCheck": [
+      "Ganti baterai remote.",
+      "Cek MCB dan stop kontak AC."
+    ],
+    "service": "cek",
+    "urgent": false
+  },
+  "ac_visit": {
+    "kind": "diagnosis",
+    "category": "ac",
+    "message": "Keluhan ini sebaiknya dicek langsung oleh partner.",
+    "causes": [
+      {
+        "title": "Perlu pengecekan di lokasi",
+        "likelihood": "sedang",
+        "explanation": "Partner mendiagnosa lalu menjelaskan biaya sebelum perbaikan."
+      }
+    ],
+    "selfCheck": [],
+    "service": "cek",
+    "urgent": false
+  },
+  "inspect": {
+    "kind": "diagnosis",
+    "category": "ac",
+    "message": "Keluhan ini sebaiknya dicek langsung oleh partner.",
+    "causes": [
+      {
+        "title": "Perlu pengecekan di lokasi",
+        "likelihood": "sedang",
+        "explanation": "Partner mendiagnosa dan menjelaskan biaya sebelum perbaikan."
+      }
+    ],
+    "selfCheck": [],
+    "service": "cek",
+    "urgent": false
+  },
+  "choose": {
+    "kind": "diagnosis",
+    "category": "lainnya",
+    "message": "Keluhan ini perlu dicek langsung. Pilih jasa yang paling dekat, ya.",
+    "causes": [],
+    "selfCheck": [],
+    "service": "none",
+    "urgent": false
+  },
+  "unavailable": {
+    "kind": "diagnosis",
+    "message": "Maaf, asisten sedang tidak bisa menjawab. Coba kirim lagi sebentar lagi.",
+    "causes": [],
+    "selfCheck": [],
+    "category": "di_luar",
+    "service": "none",
+    "urgent": false
+  }
+}

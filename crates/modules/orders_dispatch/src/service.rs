@@ -26,6 +26,7 @@ use crate::{
     state_machine::{
         MAX_ACTIVE_ORDERS_PER_CUSTOMER, OrderStatus, VisitSlot, compute_customer_cancel_fee,
     },
+    watch::ensure_no_stuck_job,
 };
 
 #[derive(Clone)]
@@ -318,6 +319,7 @@ impl OrdersService {
         offer_id: Uuid,
     ) -> AppResult<MitraJobDto> {
         let mitra = require_active_mitra(&self.pool, mitra_account_id).await?;
+        ensure_no_stuck_job(&self.pool, mitra.id).await?;
         let order = repo::accept_offer_atomic(&self.pool, offer_id, mitra.id).await?;
         Ok(to_mitra_dto(order))
     }
