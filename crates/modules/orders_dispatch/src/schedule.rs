@@ -82,6 +82,17 @@ pub fn moment_text(at: DateTime<Utc>, district_code: &str) -> AppResult<String> 
     ))
 }
 
+/// "09.05 WITA" di alamat pesanan.
+pub fn local_clock(at: DateTime<Utc>, district_code: &str) -> AppResult<String> {
+    let local = at.with_timezone(&zone_of(district_code)?);
+    Ok(format!(
+        "{:02}.{:02} {}",
+        local.hour(),
+        local.minute(),
+        zone_label(district_code)
+    ))
+}
+
 /// "7 November 2026".
 #[must_use]
 pub fn long_date_text(date: NaiveDate) -> String {

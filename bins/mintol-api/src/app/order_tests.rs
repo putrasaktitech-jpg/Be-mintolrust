@@ -9,15 +9,24 @@ use super::tests::{Phone, Session};
 
 const ORDERS: &str = "/customer/orders";
 /// 1x1 piksel cukup: server mengenali gambar dari awal berkasnya.
-const PNG: &[u8] = b"\x89PNG\r\n\x1a\nuji";
+pub const PNG: &[u8] = b"\x89PNG\r\n\x1a\nuji";
 
 /// Satu-satunya mitra yang bisa dipesan di kota ini.
-async fn open_partner(phone: &Phone, district: &str) -> Session {
+pub async fn open_partner(phone: &Phone, district: &str) -> Session {
     sqlx::query("UPDATE partner.mitras SET status = 'SUSPENDED' WHERE left(district_code, 5) = $1")
         .bind(&district[..5])
         .execute(&phone.pool)
         .await
         .unwrap();
+    // Pesanan sisa tes lain yang gagal ikut memperebutkan mitra di kota ini.
+    sqlx::query(
+        "UPDATE orders_dispatch.orders SET status = 'EXPIRED'
+         WHERE status = 'SEARCHING' AND left(district_code, 5) = $1",
+    )
+    .bind(&district[..5])
+    .execute(&phone.pool)
+    .await
+    .unwrap();
     let session = phone.login("mitra").await;
     sqlx::query(
         "INSERT INTO partner.mitras (
@@ -39,7 +48,7 @@ async fn open_partner(phone: &Phone, district: &str) -> Session {
     session
 }
 
-fn new_order(district: &str) -> Value {
+pub fn new_order(district: &str) -> Value {
     json!({
         "service": "cuci", "acType": "SPLIT_WALL_0_5PK", "units": 2,
         "intake": [{ "id": "outdoor", "value": "Di atap atau dak" }],
@@ -49,7 +58,7 @@ fn new_order(district: &str) -> Value {
     })
 }
 
-async fn place(phone: &Phone, access: Option<&str>, body: Value) -> Value {
+pub async fn place(phone: &Phone, access: Option<&str>, body: Value) -> Value {
     let (status, order) = phone.call(Method::POST, ORDERS, access, body).await;
     assert_eq!(status, StatusCode::CREATED, "{order}");
     order
@@ -81,7 +90,7 @@ async fn set_status(pool: &PgPool, order_id: &str, status: &str) {
 }
 
 /// Menyampaikan kabar yang sudah masuk antrean untuk satu pesanan, seperti `mintol-worker`.
-async fn deliver_news(phone: &Phone, order_id: &str) {
+pub async fn deliver_news(phone: &Phone, order_id: &str) {
     let events: Vec<(String, Value)> = sqlx::query_as(
         "UPDATE trust_ops.outbox_events SET status = 'DONE'
          WHERE payload_json->>'order_id' = $1 AND status <> 'DONE'

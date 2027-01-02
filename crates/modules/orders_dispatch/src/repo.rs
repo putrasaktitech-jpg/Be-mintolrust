@@ -4,7 +4,10 @@ use shared::{AppError, AppResult, LatLng};
 use sqlx::{FromRow, PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
-use crate::state_machine::{MAX_EXTRAS_PER_ORDER, compute_totals_after_extra};
+use crate::{
+    pool::WAIT_PAYMENT_HOURS,
+    state_machine::{MAX_EXTRAS_PER_ORDER, compute_totals_after_extra},
+};
 
 #[derive(Debug, Clone, Default, FromRow)]
 pub struct OrderRow {
@@ -30,6 +33,7 @@ pub struct OrderRow {
     pub cancellation_fee_paid_rp: i64,
     pub cancellation_fee_waived: bool,
     pub safety_compensation_rp: i64,
+    pub safety_compensation_status: String,
     pub tip_rp: i64,
     pub tip_paid_at: Option<DateTime<Utc>>,
     pub start_code_4digit: String,
@@ -169,7 +173,7 @@ pub(crate) const ORDER_COLUMNS: &str = "
            units, price_per_unit_rp, items_json, status, subtotal_rp, app_fee_rp,
            partner_commission_rp, promo_discount_rp, extras_total_rp, locked_total_rp,
            mitra_share_rp, cancellation_fee_rp, cancellation_fee_paid_rp, cancellation_fee_waived,
-           safety_compensation_rp, tip_rp, tip_paid_at, start_code_4digit, district_code,
+           safety_compensation_rp, safety_compensation_status, tip_rp, tip_paid_at, start_code_4digit, district_code,
            visit_date, visit_slot, rescheduled_at, search_expires_at, partner_gender,
            warranty_until, assigned_at, departed_at, arrived_at, started_at, work_done_at,
            paid_at, cancelled_at, cancelled_by, cancel_reason, wallet_status, wallet_next_at,
@@ -257,7 +261,7 @@ pub async fn list_customer_order_ids(pool: &PgPool, customer_id: Uuid) -> AppRes
     Ok(ids)
 }
 
-/// Pembatalan keselamatan mitra dalam 30 hari terakhir (untuk menentukan perlu ditinjau admin).
+/// Kompensasi keselamatan mitra dalam 30 hari terakhir (untuk menentukan perlu ditinjau admin).
 pub async fn count_recent_safety_cancels_tx(
     tx: &mut Transaction<'_, Postgres>,
     mitra_id: Uuid,
@@ -265,6 +269,7 @@ pub async fn count_recent_safety_cancels_tx(
     let count: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM orders_dispatch.orders
          WHERE mitra_id = $1 AND cancelled_by = 'MITRA_SAFETY'
+           AND safety_compensation_rp > 0
            AND cancelled_at > NOW() - INTERVAL '30 days'",
     )
     .bind(mitra_id)
@@ -719,6 +724,16 @@ pub async fn list_customer_orders(pool: &PgPool, customer_id: Uuid) -> AppResult
     Ok(rows)
 }
 
+pub async fn find_orders(pool: &PgPool, ids: &[Uuid]) -> AppResult<Vec<OrderRow>> {
+    let rows = sqlx::query_as(&format!(
+        "SELECT {ORDER_COLUMNS} FROM orders_dispatch.orders WHERE id = ANY($1)"
+    ))
+    .bind(ids)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows)
+}
+
 pub async fn list_pending_offers_for_mitra(
     pool: &PgPool,
     mitra_id: Uuid,
@@ -735,81 +750,60 @@ pub async fn list_pending_offers_for_mitra(
     Ok(rows)
 }
 
-/// Penguncian atomik saat mitra menerima penawaran (`Atomic Accept Lock`).
-/// Menjamin hanya tepat 1 mitra yang dapat mengambil 1 order walau 10+ request masuk di milidetik sama.
+/// Satu pesanan hanya bisa diambil satu mitra, walau banyak yang menerima di saat yang sama.
 pub async fn accept_offer_atomic(
     pool: &PgPool,
     offer_id: Uuid,
     mitra_id: Uuid,
 ) -> AppResult<OrderRow> {
     let mut tx = pool.begin().await?;
-
-    let offer = sqlx::query_as::<_, OrderOfferRow>(&format!(
-        "SELECT {OFFER_COLUMNS}
-         FROM orders_dispatch.order_offers
-         WHERE id = $1 AND mitra_id = $2"
-    ))
+    // Kunci mitra lalu pesanan: dua tawaran yang diterima bersamaan oleh satu mitra ikut diperiksa
+    // bentroknya, dan dua mitra yang berebut satu pesanan tidak saling menunggu.
+    lock_mitra_tx(&mut tx, mitra_id).await?;
+    let order_id: Uuid = sqlx::query_scalar(
+        "SELECT order_id FROM orders_dispatch.order_offers WHERE id = $1 AND mitra_id = $2",
+    )
     .bind(offer_id)
     .bind(mitra_id)
     .fetch_optional(&mut *tx)
     .await?
-    .ok_or_else(|| AppError::NotFound("Penawaran order tidak ditemukan.".to_owned()))?;
+    .ok_or_else(|| AppError::NotFound("Tawaran tidak ditemukan.".to_owned()))?;
+    let order = lock_order_tx(&mut tx, order_id).await?;
+    ensure_mitra_is_free_tx(&mut tx, mitra_id, &order).await?;
 
-    if offer.status != "PENDING" {
-        return Err(AppError::Conflict(
-            "Penawaran ini sudah tidak berlaku atau sudah diambil partner lain.".to_owned(),
-        ));
-    }
-    if offer.expires_at < Utc::now() {
-        return Err(AppError::Conflict(
-            "Waktu penawaran order sudah habis.".to_owned(),
-        ));
-    }
-
-    // Kunci parent (`orders`) lebih dulu sebelum child (`order_offers`) untuk mencegah deadlock.
-    let update_sql = format!(
+    let updated = sqlx::query_as::<_, OrderRow>(&format!(
         "UPDATE orders_dispatch.orders
-         SET status = 'ASSIGNED',
-             mitra_id = $2,
-             assigned_at = NOW(),
-             needs_slot_at = NULL,
+         SET status = 'ASSIGNED', mitra_id = $2, assigned_at = NOW(), needs_slot_at = NULL,
              updated_at = NOW()
          WHERE id = $1 AND status = 'SEARCHING'
          RETURNING {ORDER_COLUMNS}"
-    );
-
-    let updated = sqlx::query_as::<_, OrderRow>(&update_sql)
-        .bind(offer.order_id)
-        .bind(mitra_id)
-        .fetch_optional(&mut *tx)
-        .await?
-        .ok_or_else(|| AppError::Conflict("Order baru saja diambil partner lain.".to_owned()))?;
-
+    ))
+    .bind(order_id)
+    .bind(mitra_id)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or_else(|| AppError::Conflict("Order sudah diambil partner lain.".to_owned()))?;
     let accepted = sqlx::query(
         "UPDATE orders_dispatch.order_offers
          SET status = 'ACCEPTED', responded_at = NOW()
-         WHERE id = $1 AND status = 'PENDING'",
+         WHERE id = $1 AND status = 'PENDING' AND expires_at > NOW()",
     )
-    .bind(offer.id)
+    .bind(offer_id)
     .execute(&mut *tx)
     .await?;
-
     if accepted.rows_affected() == 0 {
         return Err(AppError::Conflict(
-            "Penawaran ini sudah tidak berlaku atau sudah diambil partner lain.".to_owned(),
+            "Tawaran sudah tidak berlaku.".to_owned(),
         ));
     }
-
     sqlx::query(
         "UPDATE orders_dispatch.order_offers
          SET status = 'SUPERSEDED', responded_at = NOW()
-         WHERE order_id = $1 AND id <> $2 AND status = 'PENDING'",
+         WHERE order_id = $1 AND status = 'PENDING'",
     )
-    .bind(offer.order_id)
-    .bind(offer.id)
+    .bind(order_id)
     .execute(&mut *tx)
     .await?;
-
     trust_ops::insert_outbox_event_tx(
         &mut tx,
         "ORDER_ASSIGNED",
@@ -821,34 +815,95 @@ pub async fn accept_offer_atomic(
         }),
     )
     .await?;
-
     tx.commit().await?;
     Ok(updated)
 }
 
+/// Mitra baru memegang satu pesanan sampai yang pertama selesai; jadwal yang sama tidak boleh dua.
+async fn ensure_mitra_is_free_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    mitra_id: Uuid,
+    order: &OrderRow,
+) -> AppResult<()> {
+    let on_first_job: bool = sqlx::query_scalar(
+        "SELECT NOT EXISTS (SELECT 1 FROM orders_dispatch.orders
+                            WHERE mitra_id = $1 AND status = 'COMPLETED')
+            AND EXISTS (SELECT 1 FROM orders_dispatch.orders
+                        WHERE mitra_id = $1
+                          AND (status IN ('ASSIGNED', 'ON_THE_WAY', 'ARRIVED', 'IN_PROGRESS')
+                               OR (status = 'AWAITING_PAYMENT'
+                                   AND work_done_at > NOW() - make_interval(hours => $2))))",
+    )
+    .bind(mitra_id)
+    .bind(WAIT_PAYMENT_HOURS as i32)
+    .fetch_one(&mut **tx)
+    .await?;
+    if on_first_job {
+        return Err(AppError::Conflict(
+            "Selesaikan dulu pesanan pertamamu. Setelah itu kamu bisa menerima beberapa pesanan sekaligus."
+                .to_owned(),
+        ));
+    }
+    let is_asap = order.visit_slot == "ASAP";
+    let clash: Option<String> = sqlx::query_scalar(
+        "SELECT code FROM orders_dispatch.orders
+         WHERE mitra_id = $1
+           AND CASE WHEN $2 THEN status IN ('ON_THE_WAY', 'ARRIVED', 'IN_PROGRESS')
+                    ELSE status IN ('ASSIGNED', 'ON_THE_WAY', 'ARRIVED', 'IN_PROGRESS')
+                         AND visit_date = $3 AND visit_slot = $4 END
+         LIMIT 1",
+    )
+    .bind(mitra_id)
+    .bind(is_asap)
+    .bind(order.visit_date)
+    .bind(&order.visit_slot)
+    .fetch_optional(&mut **tx)
+    .await?;
+    match clash {
+        Some(code) if is_asap => Err(AppError::Conflict(format!(
+            "Selesaikan dulu pesanan {code} yang sedang berjalan sebelum menerima order secepatnya."
+        ))),
+        Some(code) => Err(AppError::Conflict(format!(
+            "Jadwal bentrok dengan pesanan {code} pada jam kunjungan yang sama."
+        ))),
+        None => Ok(()),
+    }
+}
+
+/// Pesanan yang ditawarkan, dan apakah tawarannya memang masih menunggu jawaban.
 pub async fn decline_offer(
     pool: &PgPool,
     offer_id: Uuid,
     mitra_id: Uuid,
     reason: Option<&str>,
-) -> AppResult<()> {
-    let res = sqlx::query(
-        "UPDATE orders_dispatch.order_offers
-         SET status = 'DECLINED', decline_reason = $3, responded_at = NOW()
-         WHERE id = $1 AND mitra_id = $2 AND status = 'PENDING'",
+) -> AppResult<(Uuid, bool)> {
+    let order_id: Uuid = sqlx::query_scalar(
+        "SELECT order_id FROM orders_dispatch.order_offers WHERE id = $1 AND mitra_id = $2",
     )
     .bind(offer_id)
     .bind(mitra_id)
+    .fetch_optional(pool)
+    .await?
+    .ok_or_else(|| AppError::NotFound("Tawaran tidak ditemukan.".to_owned()))?;
+    let declined = sqlx::query(
+        "UPDATE orders_dispatch.order_offers
+         SET status = 'DECLINED', decline_reason = $2, responded_at = NOW()
+         WHERE id = $1 AND status = 'PENDING'",
+    )
+    .bind(offer_id)
     .bind(reason)
     .execute(pool)
     .await?;
+    Ok((order_id, declined.rows_affected() > 0))
+}
 
-    if res.rows_affected() == 0 {
-        return Err(AppError::NotFound(
-            "Penawaran order aktif tidak ditemukan.".to_owned(),
-        ));
-    }
-    Ok(())
+/// Bukti lokasi mitra saat tiba atau mulai kerja.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct ArrivalProof {
+    pub lat: Option<f64>,
+    pub lng: Option<f64>,
+    pub distance_m: Option<i32>,
+    pub is_suspicious: bool,
 }
 
 pub async fn advance_order_status(
@@ -857,13 +912,14 @@ pub async fn advance_order_status(
     mitra_id: Uuid,
     from_status: &str,
     to_status: &str,
+    proof: ArrivalProof,
 ) -> AppResult<OrderRow> {
     let mut tx = pool.begin().await?;
     let order = lock_order_tx(&mut tx, order_id).await?;
     // Mitra tidak berangkat untuk uang yang belum pasti ada.
     if to_status == "ON_THE_WAY" && matches!(order.wallet_status.as_str(), "WAITING" | "SHORT") {
         return Err(AppError::Conflict(
-            "Uang pesanan belum tertahan di DOKU Wallet pelanggan. Penahanan dimulai 3 jam sebelum jadwal. Coba lagi sebentar lagi, ya."
+            "Saldo DOKU Wallet pelanggan belum cukup, jadi kamu belum bisa berangkat. Pelanggan sudah kami kabari, dan ini tidak mengurangi nilaimu."
                 .to_owned(),
         ));
     }
@@ -877,8 +933,7 @@ pub async fn advance_order_status(
         .await?;
         if pending_extras > 0 {
             return Err(AppError::Conflict(
-                "Masih ada biaya tambahan yang belum dijawab pelanggan. Minta persetujuan atau tarik pengajuannya dulu."
-                    .to_owned(),
+                "Masih ada biaya tambahan yang menunggu jawaban pelanggan.".to_owned(),
             ));
         }
     }
@@ -886,7 +941,18 @@ pub async fn advance_order_status(
         "UPDATE orders_dispatch.orders
          SET status = $4,
              departed_at = CASE WHEN $4 = 'ON_THE_WAY' THEN NOW() ELSE departed_at END,
-             arrived_at = CASE WHEN $4 = 'ARRIVED' THEN NOW() ELSE arrived_at END,
+             arrived_at = CASE WHEN $4 IN ('ARRIVED', 'IN_PROGRESS')
+                 THEN COALESCE(arrived_at, NOW()) ELSE arrived_at END,
+             arrived_lat = COALESCE($5, arrived_lat),
+             arrived_lng = COALESCE($6, arrived_lng),
+             arrived_distance_m = COALESCE($7, arrived_distance_m),
+             gps_anomaly_count = gps_anomaly_count + CASE WHEN $8 THEN 1 ELSE 0 END,
+             start_code_failed_attempts = CASE WHEN $4 = 'IN_PROGRESS' THEN 0
+                 ELSE start_code_failed_attempts END,
+             start_code_locked_until = CASE WHEN $4 = 'IN_PROGRESS' THEN NULL
+                 ELSE start_code_locked_until END,
+             mitra_location = CASE WHEN $4 = 'ON_THE_WAY' THEN mitra_location END,
+             mitra_located_at = CASE WHEN $4 = 'ON_THE_WAY' THEN mitra_located_at END,
              started_at = CASE WHEN $4 = 'IN_PROGRESS' THEN NOW() ELSE started_at END,
              work_done_at = CASE WHEN $4 = 'AWAITING_PAYMENT' THEN NOW() ELSE work_done_at END,
              updated_at = NOW()
@@ -897,11 +963,13 @@ pub async fn advance_order_status(
     .bind(mitra_id)
     .bind(from_status)
     .bind(to_status)
+    .bind(proof.lat)
+    .bind(proof.lng)
+    .bind(proof.distance_m)
+    .bind(proof.is_suspicious)
     .fetch_optional(&mut *tx)
     .await?
-    .ok_or_else(|| {
-        AppError::Conflict("Status order sudah berubah atau bukan tugas kamu.".to_owned())
-    })?;
+    .ok_or_else(|| AppError::Conflict("Status pekerjaan sudah berubah. Muat ulang.".to_owned()))?;
 
     trust_ops::insert_outbox_event_tx(
         &mut tx,
@@ -948,7 +1016,9 @@ pub async fn release_order(
     .fetch_optional(&mut *tx)
     .await?
     .ok_or_else(|| {
-        AppError::Conflict("Order tidak dapat dilepas pada status saat ini.".to_owned())
+        AppError::Conflict(
+            "Pekerjaan yang sudah di lokasi tidak bisa dilepas. Hubungi tim Mintol.".to_owned(),
+        )
     })?;
 
     sqlx::query(
@@ -1024,7 +1094,8 @@ pub async fn cancel_order_tx(
              mitra_located_at = NULL,
              updated_at = NOW()
          WHERE id = $1 AND status = $6
-           AND status IN ('SEARCHING', 'ASSIGNED', 'ON_THE_WAY', 'ARRIVED')
+           AND (status IN ('SEARCHING', 'ASSIGNED', 'ON_THE_WAY', 'ARRIVED')
+                OR (status = 'IN_PROGRESS' AND $5 = 'MITRA_SAFETY'))
          RETURNING {ORDER_COLUMNS}"
     );
     let row = sqlx::query_as::<_, OrderRow>(&sql)
@@ -1064,6 +1135,11 @@ pub async fn cancel_order_tx(
             "mitra_id": row.mitra_id,
             "cancelled_by": input.cancelled_by,
             "cancellation_fee_rp": input.fee_rp,
+            "held_compensation_rp": if input.safety_compensation_status == "HOLD" {
+                input.safety_compensation_rp
+            } else {
+                0
+            },
         }),
     )
     .await?;
@@ -1154,16 +1230,18 @@ pub async fn insert_order_photo(
     kind: &str,
     slot: &str,
     r2_key: &str,
+    media_id: Option<Uuid>,
 ) -> AppResult<OrderPhotoRow> {
     let row = sqlx::query_as::<_, OrderPhotoRow>(
-        "INSERT INTO orders_dispatch.order_photos (order_id, kind, slot, r2_key)
-         VALUES ($1, $2, $3, $4)
+        "INSERT INTO orders_dispatch.order_photos (order_id, kind, slot, r2_key, media_id)
+         VALUES ($1, $2, $3, $4, $5)
          RETURNING id, order_id, kind, slot, r2_key, media_id, ai_verdict, created_at",
     )
     .bind(order_id)
     .bind(kind)
     .bind(slot)
     .bind(r2_key)
+    .bind(media_id)
     .fetch_one(pool)
     .await?;
     Ok(row)
@@ -1191,6 +1269,7 @@ pub async fn insert_order_extra(
     description: &str,
     amount_rp: i64,
     photo_r2_key: Option<&str>,
+    photo_media_id: Option<Uuid>,
 ) -> AppResult<OrderExtraRow> {
     let mut tx = pool.begin().await?;
     let order = lock_order_tx(&mut tx, order_id).await?;
@@ -1198,12 +1277,13 @@ pub async fn insert_order_extra(
         return Err(AppError::Forbidden);
     }
     ensure_extras_open(&order)?;
-    // NOTE: penarikan mitra juga tercatat `DECLINED`, jadi ikut dihitung.
-    let proposed: i64 =
-        sqlx::query_scalar("SELECT COUNT(*) FROM orders_dispatch.order_extras WHERE order_id = $1")
-            .bind(order_id)
-            .fetch_one(&mut *tx)
-            .await?;
+    let proposed: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM orders_dispatch.order_extras
+         WHERE order_id = $1 AND status <> 'WITHDRAWN'",
+    )
+    .bind(order_id)
+    .fetch_one(&mut *tx)
+    .await?;
     if proposed >= MAX_EXTRAS_PER_ORDER {
         return Err(AppError::Conflict(format!(
             "Maksimal {MAX_EXTRAS_PER_ORDER} biaya tambahan per pesanan."
@@ -1211,14 +1291,15 @@ pub async fn insert_order_extra(
     }
 
     let extra = sqlx::query_as::<_, OrderExtraRow>(
-        "INSERT INTO orders_dispatch.order_extras (order_id, description, amount_rp, photo_r2_key, status)
-         VALUES ($1, $2, $3, $4, 'PENDING')
+        "INSERT INTO orders_dispatch.order_extras (order_id, description, amount_rp, photo_r2_key, photo_media_id, status)
+         VALUES ($1, $2, $3, $4, $5, 'PENDING')
          RETURNING id, order_id, description, amount_rp, photo_r2_key, photo_media_id, status, created_at",
     )
     .bind(order_id)
     .bind(description)
     .bind(amount_rp)
     .bind(photo_r2_key)
+    .bind(photo_media_id)
     .fetch_one(&mut *tx)
     .await?;
 
@@ -1247,7 +1328,7 @@ fn ensure_extras_open(order: &OrderRow) -> AppResult<()> {
         Ok(())
     } else {
         Err(AppError::Conflict(
-            "Biaya tambahan hanya dapat diproses saat mitra di lokasi atau sedang bekerja."
+            "Biaya tambahan diajukan setelah tiba di lokasi dan sebelum pekerjaan selesai."
                 .to_owned(),
         ))
     }
@@ -1555,12 +1636,12 @@ pub async fn list_offered_mitra_ids(pool: &PgPool, order_id: Uuid) -> AppResult<
     Ok(ids)
 }
 
-/// Mencatat kode mulai yang salah; setelah 5 kali salah kode dikunci 10 menit.
+/// Mencatat kode mulai yang salah; setelah 5 kali salah kode dikunci 5 menit.
 pub async fn record_start_code_failure(pool: &PgPool, order_id: Uuid) -> AppResult<()> {
     sqlx::query(
         "UPDATE orders_dispatch.orders
          SET start_code_locked_until = CASE WHEN start_code_failed_attempts >= 4
-                 THEN NOW() + INTERVAL '10 minutes' ELSE start_code_locked_until END,
+                 THEN NOW() + INTERVAL '5 minutes' ELSE start_code_locked_until END,
              start_code_failed_attempts = CASE WHEN start_code_failed_attempts >= 4
                  THEN 0 ELSE start_code_failed_attempts + 1 END
          WHERE id = $1",

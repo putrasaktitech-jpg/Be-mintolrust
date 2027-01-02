@@ -425,8 +425,8 @@ impl World {
     }
 
     async fn work(&self, job: &Job) {
-        for _ in 0..2 {
-            let (status, body) = self.advance(job, json!({})).await;
+        for body in [json!({}), json!({ "lat": -6.2442, "lng": 106.7989 })] {
+            let (status, body) = self.advance(job, body).await;
             assert_eq!(status, StatusCode::OK, "{body}");
         }
         self.photo(job, "BEFORE").await;
@@ -726,6 +726,8 @@ async fn cancelled_or_distant_orders_do_not_keep_money_locked(pool: PgPool) {
     w.sweep().await;
     w.assert_state(&later, "ASSIGNED", "WAITING").await;
     assert_eq!(w.bank(|b| b.balance), 500_000);
+    // Mitra baru hanya memegang satu pesanan sampai yang pertama selesai.
+    set_status(&w.pool, later.id, "COMPLETED").await;
 
     let job = w.order(&today_wib(), "ASAP").await;
     w.choose(&job, true).await;
@@ -903,4 +905,60 @@ async fn unlink_needs_pin_and_no_held_money(pool: PgPool) {
         .await;
     assert_eq!(done.1["next"], "DONE", "{done:?}");
     assert!(!w.wallet.summary(job.account).await.unwrap().linked);
+}
+
+async fn set_status(pool: &PgPool, order_id: Uuid, status: &str) {
+    sqlx::query("UPDATE orders_dispatch.orders SET status = $2 WHERE id = $1")
+        .bind(order_id)
+        .bind(status)
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+/// Ganti ongkos mitra yang berhenti demi keselamatan: sekali per 30 hari langsung dari dana
+/// tertahan, berikutnya diputuskan admin dan dana pelanggan dikembalikan utuh.
+#[sqlx::test(migrations = "../../../migrations")]
+#[ignore = "Memerlukan PostgreSQL Docker lokal aktif"]
+async fn safety_compensation_comes_from_the_hold_once_a_month(pool: PgPool) {
+    let w = World::new(pool).await;
+    let start_and_stop = async || {
+        let job = w.order(&today_wib(), "ASAP").await;
+        w.choose(&job, true).await;
+        w.accept(&job).await;
+        w.sweep().await;
+        assert_eq!(w.advance(&job, json!({})).await.0, StatusCode::OK);
+        let uri = format!("/v1/mitra/jobs/{}/safety-cancel", job.id);
+        let (status, body) = w.post(&uri, &job.mitra, json!({})).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        w.sweep().await;
+        w.sweep().await;
+        w.assert_state(&job, "CANCELLED", "DONE").await;
+        job
+    };
+    start_and_stop().await;
+    assert_eq!(w.bank(|b| (b.captured, b.balance)), (30_000, 470_000));
+    let second = start_and_stop().await;
+    assert_eq!(w.bank(|b| (b.captured, b.balance)), (30_000, 470_000));
+    let compensation = async |order_id: Uuid| -> String {
+        sqlx::query_scalar(
+            "SELECT safety_compensation_status FROM orders_dispatch.orders WHERE id = $1",
+        )
+        .bind(order_id)
+        .fetch_one(&w.pool)
+        .await
+        .unwrap()
+    };
+    assert_eq!(compensation(second.id).await, "REVIEW");
+    let (status, wallet) = call_json(
+        &w.app,
+        Method::GET,
+        "/v1/mitra/wallet",
+        Some(&second.mitra),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(wallet["available_balance_rp"], 30_000);
+    w.assert_books_healthy().await;
 }

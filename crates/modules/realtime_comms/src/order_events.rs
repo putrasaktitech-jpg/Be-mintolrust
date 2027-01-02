@@ -176,7 +176,7 @@ impl RealtimeService {
                     None => Ok(()),
                 }
             }
-            "ORDER_CANCELLED" => self.cancelled(story).await,
+            "ORDER_CANCELLED" => self.cancelled(payload, story).await,
             "EXTRA_PROPOSED" => {
                 let amount = Rupiah(payload["amount_rp"].as_i64().unwrap_or_default());
                 let what = clip(payload["description"].as_str().unwrap_or_default(), 60);
@@ -217,6 +217,18 @@ impl RealtimeService {
                 )
                 .await
             }
+            "PAYMENT_NUDGED" => {
+                let name = story.partner_name();
+                self.to_customer(
+                    story,
+                    &format!("{name} udah beres, tinggal bayar"),
+                    &format!(
+                        "Pekerjaan udah beres. Tagihannya {}, yuk bayar sekarang biar {name} langsung terima upahnya.",
+                        story.total()
+                    ),
+                )
+                .await
+            }
             "CUSTOMER_CONFIRMED_DONE" => {
                 self.to_partner(
                     story,
@@ -243,7 +255,7 @@ impl RealtimeService {
         }
     }
 
-    async fn cancelled(&self, story: &Story) -> AppResult<()> {
+    async fn cancelled(&self, payload: &Value, story: &Story) -> AppResult<()> {
         let order = &story.order;
         let reason = order.cancel_reason.as_deref().unwrap_or("tanpa alasan");
         let fee = Rupiah(order.cancellation_fee_rp);
@@ -261,10 +273,19 @@ impl RealtimeService {
                 self.to_partner(story, "Pesanan dibatalkan", &body).await
             }
             Some("MITRA_SAFETY") => {
+                let taken_rp = payload["held_compensation_rp"].as_i64().unwrap_or_default();
+                let fee_note = if taken_rp > 0 {
+                    format!(
+                        "Biaya kedatangan partner {} dipotong dari dana yang ditahan.",
+                        Rupiah(taken_rp)
+                    )
+                } else {
+                    "Kamu tidak dikenai biaya.".to_owned()
+                };
                 self.to_customer(
                     story,
                     &format!("Pesanan {} dibatalkan demi keamanan", order.code),
-                    "Partner merasa tidak aman melanjutkan pekerjaan. Kamu tidak dikenai biaya.",
+                    &clip(&format!("{reason}. {fee_note}"), BODY_MAX),
                 )
                 .await
             }

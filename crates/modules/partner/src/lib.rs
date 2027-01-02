@@ -6,6 +6,7 @@ pub mod pool;
 pub mod repo;
 pub mod routes;
 pub mod service;
+pub mod shift;
 
 pub use pool::{
     PartnerCard, PartnerNeed, PoolPartner, count_district_partners, is_category_served,

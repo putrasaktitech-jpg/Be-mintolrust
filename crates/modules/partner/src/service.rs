@@ -4,7 +4,7 @@ use adapters::{EkycProvider, EkycVerifyInput, ObjectStorage, normalize_bank_code
 use chrono::{DateTime, Duration, NaiveDate, Utc};
 use identity::{phone::normalize_indonesian_phone, verify_account_pin};
 use serde::{Deserialize, Serialize};
-use shared::{AppError, AppResult};
+use shared::{AppError, AppResult, LatLng};
 use sqlx::PgPool;
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -12,9 +12,9 @@ use uuid::Uuid;
 use crate::{
     kyc_crypto::{encrypt_nik_aes256_gcm, hash_nik, validate_nik_format},
     repo::{self, KrayoImportRow, MitraRow, WorkScheduleUpdate},
+    shift::set_shift,
 };
 
-pub const SELFIE_FRESH_HOURS: i64 = 12;
 pub const SKCK_RECEIPT_DUE_DAYS: i64 = 30;
 
 #[derive(Clone)]
@@ -435,22 +435,8 @@ impl PartnerService {
         is_online: bool,
         lat_lng: Option<(f64, f64)>,
     ) -> AppResult<MitraProfileDto> {
-        let mitra = require_mitra_by_account(&self.pool, account_id).await?;
-
-        if is_online {
-            if mitra.status != "ACTIVE" {
-                return Err(AppError::Forbidden);
-            }
-            let fresh_cutoff = Utc::now() - Duration::hours(SELFIE_FRESH_HOURS);
-            let selfie_fresh = mitra.last_selfie_at.is_some_and(|ts| ts >= fresh_cutoff);
-            if !selfie_fresh {
-                return Err(AppError::Conflict(
-                    "Silakan ambil swafoto kehadiran terbaru (<12 jam) sebelum online.".to_owned(),
-                ));
-            }
-        }
-
-        let updated = repo::set_online_status(&self.pool, mitra.id, is_online, lat_lng).await?;
+        let at = lat_lng.map(|(lat, lng)| LatLng { lat, lng });
+        let updated = set_shift(&self.pool, account_id, is_online, at).await?;
         Ok(to_mitra_dto(updated))
     }
 
@@ -545,7 +531,7 @@ pub async fn penalize_mitra_quality(pool: &PgPool, mitra_id: Uuid, delta: i32) -
 async fn require_mitra_by_account(pool: &PgPool, account_id: Uuid) -> AppResult<MitraRow> {
     repo::find_mitra_by_account_id(pool, account_id)
         .await?
-        .ok_or_else(|| AppError::NotFound("Profil mitra tidak ditemukan.".to_owned()))
+        .ok_or_else(|| AppError::NotFound("Data partner tidak ditemukan.".to_owned()))
 }
 
 fn normalize_gender(raw: &str) -> AppResult<&'static str> {

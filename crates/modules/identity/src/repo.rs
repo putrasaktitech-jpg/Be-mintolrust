@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use chrono::{DateTime, Duration, Utc};
 use sha2::{Digest, Sha256};
 use shared::{AppError, AppResult};
@@ -724,4 +726,13 @@ pub async fn ensure_superadmin(pool: &PgPool, raw_phone: &str) -> AppResult<()> 
     .execute(pool)
     .await?;
     Ok(())
+}
+
+pub async fn find_account_phones(pool: &PgPool, ids: &[Uuid]) -> AppResult<HashMap<Uuid, String>> {
+    let rows: Vec<(Uuid, String)> =
+        sqlx::query_as("SELECT id, phone_e164 FROM identity.accounts WHERE id = ANY($1)")
+            .bind(ids)
+            .fetch_all(pool)
+            .await?;
+    Ok(rows.into_iter().collect())
 }

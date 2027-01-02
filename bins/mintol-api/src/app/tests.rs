@@ -29,6 +29,7 @@ pub(super) struct Phone {
     pub pool: PgPool,
     number: String,
     partner_number: String,
+    stranger_number: String,
 }
 
 pub(super) struct Session {
@@ -45,7 +46,7 @@ fn random_number() -> String {
 }
 
 /// Server aplikasi lengkap dengan penyedia luar tiruan; nomor-nomor ini masuk dengan 123456.
-async fn build_api(pool: &PgPool, redis_url: String, numbers: [&str; 2]) -> AppApi {
+async fn build_api(pool: &PgPool, redis_url: String, numbers: [&str; 3]) -> AppApi {
     let client = redis::Client::open(redis_url).unwrap();
     let redis = redis::aio::ConnectionManager::new(client.clone())
         .await
@@ -106,14 +107,21 @@ impl Phone {
             .unwrap();
         crate::MIGRATOR.run(&pool).await.unwrap();
         let (number, partner_number) = (random_number(), random_number());
+        let stranger_number = random_number();
         let redis_url = config.redis_url.expect("REDIS_URL wajib ada");
-        let api = build_api(&pool, redis_url, [&number, &partner_number]).await;
+        let api = build_api(
+            &pool,
+            redis_url,
+            [&number, &partner_number, &stranger_number],
+        )
+        .await;
         Self {
             app: router(api.clone()).merge(link_router(api.clone())),
             api,
             pool,
             number,
             partner_number,
+            stranger_number,
         }
     }
 
@@ -125,6 +133,15 @@ impl Phone {
             pool: self.pool.clone(),
             number: self.partner_number.clone(),
             partner_number: self.number.clone(),
+            stranger_number: self.stranger_number.clone(),
+        }
+    }
+
+    /// HP orang lain lagi, dengan nomor ketiga.
+    pub fn stranger(&self) -> Self {
+        Self {
+            number: self.stranger_number.clone(),
+            ..self.other()
         }
     }
 

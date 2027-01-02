@@ -14,7 +14,7 @@ use chrono::{DateTime, Duration, Utc};
 use identity::{find_account_by_id, verify_account_pin};
 use orders_dispatch::{
     VisitSlot, choose_wallet, find_order_by_id, list_wallet_orders, repo::OrderRow,
-    set_wallet_status, visit_window_start,
+    set_wallet_status, transition_safety_compensation_tx, visit_window_start,
 };
 use rand::RngCore;
 use serde::{Deserialize, Serialize};
@@ -26,7 +26,7 @@ use uuid::Uuid;
 
 use crate::{
     repo::{self, PaymentInvoiceRow},
-    service::{LedgerService, amount_due},
+    service::{LedgerService, wallet_due},
     wallet_repo::{self, NewWalletHold, NewWalletLink, TokenUpdate, WalletHoldRow, WalletLinkRow},
 };
 
@@ -743,7 +743,7 @@ impl WalletService {
     async fn collect(&self, order: &OrderRow, now: DateTime<Utc>) -> AppResult<()> {
         let Some(invoice) = self.ledger.open_wallet_invoice(order.id).await? else {
             // Pelanggan yang sedang membayar lewat QRIS/VA ditunggu sampai tagihannya selesai.
-            if amount_due(order).is_none() && self.release_for(order.id).await? {
+            if wallet_due(order).is_none() && self.release_for(order.id).await? {
                 set_wallet_status(self.pool(), order.id, "DONE", None).await?;
             }
             return Ok(());
@@ -764,6 +764,10 @@ impl WalletService {
             // Pasti tidak terambil: buka lagi jalan bayar QRIS/VA dan kembalikan yang tertahan.
             Outcome::Short | Outcome::Refused => {
                 repo::mark_invoice_failed(self.pool(), invoice.id).await?;
+                // Mitra tidak ikut rugi karena DOKU: ganti ongkosnya diputuskan admin.
+                let mut tx = self.pool().begin().await?;
+                transition_safety_compensation_tx(&mut tx, order.id, "HOLD", "REVIEW").await?;
+                tx.commit().await?;
                 set_wallet_status(self.pool(), order.id, "FAILED", None).await?;
                 self.release_for(order.id).await?;
                 Ok(())

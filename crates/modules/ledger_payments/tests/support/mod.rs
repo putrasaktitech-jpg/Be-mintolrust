@@ -237,7 +237,7 @@ pub async fn seed_order_awaiting_payment(
     assert_eq!(st_acc, StatusCode::OK);
 
     // ASSIGNED -> ON_THE_WAY -> ARRIVED -> BEFORE PHOTO -> IN_PROGRESS -> AFTER PHOTO -> AWAITING_PAYMENT
-    for body in [json!({}), json!({})] {
+    for body in [json!({}), json!({ "lat": -6.2442, "lng": 106.7989 })] {
         let (st, _) = call_json(
             app,
             Method::POST,

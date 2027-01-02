@@ -445,6 +445,21 @@ pub async fn record_selfie(pool: &PgPool, mitra_id: Uuid, r2_key: &str) -> AppRe
     Ok(row)
 }
 
+/// Mitra yang berhenti menerima pesanan tidak dilacak lagi.
+pub async fn set_offline(pool: &PgPool, mitra_id: Uuid) -> AppResult<MitraRow> {
+    sqlx::query(
+        "UPDATE partner.mitras
+         SET is_online = FALSE, current_location = NULL, located_at = NULL, updated_at = NOW()
+         WHERE id = $1",
+    )
+    .bind(mitra_id)
+    .execute(pool)
+    .await?;
+    find_mitra_by_id(pool, mitra_id)
+        .await?
+        .ok_or_else(|| AppError::NotFound("Data partner tidak ditemukan.".to_owned()))
+}
+
 pub async fn set_online_status(
     pool: &PgPool,
     mitra_id: Uuid,

@@ -25,18 +25,20 @@ SEARCHING ──(accept_offer_atomic)──▶ ASSIGNED ──▶ ON_THE_WAY ─
   - Bila semua menolak atau waktunya habis, pesanan tidak langsung hangus: `needs_slot_at` terisi dan
     pelanggan diminta memilih jam lain. Tanpa jawaban, pesanan menjadi `EXPIRED`.
 - **Gate Progres & Foto**:
-  - `ARRIVED -> IN_PROGRESS`: wajib cocok `start_code_4digit` dan minimal 1 foto `BEFORE`.
-  - `IN_PROGRESS -> AWAITING_PAYMENT`: wajib minimal 1 foto `AFTER`.
+  - `ON_THE_WAY -> ARRIVED`: wajib mengirim `lat` dan `lng`, paling jauh 500 m dari alamat; `mocked: true` ditolak.
+  - `ARRIVED -> IN_PROGRESS`: wajib cocok `start_code_4digit`. Aplikasi juga boleh langsung dari `ON_THE_WAY`, karena kode pelanggan sudah membuktikan mitra ada di lokasi.
+  - `IN_PROGRESS -> AWAITING_PAYMENT`: wajib minimal 1 foto `BEFORE` dan 1 foto `AFTER`, kecuali jasa yang menyangkut orang.
 - **Extras & Pengecekan Awal**:
   - Pekerjaan tidak bisa diselesaikan selama masih ada `extras` berstatus `PENDING`.
-  - Nominal `extras` `Rp10.000` sampai `Rp20.000.000`, maksimal 10 pengajuan per pesanan; potongan `5%` dihitung dari jumlah semua `extras` yang disetujui; nominal `>= Rp100.000` wajib melampirkan `photo_r2_key`.
+  - Nominal `extras` `Rp10.000` sampai `Rp20.000.000`, maksimal 10 pengajuan per pesanan (yang ditarik tidak dihitung); potongan `5%` dihitung dari jumlah semua `extras` yang disetujui; nominal `>= Rp100.000` wajib melampirkan `photo_r2_key`.
   - Jasa tipe inspeksi/diagnosa membebaskan biaya pengecekan awal saat customer menyetujui `extras` perbaikan lanjutan; komisi `8%` atas biaya cek tetap dipotong dari upah mitra.
 - **Reschedule & Tunggakan**:
   - Maksimal **1x reschedule** sebelum mitra berstatus `ON_THE_WAY`. Mitra yang tidak bisa di jam baru dilepas
     tanpa penalti dan dicarikan penggantinya.
   - Customer tidak bisa membuat order baru bila ada order `AWAITING_PAYMENT`, denda belum lunas, atau sudah punya 5 order berjalan.
-  - `safety-cancel`: kompensasi `Rp30.000` ditanggung Mintol; yang pertama dalam 30 hari otomatis, berikutnya ditinjau admin.
-  - Kode mulai yang salah 5 kali mengunci percobaan selama 10 menit.
+  - `safety-cancel`: berlaku dari `ASSIGNED` sampai `IN_PROGRESS`. Bila mitra sudah berangkat dan uang pelanggan tertahan di DOKU Wallet, kompensasi maksimal `Rp30.000` diambil dari tahanan itu: sekali dalam 30 hari otomatis, berikutnya dana pelanggan dikembalikan dan admin memutuskan. Tanpa dana tertahan tidak ada kompensasi.
+  - Mitra baru memegang satu pesanan sampai yang pertama selesai, dan jadwalnya tidak boleh bentrok.
+  - Kode mulai yang salah 5 kali mengunci percobaan selama 5 menit.
   - Order yang dilepas atau tidak diterima mitra otomatis ditawarkan ke mitra lain.
   - Pembatalan saat `ON_THE_WAY` (> grace period 7 menit) atau `ARRIVED` mengenakan `cancellation_fee_rp` (`Rp10.000` / `Rp25.000`) dan memblokir pembuatan order baru hingga lunas. Seluruhnya untuk mitra.
   - Biaya batal pertama dibebaskan sekali, termasuk lewat `no-show`. Pembatalan yang memang gratis tidak memakai jatah itu.
@@ -68,7 +70,7 @@ SEARCHING ──(accept_offer_atomic)──▶ ASSIGNED ──▶ ON_THE_WAY ─
 | `POST` | `/v1/mitra/jobs/{id}/advance` | Memajukan status pekerjaan (`ASSIGNED -> ON_THE_WAY -> ARRIVED -> IN_PROGRESS -> AWAITING_PAYMENT`). |
 | `POST` | `/v1/mitra/jobs/{id}/release` | Melepas order kembali ke status `SEARCHING` sebelum pekerjaan dimulai (disertai penalti skor mutu). |
 | `POST` | `/v1/mitra/jobs/{id}/no-show` | Melaporkan customer tidak hadir setelah waktu tunggu minimal 10 menit sejak `ARRIVED`. |
-| `POST` | `/v1/mitra/jobs/{id}/safety-cancel` | Pembatalan darurat alasan keselamatan kerja. |
+| `POST` | `/v1/mitra/jobs/{id}/safety-cancel` | Pembatalan demi keselamatan; `reason` opsional: `UNSAFE_LOCATION` (bawaan), `GENDER_MISMATCH`, `HARASSMENT`. |
 | `POST` | `/v1/mitra/jobs/{id}/photos` | Mengunggah metadata foto kerja (`BEFORE`, `AFTER`, `EXTRA`, `WARRANTY`). |
 | `POST` | `/v1/mitra/jobs/{id}/extras` | Mengajukan biaya tambahan perbaikan/material ke customer. |
 | `POST` | `/v1/mitra/jobs/{id}/extras/{extra_id}/withdraw` | Menarik kembali biaya tambahan yang belum dijawab customer. |
@@ -92,3 +94,17 @@ Bentuk datanya sama dengan `krayo-api`. Pesanan orang lain dijawab `404`, sama d
 
 `POST orders/{id}/pay` selalu ditolak: pelunasan hanya berasal dari penyedia pembayaran.
 Halaman `/kunjungan/{id}` tidak memuat alamat, nomor telepon, maupun harga.
+
+### Aplikasi mitra (`/app/mitra/...`)
+Aturannya sama dengan `/v1/mitra/...` karena memakai fungsi yang sama (`orders_dispatch::partner_jobs`); hanya bentuk datanya mengikuti aplikasi.
+
+| Method | Path | Deskripsi |
+|---|---|---|
+| `POST` | `/app/mitra/online`, `/selfie`, `/location` | Mulai atau berhenti menerima pesanan, selfie 12 jam, posisi terakhir. |
+| `GET` | `/app/mitra/offers` | Tawaran dengan upah bersih, jarak, dan titik perkiraan; alamat persis baru dibuka setelah diterima. |
+| `POST` | `/app/mitra/offers/{id}/accept`, `/decline` | Menjawab tawaran. |
+| `GET` | `/app/mitra/jobs`, `/app/mitra/jobs/{id}` | Daftar (`before` untuk halaman berikutnya) dan detail beserta status bayar. |
+| `POST` | `/app/mitra/jobs/{id}/advance` | `to`, `code`, `lat`, `lng`, `mocked`. Selesai kerja dengan pilihan QRIS langsung menyiapkan kodenya. |
+| `POST` | `/app/mitra/jobs/{id}/location`, `/photos`, `/extras`, `/extras/{extra_id}/withdraw` | Selama pekerjaan berjalan. |
+| `POST` | `/app/mitra/jobs/{id}/qris`, `/remind-payment` | Menunggu bayar; pengingat paling sering tiap 10 menit. |
+| `POST` | `/app/mitra/jobs/{id}/release`, `/customer-absent`, `/safety-cancel`, `/customer-flag` | Pekerjaan tidak bisa dilanjutkan, atau pelanggan bermasalah. |

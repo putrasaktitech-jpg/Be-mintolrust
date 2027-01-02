@@ -272,12 +272,12 @@ async fn full_lifecycle_before_after_photos_start_code_and_extras() {
         Method::POST,
         &format!("/v1/mitra/jobs/{order_id}/advance"),
         Some(&mitra_tok),
-        Some(json!({})),
+        Some(json!({ "lat": -6.2261, "lng": 106.8510 })),
     )
     .await;
     assert_eq!(st_arr, StatusCode::OK);
 
-    // Kode 4 digit salah -> 400
+    // Kode 4 digit salah -> 409
     let (st_bad_code, _) = call_json(
         &app,
         Method::POST,
@@ -286,18 +286,7 @@ async fn full_lifecycle_before_after_photos_start_code_and_extras() {
         Some(json!({ "start_code_4digit": "9999" })),
     )
     .await;
-    assert_eq!(st_bad_code, StatusCode::BAD_REQUEST);
-
-    // Kode benar tapi belum upload foto BEFORE -> 409
-    let (st_no_before, _) = call_json(
-        &app,
-        Method::POST,
-        &format!("/v1/mitra/jobs/{order_id}/advance"),
-        Some(&mitra_tok),
-        Some(json!({ "start_code_4digit": start_code })),
-    )
-    .await;
-    assert_eq!(st_no_before, StatusCode::CONFLICT);
+    assert_eq!(st_bad_code, StatusCode::CONFLICT);
 
     // Upload BEFORE photo -> advance ke IN_PROGRESS sukses!
     let (st_pb, _) = call_json(
@@ -450,7 +439,7 @@ async fn inspection_service_waives_initial_check_fee_on_extra_approval() {
             Method::POST,
             &format!("/v1/mitra/jobs/{order_id}/advance"),
             Some(&mitra_tok),
-            Some(json!({})),
+            Some(json!({ "lat": -6.2442, "lng": 106.7989 })),
         )
         .await;
     }
@@ -598,7 +587,7 @@ async fn reschedule_once_and_cancellation_fee_arrears_block_new_orders() {
             Method::POST,
             &format!("/v1/mitra/jobs/{ord2_id}/advance"),
             Some(&mitra_tok),
-            Some(json!({})),
+            Some(json!({ "lat": -6.2442, "lng": 106.7989 })),
         )
         .await;
     }

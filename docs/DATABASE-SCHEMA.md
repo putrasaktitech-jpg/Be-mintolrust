@@ -26,6 +26,7 @@ Seluruh tabel PostgreSQL 16 + PostGIS di `migrations/` dipisahkan ke dalam **7 s
 | `0014_kemendagri_district_codes.sql` | `catalog_pricing` | `wilayah_districts.bps_code` menjadi `code` berisi kode Kemendagri, sama dengan alamat pelanggan. |
 | `0015_app_orders.sql` | `orders_dispatch`, `partner`, `trust_ops` | `orders` mendapat kontak, alamat lengkap, catatan, posisi mitra, dan `needs_slot_at`; titik peta boleh kosong. `mitras` mendapat tipe AC dan umur posisi. Tabel `capture_tokens` membuktikan foto diambil langsung dari kamera. |
 | `0016_app_aftercare.sql` | `orders_dispatch` | `warranty_claims.mitra_note`: jawaban mitra atas klaim garansi. |
+| `0017_mitra_jobs.sql` | `orders_dispatch`, `ledger_payments`, `partner` | `orders` mendapat bukti kedatangan, foto pelanggan tidak ada, dan status kompensasi `HOLD`; tagihan boleh bertujuan `SAFETY_COMPENSATION`; mitra menandai pelanggan sekali per pesanan; `mitras.suspend_reason` dan `retrained_at`. |
 
 ---
 

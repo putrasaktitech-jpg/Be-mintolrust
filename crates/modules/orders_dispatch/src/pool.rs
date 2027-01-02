@@ -29,7 +29,7 @@ const PREP_MINUTES: i64 = 15;
 /// Jeda minimal antara pekerjaan "paling cepat" dan jadwal berikutnya.
 const ASAP_CLEAR_HOURS: i32 = 2;
 /// Mitra menunggu di lokasi sampai lunas; setelah ini tim yang menangani tagihannya.
-const WAIT_PAYMENT_HOURS: i64 = 3;
+pub(crate) const WAIT_PAYMENT_HOURS: i64 = 3;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Candidate {

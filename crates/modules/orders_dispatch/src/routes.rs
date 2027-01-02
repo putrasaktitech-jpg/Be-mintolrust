@@ -9,13 +9,16 @@ use axum::{
 use chrono::NaiveDate;
 use identity::{AuthUser, JwtKeys};
 use serde::{Deserialize, Serialize};
-use shared::{AppResult, ErrorResponse};
+use shared::{AppResult, ErrorResponse, LatLng};
 use utoipa::{OpenApi, ToSchema};
 use uuid::Uuid;
 
-use crate::service::{
-    CreateOrderInput, CustomerOrderDto, MitraJobDto, OfferDto, OrderExtraDto, OrderPhotoDto,
-    OrdersService,
+use crate::{
+    partner_jobs::Advance,
+    service::{
+        CreateOrderInput, CustomerOrderDto, MitraJobDto, OfferDto, OrderExtraDto, OrderPhotoDto,
+        OrdersService,
+    },
 };
 
 #[derive(Clone)]
@@ -44,6 +47,19 @@ pub struct DeclineOfferBody {
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct AdvanceJobBody {
     pub start_code_4digit: Option<String>,
+    /// Posisi HP mitra; wajib saat menandai sudah tiba tanpa kode.
+    pub lat: Option<f64>,
+    pub lng: Option<f64>,
+    /// Android melaporkan lokasinya dari aplikasi GPS palsu.
+    #[serde(default)]
+    pub mocked: bool,
+}
+
+#[derive(Debug, Default, Deserialize, ToSchema)]
+pub struct SafetyCancelBody {
+    /// `GENDER_MISMATCH`, `UNSAFE_LOCATION` (bawaan), atau `HARASSMENT`.
+    pub reason: Option<String>,
+    pub note: Option<String>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -126,6 +142,7 @@ pub struct OrderMessageDto {
         DeclineOfferBody,
         AdvanceJobBody,
         ReleaseJobBody,
+        SafetyCancelBody,
         JobPhotoBody,
         ProposeExtraBody,
         RatingBody,
@@ -434,7 +451,16 @@ async fn advance_job(
 ) -> AppResult<Json<MitraJobDto>> {
     let job = state
         .service
-        .advance_mitra_job(user.account_id, id, body.start_code_4digit.as_deref())
+        .advance_mitra_job(
+            user.account_id,
+            id,
+            Advance {
+                code: body.start_code_4digit,
+                at: body.lat.zip(body.lng).map(|(lat, lng)| LatLng { lat, lng }),
+                is_mocked: body.mocked,
+                ..Advance::default()
+            },
+        )
         .await?;
     Ok(Json(job))
 }
@@ -486,16 +512,20 @@ async fn no_show_job(
     path = "/v1/mitra/jobs/{id}/safety-cancel",
     tag = "orders_mitra",
     params(("id" = Uuid, Path, description = "ID pekerjaan")),
+    request_body = SafetyCancelBody,
     responses((status = 200, description = "Pembatalan keamanan mitra dicatat", body = MitraJobDto))
 )]
 async fn safety_cancel_job(
     State(state): State<OrdersRouterState>,
     user: AuthUser,
     Path(id): Path<Uuid>,
+    body: Option<Json<SafetyCancelBody>>,
 ) -> AppResult<Json<MitraJobDto>> {
+    let body = body.map(|Json(body)| body).unwrap_or_default();
+    let reason = body.reason.as_deref().unwrap_or("UNSAFE_LOCATION");
     let job = state
         .service
-        .safety_cancel_mitra_job(user.account_id, id)
+        .safety_cancel_mitra_job(user.account_id, id, reason, body.note.as_deref())
         .await?;
     Ok(Json(job))
 }

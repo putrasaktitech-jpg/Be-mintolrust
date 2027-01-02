@@ -5,6 +5,7 @@ pub mod customer;
 pub mod details;
 pub mod dispatch;
 pub mod intake;
+pub mod partner_jobs;
 pub mod placement;
 pub mod pool;
 pub mod repo;

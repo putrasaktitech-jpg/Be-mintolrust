@@ -17,7 +17,7 @@ Modul `partner` (`crates/modules/partner/`) mengelola seluruh siklus teknisi Min
 | `POST /v1/mitra/work/payout-account` | Bearer JWT | Mengganti rekening pencairan (wajib verifikasi PIN lewat `identity::verify_account_pin` + mengunci `payout_cooldown_until = NOW() + 24 hours`). |
 | `GET /v1/mitra/qualifications` | Bearer JWT | Melihat daftar kualifikasi kategori dan kuota `audit_orders_left`. |
 | `POST /v1/mitra/selfie` | Bearer JWT | Mencatat swafoto kehadiran terbaru (`last_selfie_at = NOW()`). |
-| `POST /v1/mitra/online` | Bearer JWT | Mengubah status `is_online` beserta koordinat GPS PostGIS; wajib berstatus `ACTIVE` dan memiliki swafoto segar `< 12 jam`. |
+| `POST /v1/mitra/online` | Bearer JWT | Mengubah status `is_online` beserta koordinat GPS PostGIS; wajib berstatus `ACTIVE`, menyetujui S&K mitra terbaru, resi SKCK belum lewat tenggat, skor mutu minimal 60, dan swafoto segar `< 12 jam` (selain itu `403`). Saat offline posisinya dihapus. |
 
 ---
 

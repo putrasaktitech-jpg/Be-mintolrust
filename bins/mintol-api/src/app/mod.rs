@@ -9,6 +9,9 @@ mod config;
 mod documents;
 mod home;
 mod maps;
+#[cfg(test)]
+mod mitra_job_tests;
+mod mitra_jobs;
 mod notifications;
 #[cfg(test)]
 mod order_tests;
@@ -277,6 +280,7 @@ pub fn router(state: AppApi) -> Router {
         )
         .merge(order_routes())
         .merge(wallet_routes())
+        .merge(mitra_routes())
         .merge(shared_routes())
         .fallback(async || AppError::NotFound("Fitur ini belum tersedia.".to_owned()))
         .with_state(state)
@@ -350,6 +354,54 @@ fn wallet_routes() -> Router<AppApi> {
             post(payment::confirm_link),
         )
         .route("/customer/doku-wallet/unlink", post(payment::unlink))
+}
+
+fn mitra_routes() -> Router<AppApi> {
+    Router::new()
+        .route("/mitra/online", post(mitra_jobs::set_online))
+        .route("/mitra/selfie", post(mitra_jobs::save_selfie))
+        .route("/mitra/location", post(mitra_jobs::save_location))
+        .route("/mitra/offers", get(mitra_jobs::offers))
+        .route("/mitra/offers/{id}/accept", post(mitra_jobs::accept_offer))
+        .route(
+            "/mitra/offers/{id}/decline",
+            post(mitra_jobs::decline_offer),
+        )
+        .route("/mitra/jobs", get(mitra_jobs::list))
+        .route("/mitra/jobs/{id}", get(mitra_jobs::get))
+        .route("/mitra/jobs/{id}/advance", post(mitra_jobs::advance))
+        .route(
+            "/mitra/jobs/{id}/location",
+            post(mitra_jobs::share_location),
+        )
+        .route("/mitra/jobs/{id}/photos", post(mitra_jobs::add_photo))
+        .route("/mitra/jobs/{id}/extras", post(mitra_jobs::propose_extra))
+        .route(
+            "/mitra/jobs/{id}/extras/{extra_id}/withdraw",
+            post(mitra_jobs::withdraw_extra),
+        )
+        .route("/mitra/jobs/{id}/release", post(mitra_jobs::release))
+        .route(
+            "/mitra/jobs/{id}/customer-absent",
+            post(mitra_jobs::customer_absent),
+        )
+        .route(
+            "/mitra/jobs/{id}/safety-cancel",
+            post(mitra_jobs::safety_cancel),
+        )
+        .route(
+            "/mitra/jobs/{id}/customer-flag",
+            post(mitra_jobs::flag_customer),
+        )
+        .route(
+            "/mitra/jobs/{id}/remind-payment",
+            post(mitra_jobs::remind_payment),
+        )
+        .route("/mitra/jobs/{id}/qris", post(mitra_jobs::open_qris))
+        .route(
+            "/mitra/jobs/{id}/simulate-qris-paid",
+            post(mitra_jobs::simulate_paid),
+        )
 }
 
 /// Dipakai aplikasi pelanggan maupun mitra.

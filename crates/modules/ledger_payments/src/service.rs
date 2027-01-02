@@ -7,7 +7,7 @@ use adapters::{
 use chrono::{DateTime, Duration, NaiveDate, Utc};
 use orders_dispatch::{
     find_order_by_id, lock_order_tx, mark_cancellation_fee_paid_tx, mark_order_completed_tx,
-    mark_tip_paid_tx, repo::OrderRow,
+    mark_tip_paid_tx, repo::OrderRow, transition_safety_compensation_tx,
 };
 use partner::{get_mitra_id_for_account, get_verified_payout_bank};
 use serde::{Deserialize, Serialize};
@@ -33,6 +33,7 @@ pub const DEFAULT_MIN_PAYOUT_RP: i64 = 50_000;
 const REUSE_MIN_REMAINING_MINUTES: i64 = 2;
 const ORDER_PAYMENT: &str = "ORDER_PAYMENT";
 const CANCELLATION_FEE: &str = "CANCELLATION_FEE";
+const SAFETY_COMPENSATION: &str = "SAFETY_COMPENSATION";
 /// Dipakai hanya bila jasanya sudah dihapus dari katalog.
 const DEFAULT_WARRANTY_DAYS: i32 = 14;
 const TIP: &str = "TIP";
@@ -205,7 +206,7 @@ impl LedgerService {
     ) -> AppResult<Option<PaymentInvoiceRow>> {
         let mut tx = self.pool.begin().await?;
         let order = lock_order_tx(&mut tx, order_id).await?;
-        let Some((purpose, amount_rp)) = amount_due(&order) else {
+        let Some((purpose, amount_rp)) = wallet_due(&order) else {
             return Ok(None);
         };
         if let Some(existing) = repo::find_pending_invoice_tx(&mut tx, order.id, purpose).await? {
@@ -450,6 +451,9 @@ impl LedgerService {
         match invoice.purpose.as_str() {
             ORDER_PAYMENT => mark_order_completed_tx(&mut tx, &order, warranty_days).await?,
             TIP => mark_tip_paid_tx(&mut tx, order.id, paid_rp).await?,
+            SAFETY_COMPENSATION => {
+                transition_safety_compensation_tx(&mut tx, order.id, "HOLD", "POSTED").await?;
+            }
             _ => mark_cancellation_fee_paid_tx(&mut tx, order.id, paid_rp).await?,
         }
         if invoice.purpose != TIP {
@@ -600,6 +604,16 @@ pub(crate) fn amount_due(order: &OrderRow) -> Option<(&'static str, i64)> {
     .filter(|(_, amount_rp)| *amount_rp > 0)
 }
 
+/// Yang diambil dari dana tertahan di DOKU Wallet. Ganti ongkos mitra yang berhenti demi
+/// keselamatan hanya pernah diambil dari sini, tidak ditagihkan ke pelanggan.
+pub(crate) fn wallet_due(order: &OrderRow) -> Option<(&'static str, i64)> {
+    if order.safety_compensation_status == "HOLD" {
+        Some((SAFETY_COMPENSATION, order.safety_compensation_rp))
+    } else {
+        amount_due(order)
+    }
+}
+
 fn outstanding_fee(order: &OrderRow) -> i64 {
     if order.cancellation_fee_waived {
         0
@@ -630,6 +644,15 @@ fn plan_postings(
         (CANCELLATION_FEE, mitra_id) => Ok(PaymentPlan::Apply(build_cancellation_fee_postings(
             mitra_id, paid_rp,
         )?)),
+        (SAFETY_COMPENSATION, Some(mitra_id))
+            if order.safety_compensation_status == "HOLD"
+                && order.safety_compensation_rp == paid_rp =>
+        {
+            Ok(PaymentPlan::Apply(build_cancellation_fee_postings(
+                Some(mitra_id),
+                paid_rp,
+            )?))
+        }
         (TIP, Some(mitra_id)) => Ok(PaymentPlan::Apply(build_tip_payment_postings(
             mitra_id, paid_rp,
         )?)),

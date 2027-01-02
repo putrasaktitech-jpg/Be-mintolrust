@@ -2,9 +2,9 @@ use catalog_pricing::{
     CatalogService, PromoReservationInput, QuoteItemInput, QuoteRequestInput, find_services,
     get_active_service_meta, reserve_promo_tx,
 };
-use chrono::{DateTime, Duration, NaiveDate, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use identity::get_account_phone_hash;
-use partner::{get_mitra_id_for_account, penalize_mitra_quality};
+use partner::{get_mitra_id_for_account, shift::require_active_mitra};
 use rand::Rng;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -14,7 +14,8 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::{
-    dispatch::{category_of, find_replacement, need_of, top_up_offers},
+    dispatch::{category_of, need_of, top_up_offers},
+    partner_jobs::{self, AbsenceProof, Advance, NewExtra, NewPhoto},
     pool::can_keep_partner,
     repo::{
         self, ActiveOrderRow, CancelOrderUpdate, NewOrderInsert, OrderExtraRow, OrderOfferRow,
@@ -22,9 +23,7 @@ use crate::{
     },
     schedule::{compute_search_expiry, ensure_visit_bookable},
     state_machine::{
-        AUTO_SAFETY_COMPENSATIONS_PER_30_DAYS, EXTRAS_MAX_RP, EXTRAS_MIN_RP,
-        EXTRAS_PHOTO_REQUIRED_RP, MAX_ACTIVE_ORDERS_PER_CUSTOMER, NO_SHOW_WAIT_MINUTES,
-        OrderStatus, SAFETY_COMPENSATION_RP, VisitSlot, compute_customer_cancel_fee,
+        MAX_ACTIVE_ORDERS_PER_CUSTOMER, OrderStatus, VisitSlot, compute_customer_cancel_fee,
     },
 };
 
@@ -317,8 +316,8 @@ impl OrdersService {
         mitra_account_id: Uuid,
         offer_id: Uuid,
     ) -> AppResult<MitraJobDto> {
-        let mitra_id = get_mitra_id_for_account(&self.pool, mitra_account_id).await?;
-        let order = repo::accept_offer_atomic(&self.pool, offer_id, mitra_id).await?;
+        let mitra = require_active_mitra(&self.pool, mitra_account_id).await?;
+        let order = repo::accept_offer_atomic(&self.pool, offer_id, mitra.id).await?;
         Ok(to_mitra_dto(order))
     }
 
@@ -329,60 +328,24 @@ impl OrdersService {
         reason: Option<&str>,
     ) -> AppResult<()> {
         let mitra_id = get_mitra_id_for_account(&self.pool, mitra_account_id).await?;
-        repo::decline_offer(&self.pool, offer_id, mitra_id, reason).await
+        partner_jobs::decline(&self.pool, mitra_id, offer_id, reason).await?;
+        Ok(())
     }
 
+    /// Maju satu tahap; `step.to` diisi dari tahap sekarang.
     pub async fn advance_mitra_job(
         &self,
         mitra_account_id: Uuid,
         order_id: Uuid,
-        start_code: Option<&str>,
+        mut step: Advance,
     ) -> AppResult<MitraJobDto> {
         let mitra_id = get_mitra_id_for_account(&self.pool, mitra_account_id).await?;
-        let order = require_mitra_order(&self.pool, mitra_id, order_id).await?;
-        let current = OrderStatus::parse(&order.status)?;
-        let next = current.next_mitra_step()?;
-
-        if next == OrderStatus::InProgress {
-            if repo::is_start_code_locked(&self.pool, order.id).await? {
-                return Err(AppError::RateLimited);
-            }
-            let supplied = start_code.map(str::trim).unwrap_or("");
-            if supplied != order.start_code_4digit {
-                repo::record_start_code_failure(&self.pool, order.id).await?;
-                return Err(AppError::Validation(
-                    "Kode mulai 4 digit dari pelanggan tidak sesuai.".to_owned(),
-                ));
-            }
-            let before_count =
-                repo::count_order_photos_by_kind(&self.pool, order.id, "BEFORE").await?;
-            if before_count == 0 {
-                return Err(AppError::Conflict(
-                    "Unggah minimal 1 foto kondisi sebelum kerja sebelum memulai pekerjaan."
-                        .to_owned(),
-                ));
-            }
-        }
-
-        if next == OrderStatus::AwaitingPayment {
-            let after_count =
-                repo::count_order_photos_by_kind(&self.pool, order.id, "AFTER").await?;
-            if after_count == 0 {
-                return Err(AppError::Conflict(
-                    "Unggah minimal 1 foto hasil sesudah kerja sebelum menyelesaikan pekerjaan."
-                        .to_owned(),
-                ));
-            }
-        }
-
-        let updated = repo::advance_order_status(
-            &self.pool,
-            order_id,
-            mitra_id,
-            current.as_str(),
-            next.as_str(),
-        )
-        .await?;
+        let order = partner_jobs::find_job(&self.pool, mitra_id, order_id).await?;
+        step.to = OrderStatus::parse(&order.status)?
+            .next_mitra_step()?
+            .as_str()
+            .to_owned();
+        let updated = partner_jobs::advance(&self.pool, mitra_id, order_id, &step).await?;
         Ok(to_mitra_dto(updated))
     }
 
@@ -392,25 +355,8 @@ impl OrdersService {
         order_id: Uuid,
         reason: &str,
     ) -> AppResult<()> {
-        let trimmed = reason.trim();
-        if trimmed.is_empty() {
-            return Err(AppError::Validation(
-                "Alasan pelepasan pekerjaan wajib diisi.".to_owned(),
-            ));
-        }
         let mitra_id = get_mitra_id_for_account(&self.pool, mitra_account_id).await?;
-        let order = require_mitra_order(&self.pool, mitra_id, order_id).await?;
-        let expiry = compute_search_expiry(
-            order.visit_date,
-            VisitSlot::parse(&order.visit_slot)?,
-            &order.district_code,
-            Utc::now(),
-        )?;
-        repo::release_order(&self.pool, order_id, mitra_id, trimmed, expiry).await?;
-        // Penalti skor mutu -5 poin saat melepas order yang sudah diambil
-        penalize_mitra_quality(&self.pool, mitra_id, -5).await?;
-        find_replacement(&self.pool, order_id).await?;
-        Ok(())
+        partner_jobs::release(&self.pool, mitra_id, order_id, reason).await
     }
 
     pub async fn report_customer_no_show(
@@ -419,44 +365,8 @@ impl OrdersService {
         order_id: Uuid,
     ) -> AppResult<MitraJobDto> {
         let mitra_id = get_mitra_id_for_account(&self.pool, mitra_account_id).await?;
-        let order = require_mitra_order(&self.pool, mitra_id, order_id).await?;
-        if order.status != "ARRIVED" {
-            return Err(AppError::Conflict(
-                "Laporan pelanggan tidak di tempat hanya berlaku setelah status ARRIVED."
-                    .to_owned(),
-            ));
-        }
-
-        let arrived_at = order.arrived_at.ok_or_else(|| {
-            AppError::Internal("Timestamp arrived_at tidak ditemukan.".to_owned())
-        })?;
-        if (Utc::now() - arrived_at) < Duration::minutes(NO_SHOW_WAIT_MINUTES) {
-            return Err(AppError::Conflict(
-                "Tunggu minimal 10 menit di lokasi sebelum menandai pelanggan no-show.".to_owned(),
-            ));
-        }
-
-        let mut tx = self.pool.begin().await?;
-        repo::lock_customer_tx(&mut tx, order.customer_id).await?;
-        let locked = repo::lock_order_tx(&mut tx, order_id).await?;
-        ensure_job_owner(&locked, mitra_id)?;
-        let waiver = repo::cancel_waiver_available_tx(&mut tx, order.customer_id).await?;
-        let (fee, waived) = compute_customer_cancel_fee(&locked, waiver, Utc::now())?;
-        let updated = repo::cancel_order_tx(
-            &mut tx,
-            &CancelOrderUpdate {
-                order_id,
-                from_status: "ARRIVED".to_owned(),
-                cancelled_by: "MITRA_NO_SHOW".to_owned(),
-                reason: Some("Pelanggan tidak bisa ditemui di lokasi.".to_owned()),
-                fee_rp: fee.as_i64(),
-                waived,
-                safety_compensation_rp: 0,
-                safety_compensation_status: "NONE".to_owned(),
-            },
-        )
-        .await?;
-        tx.commit().await?;
+        let proof = AbsenceProof::default();
+        let updated = partner_jobs::customer_absent(&self.pool, mitra_id, order_id, proof).await?;
         Ok(to_mitra_dto(updated))
     }
 
@@ -464,45 +374,13 @@ impl OrdersService {
         &self,
         mitra_account_id: Uuid,
         order_id: Uuid,
+        reason: &str,
+        note: Option<&str>,
     ) -> AppResult<MitraJobDto> {
         let mitra_id = get_mitra_id_for_account(&self.pool, mitra_account_id).await?;
-        let mut tx = self.pool.begin().await?;
-        repo::lock_mitra_tx(&mut tx, mitra_id).await?;
-        let order = repo::lock_order_tx(&mut tx, order_id).await?;
-        ensure_job_owner(&order, mitra_id)?;
-        let compensation_rp = match order.status.as_str() {
-            "ARRIVED" | "ON_THE_WAY" => SAFETY_COMPENSATION_RP,
-            _ => {
-                return Err(AppError::Conflict(
-                    "Pembatalan keamanan hanya berlaku saat menuju lokasi atau sudah tiba."
-                        .to_owned(),
-                ));
-            }
-        };
-        // Mitra selalu boleh membatalkan demi keselamatan; yang dibatasi hanya kompensasi otomatis.
-        let recent = repo::count_recent_safety_cancels_tx(&mut tx, mitra_id).await?;
-        let compensation_status = if recent < AUTO_SAFETY_COMPENSATIONS_PER_30_DAYS {
-            "APPROVED"
-        } else {
-            "REVIEW"
-        };
-
-        let updated = repo::cancel_order_tx(
-            &mut tx,
-            &CancelOrderUpdate {
-                order_id,
-                from_status: order.status,
-                cancelled_by: "MITRA_SAFETY".to_owned(),
-                reason: None,
-                fee_rp: 0,
-                waived: true,
-                safety_compensation_rp: compensation_rp,
-                safety_compensation_status: compensation_status.to_owned(),
-            },
-        )
-        .await?;
-        tx.commit().await?;
-        Ok(to_mitra_dto(updated))
+        let cancelled =
+            partner_jobs::safety_cancel(&self.pool, mitra_id, order_id, reason, note).await?;
+        Ok(to_mitra_dto(cancelled.order))
     }
 
     pub async fn add_job_photo(
@@ -514,16 +392,9 @@ impl OrdersService {
         r2_key: &str,
     ) -> AppResult<OrderPhotoDto> {
         let mitra_id = get_mitra_id_for_account(&self.pool, mitra_account_id).await?;
-        let order = require_mitra_order(&self.pool, mitra_id, order_id).await?;
-        if !matches!(order.status.as_str(), "ARRIVED" | "IN_PROGRESS") {
-            return Err(AppError::Conflict(
-                "Foto pekerjaan hanya dapat diunggah saat berada di lokasi.".to_owned(),
-            ));
-        }
-
-        let norm_kind = match kind.trim().to_ascii_uppercase().as_str() {
-            "BEFORE" => "BEFORE",
-            "AFTER" => "AFTER",
+        let is_before = match kind.trim().to_ascii_uppercase().as_str() {
+            "BEFORE" => true,
+            "AFTER" => false,
             _ => {
                 return Err(AppError::Validation(
                     "Jenis foto pekerjaan harus BEFORE atau AFTER.".to_owned(),
@@ -534,10 +405,14 @@ impl OrdersService {
         if key.is_empty() {
             return Err(AppError::Validation("r2_key foto wajib diisi.".to_owned()));
         }
-
-        let photo =
-            repo::insert_order_photo(&self.pool, order_id, norm_kind, slot.trim(), key).await?;
-        Ok(to_photo_dto(photo))
+        let photo = NewPhoto {
+            is_before,
+            slot: Some(slot),
+            r2_key: key,
+            media_id: None,
+        };
+        let saved = partner_jobs::add_photo(&self.pool, mitra_id, order_id, photo).await?;
+        Ok(to_photo_dto(saved))
     }
 
     pub async fn propose_job_extra(
@@ -549,34 +424,14 @@ impl OrdersService {
         photo_r2_key: Option<&str>,
     ) -> AppResult<OrderExtraDto> {
         let mitra_id = get_mitra_id_for_account(&self.pool, mitra_account_id).await?;
-        let desc = description.trim();
-        if desc.is_empty() {
-            return Err(AppError::Validation(
-                "Keterangan biaya tambahan wajib diisi.".to_owned(),
-            ));
-        }
-        if amount_rp < EXTRAS_MIN_RP {
-            return Err(AppError::Validation(
-                "Biaya tambahan minimal Rp10.000.".to_owned(),
-            ));
-        }
-        if amount_rp > EXTRAS_MAX_RP {
-            return Err(AppError::Validation(
-                "Biaya tambahan maksimal Rp20.000.000.".to_owned(),
-            ));
-        }
-
-        let clean_photo = photo_r2_key.map(str::trim).filter(|s| !s.is_empty());
-        if amount_rp >= EXTRAS_PHOTO_REQUIRED_RP && clean_photo.is_none() {
-            return Err(AppError::Validation(
-                "Biaya tambahan >= Rp100.000 wajib melampirkan foto bukti.".to_owned(),
-            ));
-        }
-
-        let extra =
-            repo::insert_order_extra(&self.pool, order_id, mitra_id, desc, amount_rp, clean_photo)
-                .await?;
-        Ok(to_extra_dto(extra))
+        let extra = NewExtra {
+            description,
+            amount_rp,
+            r2_key: photo_r2_key,
+            media_id: None,
+        };
+        let saved = partner_jobs::propose_extra(&self.pool, mitra_id, order_id, extra).await?;
+        Ok(to_extra_dto(saved))
     }
 
     /// Mitra menarik kembali biaya tambahan yang belum dijawab pelanggan.
@@ -587,8 +442,7 @@ impl OrdersService {
         extra_id: Uuid,
     ) -> AppResult<OrderExtraDto> {
         let mitra_id = get_mitra_id_for_account(&self.pool, mitra_account_id).await?;
-        require_mitra_order(&self.pool, mitra_id, order_id).await?;
-        let extra = repo::decline_extra(&self.pool, order_id, extra_id, "WITHDRAWN").await?;
+        let extra = partner_jobs::withdraw_extra(&self.pool, mitra_id, order_id, extra_id).await?;
         Ok(to_extra_dto(extra))
     }
 
@@ -761,14 +615,6 @@ pub async fn move_visit(
     Ok(updated)
 }
 
-fn ensure_job_owner(order: &OrderRow, mitra_id: Uuid) -> AppResult<()> {
-    if order.mitra_id == Some(mitra_id) {
-        Ok(())
-    } else {
-        Err(AppError::Forbidden)
-    }
-}
-
 async fn require_customer_order(
     pool: &PgPool,
     customer_id: Uuid,
@@ -778,16 +624,6 @@ async fn require_customer_order(
         .await?
         .ok_or_else(|| AppError::NotFound("Pesanan tidak ditemukan.".to_owned()))?;
     if row.customer_id != customer_id {
-        return Err(AppError::Forbidden);
-    }
-    Ok(row)
-}
-
-async fn require_mitra_order(pool: &PgPool, mitra_id: Uuid, order_id: Uuid) -> AppResult<OrderRow> {
-    let row = repo::find_order_by_id(pool, order_id)
-        .await?
-        .ok_or_else(|| AppError::NotFound("Pekerjaan tidak ditemukan.".to_owned()))?;
-    if row.mitra_id != Some(mitra_id) {
         return Err(AppError::Forbidden);
     }
     Ok(row)

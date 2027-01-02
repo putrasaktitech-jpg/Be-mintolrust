@@ -350,7 +350,7 @@ async fn bank_account_change_requires_pin_and_enforces_24h_payout_cooldown() {
 #[tokio::test]
 #[ignore = "Memerlukan PostgreSQL Docker lokal aktif"]
 async fn selfie_fresh_required_before_going_online() {
-    let (app, _pool, jwt, _) = setup_app().await;
+    let (app, pool, jwt, _) = setup_app().await;
     let account_id = Uuid::new_v4();
     let mitra_tok = jwt.sign_access_token(account_id, "MITRA", "mitra").unwrap();
     let admin_tok = jwt
@@ -396,7 +396,14 @@ async fn selfie_fresh_required_before_going_online() {
         Some(json!({ "is_online": true, "lat": -6.2442, "lng": 106.7989 })),
     )
     .await;
-    assert_eq!(st_no_selfie, StatusCode::CONFLICT);
+    assert_eq!(st_no_selfie, StatusCode::FORBIDDEN);
+    // S&K versi lama tidak cukup untuk mulai menerima pesanan.
+    sqlx::query("UPDATE partner.mitras SET terms_version = $1 WHERE id = $2::uuid")
+        .bind(partner::shift::MITRA_TERMS_VERSION)
+        .bind(mitra_id)
+        .execute(&pool)
+        .await
+        .unwrap();
 
     // Upload swafoto segar lalu online -> 200 OK
     let (st_s, _) = call_json(

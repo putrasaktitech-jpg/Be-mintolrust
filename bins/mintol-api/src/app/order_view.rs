@@ -2,16 +2,22 @@
 
 use std::collections::{HashMap, HashSet};
 
-use catalog_pricing::{FeePart, ServiceInfo, fee_breakdown, find_services};
+use catalog_pricing::{
+    FeePart, ServiceInfo, fee_breakdown, find_services,
+    menu::{PartRange, ProofPhoto},
+};
 use chrono::{DateTime, Duration, NaiveDate, Utc};
+use identity::find_account_phones;
 use orders_dispatch::{
     VisitSlot,
     customer::{has_result_check, result_questions},
     details::{OrderDetails, RatingRow, WarrantyClaimRow, load_details},
     intake::{IntakeRecord, OrderItem, items_subtotal, order_intake, order_items},
+    partner_jobs::departs_from,
     pool::point,
-    repo::{OrderExtraRow, OrderPhotoRow, OrderRow},
+    repo::{OrderExtraRow, OrderOfferRow, OrderPhotoRow, OrderRow},
     schedule::zone_label,
+    state_machine::EXTRAS_COMMISSION_BPS,
 };
 use partner::{PartnerCard, list_partner_cards};
 use serde::Serialize;
@@ -282,11 +288,111 @@ pub struct CustomerOrderView {
     cancellation_fee_paid: i64,
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StandardView {
+    includes: Vec<String>,
+    excludes: Vec<String>,
+    /// Selalu kosong; versi aplikasi yang lama masih membacanya.
+    check_start: [String; 0],
+    check_finish: [String; 0],
+    photos_before: Vec<ProofPhoto>,
+    photos_after: Vec<ProofPhoto>,
+    parts: Vec<PartRange>,
+    tools: Vec<String>,
+    stop_when: Vec<String>,
+}
+
+#[derive(Serialize)]
+pub struct DistanceView {
+    pub km: f64,
+    pub minutes: i64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OfferView {
+    offer_id: Uuid,
+    expires_at: DateTime<Utc>,
+    wage: i64,
+    partner_commission: i64,
+    app_cut_percent: i64,
+    distance: Option<DistanceView>,
+    /// Alamat persisnya baru dibuka setelah tawaran diterima.
+    approx_location: Option<LatLng>,
+    #[serde(flatten)]
+    basics: Basics,
+    intake: Vec<IntakeView>,
+    standard: StandardView,
+    group: Option<()>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MitraJobView {
+    #[serde(flatten)]
+    basics: Basics,
+    #[serde(flatten)]
+    timeline: Timeline,
+    selfie_step: Option<()>,
+    identity_hold: bool,
+    stop_sequence: Option<()>,
+    wage: i64,
+    partner_commission: i64,
+    app_cut_percent: i64,
+    extras_cut_percent: i64,
+    service_fee: i64,
+    extras: Vec<ExtraView>,
+    depart_opens_at: Option<DateTime<Utc>>,
+    tip: i64,
+    rating_stars: Option<i32>,
+    rating_comment: Option<String>,
+    customer_name: String,
+    customer_phone: Option<String>,
+    cancel_reason: Option<String>,
+    cancelled_by: Option<String>,
+    address_line: String,
+    location: Option<LatLng>,
+    address_note: Option<String>,
+    access_note: Option<String>,
+    destination: Option<DestinationView>,
+    photos: JobPhotosView,
+    intake: Vec<IntakeView>,
+    standard: StandardView,
+    damage: Option<()>,
+    pub customer_flagged: bool,
+    group: Option<()>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub payment: Option<JobPaymentView>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct JobPaymentView {
+    pub state: &'static str,
+    pub bank_name: Option<&'static str>,
+    pub total: i64,
+    pub nudged_at: Option<DateTime<Utc>>,
+    pub payment_method: Option<String>,
+    pub simulated: bool,
+    pub qris: Option<JobQrisView>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct JobQrisView {
+    pub qr_string: Option<String>,
+    pub action_url: Option<String>,
+    pub expires_at: DateTime<Utc>,
+    pub amount: i64,
+}
+
 /// Pesanan beserta keterangan jasa dan mitranya, siap ditampilkan.
 pub struct OrderBook {
     pub orders: Vec<OrderDetails>,
     services: HashMap<String, ServiceInfo>,
     partners: HashMap<Uuid, PartnerCard>,
+    customer_phones: HashMap<Uuid, String>,
 }
 
 impl OrderBook {
@@ -305,7 +411,11 @@ impl OrderBook {
             .into_iter()
             .map(|p| (p.id, p))
             .collect();
+        let customer_ids: HashSet<Uuid> = orders.iter().map(|o| o.customer_id).collect();
+        let customer_phones =
+            find_account_phones(state.pool(), &Vec::from_iter(customer_ids)).await?;
         Ok(Self {
+            customer_phones,
             orders: load_details(state.pool(), orders).await?,
             services,
             partners,
@@ -496,6 +606,102 @@ impl OrderBook {
         }
     }
 
+    fn standard_view(&self, order: &OrderRow) -> StandardView {
+        let service = self.service(&order.service_code);
+        let details = service.map(|s| s.details.clone()).unwrap_or_default();
+        StandardView {
+            includes: details.includes,
+            excludes: details.excludes,
+            check_start: [],
+            check_finish: [],
+            photos_before: details.photos_before.into_iter().take(1).collect(),
+            photos_after: details.photos_after.into_iter().take(1).collect(),
+            parts: details.parts,
+            tools: details.tools,
+            stop_when: service.map_or_else(Vec::new, |s| s.stop_when.clone()),
+        }
+    }
+
+    pub fn offer_view(
+        &self,
+        state: &AppApi,
+        offer: &OrderOfferRow,
+        order: &OrderRow,
+        mitra_at: Option<LatLng>,
+    ) -> OfferView {
+        let home = point(order.lat, order.lng);
+        OfferView {
+            offer_id: offer.id,
+            expires_at: offer.expires_at,
+            wage: order.mitra_share_rp,
+            partner_commission: order.partner_commission_rp,
+            app_cut_percent: cut_percent(order),
+            distance: mitra_at.zip(home).map(|(at, home)| {
+                let km = at.distance_km(home);
+                DistanceView {
+                    km,
+                    minutes: eta_minutes(km),
+                }
+            }),
+            approx_location: home.map(LatLng::approximate),
+            basics: self.basics(order),
+            intake: intake_view(state, order_intake(order)),
+            standard: self.standard_view(order),
+            group: None,
+        }
+    }
+
+    pub fn mitra_view(&self, state: &AppApi, details: &OrderDetails) -> AppResult<MitraJobView> {
+        let order = &details.order;
+        let customer_phone = self
+            .customer_phones
+            .get(&order.customer_id)
+            .filter(|_| is_contact_open(details))
+            .map(|phone| app_phone(phone));
+        Ok(MitraJobView {
+            basics: self.basics(order),
+            timeline: timeline(order),
+            selfie_step: None,
+            identity_hold: false,
+            stop_sequence: None,
+            wage: order.mitra_share_rp,
+            partner_commission: (order.subtotal_rp + order.extras_total_rp - order.mitra_share_rp)
+                .max(0),
+            app_cut_percent: cut_percent(order),
+            extras_cut_percent: EXTRAS_COMMISSION_BPS / 100,
+            service_fee: service_fee(order),
+            extras: self.extras_view(state, details),
+            depart_opens_at: if order.status == "ASSIGNED" {
+                departs_from(order)?
+            } else {
+                None
+            },
+            tip: order.tip_paid_at.map_or(0, |_| order.tip_rp),
+            rating_stars: details.rating.as_ref().map(|r| r.stars),
+            rating_comment: details
+                .rating
+                .as_ref()
+                .map(|r| r.comment.clone())
+                .filter(|c| !c.is_empty()),
+            customer_name: order.contact_name.clone(),
+            customer_phone,
+            cancel_reason: order.cancel_reason.clone(),
+            cancelled_by: order.cancelled_by.clone(),
+            address_line: order.address_line.clone(),
+            location: point(order.lat, order.lng),
+            address_note: order.address_note.clone(),
+            access_note: order.access_note.clone(),
+            destination: destination_view(order),
+            photos: photos_view(state, &details.photos),
+            intake: intake_view(state, order_intake(order)),
+            standard: self.standard_view(order),
+            damage: None,
+            customer_flagged: false,
+            group: None,
+            payment: None,
+        })
+    }
+
     pub fn has_warranty(&self, order: &OrderRow) -> bool {
         self.service(&order.service_code)
             .is_some_and(|s| s.warranty_days > 0)
@@ -505,6 +711,15 @@ impl OrderBook {
 /// Harga jasa utama dalam subtotal; 0 bila biaya cek gugur karena perbaikan disetujui.
 pub fn service_fee(order: &OrderRow) -> i64 {
     order.subtotal_rp - items_subtotal(order)
+}
+
+/// Persen potongan dari harga jasa awal; potongan biaya tambahan punya persen sendiri.
+fn cut_percent(order: &OrderRow) -> i64 {
+    let base = order.price_per_unit_rp * i64::from(order.units) + items_subtotal(order);
+    if base <= 0 {
+        return 0;
+    }
+    (order.partner_commission_rp * 100 + base / 2) / base
 }
 
 pub fn gender_view(gender: Option<&str>) -> Option<&'static str> {

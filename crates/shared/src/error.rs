@@ -60,6 +60,15 @@ pub enum AppError {
 }
 
 impl AppError {
+    /// Penolakan 403 yang menjelaskan apa yang harus dilakukan pengguna.
+    pub fn blocked(message: impl Into<String>) -> Self {
+        Self::Coded {
+            status: StatusCode::FORBIDDEN,
+            code: "FORBIDDEN",
+            message: message.into(),
+        }
+    }
+
     #[must_use]
     pub const fn status_and_code(&self) -> (StatusCode, &'static str) {
         match self {

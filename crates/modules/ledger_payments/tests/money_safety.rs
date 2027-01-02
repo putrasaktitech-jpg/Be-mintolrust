@@ -240,7 +240,8 @@ impl World {
         if until == Until::OnTheWay {
             return job;
         }
-        self.advance(&job, json!({})).await;
+        self.advance(&job, json!({ "lat": -6.2442, "lng": 106.7989 }))
+            .await;
         if until == Until::Arrived {
             return job;
         }
@@ -906,42 +907,26 @@ async fn unpaid_orders_and_cancellation_fees_block_new_orders_and_overpaid_fee_i
 
 #[sqlx::test(migrations = "../../../migrations")]
 #[ignore = "Memerlukan PostgreSQL Docker lokal aktif"]
-async fn first_safety_compensation_is_automatic_and_the_next_needs_review(pool: PgPool) {
+async fn safety_cancel_without_held_money_costs_nobody(pool: PgPool) {
     let w = World::new(pool);
     let mitra = seed_mitra_with_bank(&w.pool, false).await;
-    let mut last = None;
-    for until in [Until::Arrived, Until::OnTheWay] {
-        let customer = w.customer().await;
-        let job = w.job(customer, mitra, "cuci-ac-split", None, until).await;
-        let (status, body) = w
-            .post(
-                &format!("/v1/mitra/jobs/{}/safety-cancel", job.id),
-                &job.mitra,
-                json!({}),
-            )
-            .await;
-        assert_eq!(status, StatusCode::OK, "{body}");
-        last = Some(job);
-    }
-    let job = last.unwrap();
-    assert_eq!(w.ledger.post_approved_compensations().await.unwrap(), 1);
+    let customer = w.customer().await;
+    let job = w
+        .job(customer, mitra, "cuci-ac-split", None, Until::Arrived)
+        .await;
+    let uri = format!("/v1/mitra/jobs/{}/safety-cancel", job.id);
+    let wrong_reason = json!({ "reason": "GENDER_MISMATCH" });
+    assert_eq!(
+        w.post(&uri, &job.mitra, wrong_reason).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    let (status, body) = w.post(&uri, &job.mitra, json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(w.ledger.post_approved_compensations().await.unwrap(), 0);
-    assert_eq!(w.wallet(&job).await, 30_000);
-
-    let (_, queue) = w.get("/v1/admin/safety-compensations", &w.admin).await;
-    assert_eq!(queue.as_array().unwrap().len(), 1);
-    let uri = format!("/v1/admin/safety-compensations/{}/review", job.id);
-    let approve = json!({ "approve": true });
-    assert_eq!(
-        w.post(&uri, &w.admin, approve.clone()).await.0,
-        StatusCode::NO_CONTENT
-    );
-    assert_eq!(
-        w.post(&uri, &w.admin, approve).await.0,
-        StatusCode::CONFLICT
-    );
-    assert_eq!(w.wallet(&job).await, 60_000);
-    assert_eq!(w.reconciliation().await["healthy"], true);
+    let row = w.order_row(job.id).await;
+    assert_eq!(row["safety_compensation_rp"], 0);
+    assert_eq!(row["cancellation_fee_rp"], 0);
+    assert_eq!(w.wallet(&job).await, 0);
 }
 
 #[sqlx::test(migrations = "../../../migrations")]
@@ -1035,14 +1020,12 @@ async fn start_code_locks_after_five_wrong_guesses(pool: PgPool) {
         let (status, _) = w
             .post(&uri, &job.mitra, json!({ "start_code_4digit": "xxxx" }))
             .await;
-        assert!(status.is_client_error());
-        assert_ne!(status, StatusCode::TOO_MANY_REQUESTS);
+        assert_eq!(status, StatusCode::CONFLICT);
     }
     let correct = json!({ "start_code_4digit": job.start_code });
-    assert_eq!(
-        w.post(&uri, &job.mitra, correct).await.0,
-        StatusCode::TOO_MANY_REQUESTS
-    );
+    let (status, body) = w.post(&uri, &job.mitra, correct).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert!(body["message"].as_str().unwrap().contains("Tunggu 5 menit"));
 }
 
 #[sqlx::test(migrations = "../../../migrations")]
