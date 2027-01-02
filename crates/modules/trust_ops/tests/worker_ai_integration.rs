@@ -140,8 +140,8 @@ async fn outbox_priority_queue_drains_critical_before_high_normal_low_and_checks
                 .await
                 .unwrap();
         }
-        // Tes lain di berkas ini berbagi antrean yang sama.
-        if !outcome.topic.starts_with("ORDER_") {
+        // Tes lain berbagi antrean yang sama; yang dinilai hanya urutan kiriman tes ini.
+        if outcome.topic == "AI_PROOF_CHECK" || outcome.topic.starts_with("TOPIC_") {
             processed_order.push(outcome.topic);
         }
     }

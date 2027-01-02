@@ -700,7 +700,22 @@ pub async fn get_account_phone_hash(
     .bind(account_id)
     .fetch_optional(db)
     .await?;
-    Ok(phone.map(|p| hex::encode(Sha256::digest(format!("mintol-promo:{p}")))))
+    Ok(phone.as_deref().map(hash_phone))
+}
+
+/// Sidik nomor E.164, untuk mencocokkan nomor tanpa menyimpannya.
+#[must_use]
+pub fn hash_phone(phone_e164: &str) -> String {
+    hex::encode(Sha256::digest(format!("mintol-promo:{phone_e164}")))
+}
+
+pub async fn find_account_names(pool: &PgPool, ids: &[Uuid]) -> AppResult<HashMap<Uuid, String>> {
+    let rows: Vec<(Uuid, String)> =
+        sqlx::query_as("SELECT id, name FROM identity.accounts WHERE id = ANY($1)")
+            .bind(ids)
+            .fetch_all(pool)
+            .await?;
+    Ok(rows.into_iter().collect())
 }
 
 pub async fn find_staff_account_by_phone(

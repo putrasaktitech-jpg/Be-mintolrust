@@ -14,6 +14,9 @@ mod chat;
 mod config;
 mod diagnosis;
 mod documents;
+mod groups;
+#[cfg(test)]
+mod groups_tests;
 mod home;
 mod legal;
 mod maps;
@@ -247,6 +250,8 @@ pub fn link_router(state: AppApi) -> Router {
         .route("/files/{id}", get(uploads::file))
         .route("/receipts/{id}", get(documents::receipt_page))
         .route("/kunjungan/{id}", get(documents::visit_page))
+        .route("/bareng/{code}", get(groups::invite_page))
+        .route("/bareng/{code}/claim", post(groups::claim_invite))
         .route("/legal/{document}", get(legal::page))
         .route("/sertifikat/{number}", get(mitra_skills::certificate_page))
         .with_state(state)
@@ -321,6 +326,7 @@ pub fn router(state: AppApi) -> Router {
         .merge(order_routes())
         .merge(care_routes())
         .merge(reward_routes())
+        .merge(group_routes())
         .merge(wallet_routes())
         .merge(mitra_routes())
         .merge(shared_routes())
@@ -346,6 +352,20 @@ fn care_routes() -> Router<AppApi> {
         .route("/customer/diagnosis/{id}/answer", post(diagnosis::answer))
         .route("/customer/diagnosis/{id}/notify", post(diagnosis::notify))
         .route("/customer/demands", post(diagnosis::demand))
+}
+
+fn group_routes() -> Router<AppApi> {
+    Router::new()
+        .route("/customer/groups", post(groups::create))
+        .route(
+            "/customer/groups/pending-invite",
+            get(groups::pending_invite),
+        )
+        .route("/customer/groups/{code}", get(groups::get))
+        .route(
+            "/customer/groups/orders/{id}/delegate-code",
+            patch(groups::delegate_code),
+        )
 }
 
 fn reward_routes() -> Router<AppApi> {

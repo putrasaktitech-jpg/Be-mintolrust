@@ -72,6 +72,22 @@ impl VisitOptions {
     }
 }
 
+/// Kunjungan yang dicarikan mitra: pesanannya sendiri dan rumah lain di grupnya bukan bentrokan.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SearchedVisit {
+    pub order_id: Option<Uuid>,
+    pub group_id: Option<Uuid>,
+}
+
+impl SearchedVisit {
+    const fn of_order(order_id: Option<Uuid>) -> Self {
+        Self {
+            order_id,
+            group_id: None,
+        }
+    }
+}
+
 /// Mitra yang cocok beserta pekerjaan yang sedang mereka pegang.
 struct Pool {
     partners: Vec<PoolPartner>,
@@ -96,7 +112,7 @@ impl PartnerJobRow {
 async fn load_pool(
     pool: &PgPool,
     need: &PartnerNeed<'_>,
-    except_order: Option<Uuid>,
+    visit: SearchedVisit,
     now: DateTime<Utc>,
 ) -> AppResult<Pool> {
     let mut partners = list_capable_partners(pool, need).await?;
@@ -111,7 +127,8 @@ async fn load_pool(
         .collect();
     let mut jobs = repo::list_partner_jobs(pool, &ids).await?;
     jobs.retain(|job| {
-        Some(job.order_id) != except_order
+        Some(job.order_id) != visit.order_id
+            && (visit.group_id.is_none() || job.group_id != visit.group_id)
             && (job.is_booked()
                 || job
                     .work_done_at
@@ -217,10 +234,10 @@ pub async fn list_candidates(
     need: &PartnerNeed<'_>,
     date: NaiveDate,
     slot: VisitSlot,
-    except_order: Option<Uuid>,
+    visit: SearchedVisit,
     now: DateTime<Utc>,
 ) -> AppResult<Vec<Candidate>> {
-    let partners = load_pool(pool, need, except_order, now).await?;
+    let partners = load_pool(pool, need, visit, now).await?;
     if slot == VisitSlot::Asap {
         return partners.ready(need, now);
     }
@@ -232,10 +249,11 @@ pub async fn list_candidates(
     }
     let able = rank(partners.free_at(date, slot, now), need, &day_load);
     // Mitra yang masih menimbang tawaran lain di jam yang sama hanya dipakai bila tidak ada lagi.
-    let reserved: HashSet<Uuid> = repo::list_reserved_mitras(pool, date, slot.as_str())
-        .await?
-        .into_iter()
-        .collect();
+    let reserved: HashSet<Uuid> =
+        repo::list_reserved_mitras(pool, date, slot.as_str(), visit.group_id)
+            .await?
+            .into_iter()
+            .collect();
     let free: Vec<Candidate> = able
         .iter()
         .filter(|c| !reserved.contains(&c.mitra_id))
@@ -251,7 +269,7 @@ pub async fn list_visit_options(
     except_order: Option<Uuid>,
     now: DateTime<Utc>,
 ) -> AppResult<VisitOptions> {
-    let partners = load_pool(pool, need, except_order, now).await?;
+    let partners = load_pool(pool, need, SearchedVisit::of_order(except_order), now).await?;
     let mut waiting = repo::list_waiting_visits(pool, regency_of(need.district_code)).await?;
     let codes: Vec<String> = waiting.iter().map(|w| w.service_code.clone()).collect();
     let services = find_services(pool, &codes).await?;
@@ -310,7 +328,7 @@ pub async fn can_keep_partner(
     slot: VisitSlot,
     now: DateTime<Utc>,
 ) -> AppResult<bool> {
-    let partners = load_pool(pool, need, Some(order_id), now).await?;
+    let partners = load_pool(pool, need, SearchedVisit::of_order(Some(order_id)), now).await?;
     Ok(partners
         .free_at(date, slot, now)
         .iter()
@@ -364,6 +382,7 @@ mod tests {
 
     fn job(mitra_id: Uuid, status: &str, date: NaiveDate, slot: &str) -> PartnerJobRow {
         PartnerJobRow {
+            group_id: None,
             order_id: Uuid::new_v4(),
             mitra_id,
             status: status.to_owned(),

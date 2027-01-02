@@ -11,7 +11,7 @@ use sqlx::{FromRow, PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
 use crate::{
-    calculator::{PROMO_MIN_NET_MARGIN_RP, QuoteBreakdown, promo_fee_floor},
+    calculator::{QuoteBreakdown, discount_room},
     promos::{PromoView, Voucher, find_voucher_tx, issue_voucher_tx},
     repo::MONTH_START_WIB,
 };
@@ -449,8 +449,7 @@ pub async fn take_points_tx(
     money: &QuoteBreakdown,
     now: DateTime<Utc>,
 ) -> AppResult<i64> {
-    let floor = promo_fee_floor(money.partner_commission, PROMO_MIN_NET_MARGIN_RP)?;
-    let room = money.app_fee.checked_sub(floor)?.as_i64();
+    let room = discount_room(money.app_fee, money.partner_commission)?;
     let points = lock_points_tx(tx, account_id)
         .await?
         .min(room)
@@ -588,7 +587,9 @@ pub struct Referral {
     claimed: bool,
 }
 
-pub(crate) fn readable_code() -> String {
+/// Kode 6 huruf untuk dibagikan, misalnya kode teman dan kode grup.
+#[must_use]
+pub fn readable_code() -> String {
     let mut rng = rand::rngs::OsRng;
     (0..6)
         .map(|_| char::from(CODE_ALPHABET[rng.gen_range(0..CODE_ALPHABET.len())]))

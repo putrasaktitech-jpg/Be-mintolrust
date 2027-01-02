@@ -15,6 +15,7 @@ use uuid::Uuid;
 
 use crate::{
     dispatch::{category_of, need_of, top_up_offers},
+    groups::list_joint_stops,
     partner_jobs::{self, AbsenceProof, Advance, NewExtra, NewPhoto},
     partner_quality::review_service,
     pool::can_keep_partner,
@@ -320,7 +321,11 @@ impl OrdersService {
     ) -> AppResult<MitraJobDto> {
         let mitra = require_active_mitra(&self.pool, mitra_account_id).await?;
         ensure_no_stuck_job(&self.pool, mitra.id).await?;
-        let order = repo::accept_offer_atomic(&self.pool, offer_id, mitra.id).await?;
+        let joint_stops = match repo::find_offered_order(&self.pool, offer_id, mitra.id).await? {
+            Some(order) => list_joint_stops(&self.pool, &order, mitra.id).await?,
+            None => Vec::new(),
+        };
+        let order = repo::accept_offer_atomic(&self.pool, offer_id, mitra.id, &joint_stops).await?;
         Ok(to_mitra_dto(order))
     }
 

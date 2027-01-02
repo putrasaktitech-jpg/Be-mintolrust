@@ -135,7 +135,7 @@ async fn customer_orders_follows_and_cancels() {
     let mut body = new_order(district);
     body["groupCode"] = json!("ABC123");
     let (status, _) = phone.call(Method::POST, ORDERS, access, body).await;
-    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(status, StatusCode::NOT_FOUND);
 
     let mut body = new_order(district);
     body["items"] = json!([{ "service": "bongkar", "acType": "SPLIT_WALL_0_5PK", "units": 1,

@@ -1,6 +1,6 @@
 # Kesiapan melayani aplikasi Mintol
 
-Aplikasi (`Krayo-app`) memanggil **161** alamat di bawah `/app/...`. Server ini melayani **135** di
+Aplikasi (`Krayo-app`) memanggil **161** alamat di bawah `/app/...`. Server ini melayani **138** di
 antaranya: pelanggan bisa memesan dan memantau; mitra bisa mendaftar, membuktikan keahlian, menerima
 dan mengerjakan pesanan, serta menarik saldo. Untuk mencoba aplikasi seutuhnya, pakai `krayo-api`. Dihitung dari kode kedua repo pada 2 Januari 2027.
 
@@ -37,11 +37,14 @@ maksimal Rp1.000.000, bantuan dengan balasan, dan laporan "yang datang orang lai
 tes integrasi. Tim perlu membuka antreannya setiap hari lewat `/v1/admin/...`, lihat
 [API-ORDERS.md](API-ORDERS.md). Ganti rugi masuk antrean refund dan ditransfer oleh tim, bukan otomatis.
 
-Yang ditolak dengan pesan jelas karena fiturnya belum ada: pesan bareng dan tip.
+Langganan rutin, catatan rumah, asisten, promo, poin, ajak teman, dan pesan bareng juga baru diuji lewat
+tes integrasi.
 
-## Belum dibuat, urut dari yang menghalangi pesanan
+## Yang tidak dilayani
 
-1. **Pertumbuhan:** pesan bareng.
+- **Tip** ditolak dengan pesan jelas, sama seperti `krayo-api` saat memakai DOKU sungguhan.
+- **Mintol Plus** dijawab "belum dijual".
+- **Saldo Mintol** (`/customer/wallet` dan isi saldonya): tidak dipanggil selama `walletEnabled` mati.
 
 Halaman `/legal/privasi`, `/legal/ketentuan`, `/legal/mitra`, dan `/legal/hapus-akun` dilayani server
 ini. Isinya disesuaikan dengan yang benar-benar dilakukan di sini (tanpa Saldo Mintol dan kartu), jadi
@@ -55,12 +58,13 @@ tidak perlu dipindahkan: Embedded Wallet DOKU tidak dipakai lewat jalur itu.
 Diputuskan pemilik 31 Desember 2026: `krayo-api` menjadi acuan angka, server ini tetap Rust.
 Harga jasa, biaya layanan, komisi, pesanan minimal, biaya tambahan, biaya batal, dan batas promo sudah sama.
 
-Yang masih beda, dikerjakan bersama bagiannya:
+Yang masih beda:
 
 - **Promo:** biaya DOKU selalu diperkirakan seperti VA (Rp4.995); `krayo-api` memakai tarif cara bayar yang
   dipilih, jadi potongan di jasa kecil bisa berbeda beberapa ribu rupiah.
 - **Tip:** `krayo-api` memakai pilihan Rp5.000, Rp10.000, Rp20.000; di sini bebas mulai Rp5.000.
-- **Pesanan kembar:** `krayo-api` menolak pesanan yang sama persis dua kali; di sini belum.
+- **Pesan bareng:** di sini mitra hanya otomatis memegang rumah yang jasanya memang bisa ia kerjakan;
+  `krayo-api` memberinya semua rumah di grup.
 
 ## Syarat pindah ke produksi
 

@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use crate::{
     partner_quality::review_offers,
-    pool::{Candidate, list_candidates, point},
+    pool::{Candidate, SearchedVisit, list_candidates, point},
     repo::{self, NewOffer, OrderRow},
     schedule::visit_window_start,
     state_machine::VisitSlot,
@@ -68,8 +68,14 @@ pub async fn top_up_offers(pool: &PgPool, order_id: Uuid) -> AppResult<usize> {
         return Ok(0);
     }
     let slot = VisitSlot::parse(&order.visit_slot)?;
-    let far_away = visit_window_start(order.visit_date, slot, &order.district_code)?
-        .is_some_and(|start| start - now > Duration::hours(ONE_BY_ONE_BEFORE_HOURS));
+    let searched = SearchedVisit {
+        order_id: Some(order_id),
+        group_id: order.group_id,
+    };
+    // Satu grup ditawarkan ke beberapa mitra sekaligus, karena banyak rumah yang menunggu.
+    let far_away = order.group_id.is_none()
+        && visit_window_start(order.visit_date, slot, &order.district_code)?
+            .is_some_and(|start| start - now > Duration::hours(ONE_BY_ONE_BEFORE_HOURS));
     let limit = if far_away { 1 } else { OFFER_FANOUT };
 
     let previous = repo::list_order_offers(pool, order_id).await?;
@@ -85,7 +91,7 @@ pub async fn top_up_offers(pool: &PgPool, order_id: Uuid) -> AppResult<usize> {
     let category = category_of(pool, &order.service_code).await?;
     let need = need_of(&order, &category);
     let mut candidates: Vec<Candidate> =
-        list_candidates(pool, &need, order.visit_date, slot, Some(order_id), now)
+        list_candidates(pool, &need, order.visit_date, slot, searched, now)
             .await?
             .into_iter()
             .filter(|c| !tried.contains(&c.mitra_id))

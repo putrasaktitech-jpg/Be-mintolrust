@@ -18,6 +18,7 @@ use uuid::Uuid;
 use crate::{
     discounts::{DiscountChoice, load_promo_account, promo_draft, take_discount_tx},
     dispatch::top_up_offers,
+    groups::{JoinRequest, find_group_by_code, join_tx, share_discount_tx},
     intake::{IntakeAnswer, IntakeRecord, OrderItem, check_intake, keep_valid_answers},
     pool::list_visit_options,
     repo::{self, ActiveOrderRow, NewOrderInsert, OrderRow},
@@ -87,6 +88,9 @@ pub struct PlaceOrder {
     /// Dibuat dari langganan rutin, bukan oleh pelanggan yang sedang membuka aplikasi.
     pub from_plan: bool,
     pub discount: DiscountChoice,
+    /// Kode pesan bareng; jadwalnya mengikuti grup.
+    pub group_code: Option<String>,
+    pub delegate_code_to_host: bool,
 }
 
 /// Harga satu kunjungan beserta keterangan jasa yang dipakai.
@@ -157,7 +161,14 @@ pub async fn place_order(
     }
     let now = Utc::now();
     let (today, _) = local_time(now, &place.district.code)?;
-    let (visit_date, visit_slot) = input.visit.unwrap_or((today, VisitSlot::Asap));
+    let group = match &input.group_code {
+        Some(code) => Some(find_group_by_code(pool, code).await?),
+        None => None,
+    };
+    let (visit_date, visit_slot) = match &group {
+        Some(group) => (group.visit_date, VisitSlot::parse(&group.visit_slot)?),
+        None => input.visit.unwrap_or((today, VisitSlot::Asap)),
+    };
     ensure_visit_bookable(visit_date, visit_slot, &place.district.code, now)?;
 
     let codes: Vec<&str> = services.keys().map(String::as_str).collect();
@@ -201,7 +212,7 @@ pub async fn place_order(
         gender: partner_gender.as_deref(),
         customer_id,
     };
-    if !input.from_plan {
+    if !input.from_plan && group.is_none() {
         ensure_visit_available(pool, &need, None, visit_date, visit_slot).await?;
     }
 
@@ -219,6 +230,20 @@ pub async fn place_order(
     let order_id = Uuid::new_v4();
     let mut tx = pool.begin().await?;
     ensure_new_visit_tx(&mut tx, customer_id, &visit).await?;
+    let units = quote.main.units + quote.items.iter().map(|i| i.units).sum::<i32>();
+    let joined = match &group {
+        Some(group) => {
+            let request = JoinRequest {
+                customer_id,
+                category: &service.category,
+                district_code: &place.district.code,
+                units,
+                location: input.location,
+            };
+            Some(join_tx(&mut tx, group.id, &request, now).await?)
+        }
+        None => None,
+    };
     let discount = take_discount_tx(
         &mut tx,
         &account,
@@ -230,13 +255,18 @@ pub async fn place_order(
     )
     .await?;
     let money = &quote.breakdown;
-    let order = repo::insert_order_with_outbox_tx(
+    let mut order = repo::insert_order_with_outbox_tx(
         &mut tx,
         &NewOrderInsert {
             id: order_id,
             code: generate_order_code(),
             customer_id,
-            preferred_mitra_id: input.preferred_mitra_id,
+            preferred_mitra_id: input
+                .preferred_mitra_id
+                .or(joined.as_ref().and_then(|j| j.mitra_id)),
+            group_id: group.as_ref().map(|g| g.id),
+            stop_sequence: joined.as_ref().map(|j| j.stop_sequence),
+            delegate_code_to_host: group.is_some() && input.delegate_code_to_host,
             service_code: quote.main.service.clone(),
             variant_code: quote.main.variant.clone(),
             units: quote.main.units,
@@ -285,6 +315,10 @@ pub async fn place_order(
         },
     )
     .await?;
+    if let Some(group) = &group {
+        share_discount_tx(&mut tx, group.id).await?;
+        order = repo::lock_order_tx(&mut tx, order.id).await?;
+    }
     tx.commit().await?;
 
     // Bila gagal di sini, `mintol-worker` mencari ulang mitra untuk pesanan ini.

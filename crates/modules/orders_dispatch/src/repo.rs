@@ -8,6 +8,7 @@ use sqlx::{FromRow, PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
 use crate::{
+    groups::lock_group_tx,
     pool::WAIT_PAYMENT_HOURS,
     state_machine::{MAX_EXTRAS_PER_ORDER, compute_totals_after_extra},
 };
@@ -33,6 +34,9 @@ pub struct OrderRow {
     pub discount_kind: Option<String>,
     pub discount_label: Option<String>,
     pub top_rated_first: bool,
+    pub group_id: Option<Uuid>,
+    pub stop_sequence: Option<i32>,
+    pub delegate_code_to_host: bool,
     pub extras_total_rp: i64,
     pub locked_total_rp: i64,
     pub mitra_share_rp: i64,
@@ -154,6 +158,9 @@ pub struct NewOrderInsert {
     pub discount_kind: Option<String>,
     pub discount_label: Option<String>,
     pub top_rated_first: bool,
+    pub group_id: Option<Uuid>,
+    pub stop_sequence: Option<i32>,
+    pub delegate_code_to_host: bool,
     pub locked_total_rp: i64,
     pub mitra_share_rp: i64,
     pub start_code_4digit: String,
@@ -183,7 +190,7 @@ pub(crate) const ORDER_COLUMNS: &str = "
            id, code, customer_id, mitra_id, preferred_mitra_id, service_code, variant_code,
            units, price_per_unit_rp, items_json, status, subtotal_rp, app_fee_rp,
            partner_commission_rp, promo_discount_rp, discount_kind, discount_label,
-           top_rated_first, extras_total_rp, locked_total_rp,
+           top_rated_first, group_id, stop_sequence, delegate_code_to_host, extras_total_rp, locked_total_rp,
            mitra_share_rp, cancellation_fee_rp, cancellation_fee_paid_rp, cancellation_fee_waived,
            safety_compensation_rp, safety_compensation_status, tip_rp, tip_paid_at, start_code_4digit, district_code,
            visit_date, visit_slot, rescheduled_at, search_expires_at, partner_gender,
@@ -348,7 +355,8 @@ pub async fn insert_order_with_outbox_tx(
             dest_location, visit_date, visit_slot, search_expires_at, partner_gender,
             recipient_relation, intake_json, contact_name, address_line, address_note,
             access_note, area_label, notes, payment_method, dest_address_note, dest_area_label,
-            discount_kind, discount_label, top_rated_first
+            discount_kind, discount_label, top_rated_first, group_id, stop_sequence,
+            delegate_code_to_host
         ) VALUES (
             $1, $2, $3, $4, $5, $6, $7,
             $8, $9, 'SEARCHING', $10, $11,
@@ -357,7 +365,7 @@ pub async fn insert_order_with_outbox_tx(
             ST_SetSRID(ST_MakePoint($22, $23), 4326)::geography, $24, $25, $26, $27,
             $28, $29, $30, $31, $32,
             $33, $34, $35, $36, $37, $38,
-            $39, $40, $41
+            $39, $40, $41, $42, $43, $44
         )
         RETURNING {ORDER_COLUMNS}"
     );
@@ -404,6 +412,9 @@ pub async fn insert_order_with_outbox_tx(
         .bind(&data.discount_kind)
         .bind(&data.discount_label)
         .bind(data.top_rated_first)
+        .bind(data.group_id)
+        .bind(data.stop_sequence)
+        .bind(data.delegate_code_to_host)
         .fetch_one(&mut **tx)
         .await?;
 
@@ -635,6 +646,7 @@ pub async fn list_searching_order_ids(pool: &PgPool) -> AppResult<Vec<Uuid>> {
 #[derive(Debug, Clone, FromRow)]
 pub struct PartnerJobRow {
     pub order_id: Uuid,
+    pub group_id: Option<Uuid>,
     pub mitra_id: Uuid,
     pub status: String,
     pub visit_date: NaiveDate,
@@ -645,7 +657,7 @@ pub struct PartnerJobRow {
 
 pub async fn list_partner_jobs(pool: &PgPool, mitra_ids: &[Uuid]) -> AppResult<Vec<PartnerJobRow>> {
     let rows = sqlx::query_as(
-        "SELECT id AS order_id, mitra_id, status, visit_date, visit_slot, work_done_at,
+        "SELECT id AS order_id, group_id, mitra_id, status, visit_date, visit_slot, work_done_at,
                 COALESCE(stuck_status = status, FALSE) AS is_stuck
          FROM orders_dispatch.orders
          WHERE mitra_id = ANY($1)
@@ -691,16 +703,19 @@ pub async fn list_reserved_mitras(
     pool: &PgPool,
     visit_date: NaiveDate,
     visit_slot: &str,
+    except_group: Option<Uuid>,
 ) -> AppResult<Vec<Uuid>> {
     let ids = sqlx::query_scalar(
         "SELECT f.mitra_id
          FROM orders_dispatch.order_offers f
          JOIN orders_dispatch.orders o ON o.id = f.order_id
          WHERE f.status = 'PENDING' AND f.expires_at > NOW()
-           AND o.status = 'SEARCHING' AND o.visit_date = $1 AND o.visit_slot = $2",
+           AND o.status = 'SEARCHING' AND o.visit_date = $1 AND o.visit_slot = $2
+           AND ($3::uuid IS NULL OR o.group_id IS DISTINCT FROM $3)",
     )
     .bind(visit_date)
     .bind(visit_slot)
+    .bind(except_group)
     .fetch_all(pool)
     .await?;
     Ok(ids)
@@ -782,19 +797,25 @@ pub async fn accept_offer_atomic(
     pool: &PgPool,
     offer_id: Uuid,
     mitra_id: Uuid,
+    joint_stops: &[Uuid],
 ) -> AppResult<OrderRow> {
     let mut tx = pool.begin().await?;
     // Kunci mitra lalu pesanan: dua tawaran yang diterima bersamaan oleh satu mitra ikut diperiksa
     // bentroknya, dan dua mitra yang berebut satu pesanan tidak saling menunggu.
     lock_mitra_tx(&mut tx, mitra_id).await?;
-    let order_id: Uuid = sqlx::query_scalar(
-        "SELECT order_id FROM orders_dispatch.order_offers WHERE id = $1 AND mitra_id = $2",
+    let (order_id, group_id): (Uuid, Option<Uuid>) = sqlx::query_as(
+        "SELECT o.id, o.group_id FROM orders_dispatch.order_offers f
+         JOIN orders_dispatch.orders o ON o.id = f.order_id
+         WHERE f.id = $1 AND f.mitra_id = $2",
     )
     .bind(offer_id)
     .bind(mitra_id)
     .fetch_optional(&mut *tx)
     .await?
     .ok_or_else(|| AppError::NotFound("Tawaran tidak ditemukan.".to_owned()))?;
+    if let Some(group_id) = group_id {
+        lock_group_tx(&mut tx, group_id).await?;
+    }
     let order = lock_order_tx(&mut tx, order_id).await?;
     ensure_mitra_is_free_tx(&mut tx, mitra_id, &order).await?;
 
@@ -823,30 +844,66 @@ pub async fn accept_offer_atomic(
             "Tawaran sudah tidak berlaku.".to_owned(),
         ));
     }
+    finish_assignment_tx(&mut tx, &updated, mitra_id).await?;
+    for stop_id in joint_stops {
+        let stop = sqlx::query_as::<_, OrderRow>(&format!(
+            "UPDATE orders_dispatch.orders
+             SET status = 'ASSIGNED', mitra_id = $2, assigned_at = NOW(), updated_at = NOW()
+             WHERE id = $1 AND group_id = $3 AND status = 'SEARCHING' AND needs_slot_at IS NULL
+             RETURNING {ORDER_COLUMNS}"
+        ))
+        .bind(stop_id)
+        .bind(mitra_id)
+        .bind(group_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some(stop) = stop else {
+            continue;
+        };
+        sqlx::query(
+            "UPDATE orders_dispatch.order_offers SET status = 'ACCEPTED', responded_at = NOW()
+             WHERE order_id = $1 AND mitra_id = $2 AND status = 'PENDING'",
+        )
+        .bind(stop.id)
+        .bind(mitra_id)
+        .execute(&mut *tx)
+        .await?;
+        finish_assignment_tx(&mut tx, &stop, mitra_id).await?;
+    }
+    tx.commit().await?;
+    Ok(updated)
+}
+
+/// Tawaran ke mitra lain ditutup dan kedua pihak dikabari.
+async fn finish_assignment_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    order: &OrderRow,
+    mitra_id: Uuid,
+) -> AppResult<()> {
     sqlx::query(
         "UPDATE orders_dispatch.order_offers
          SET status = 'SUPERSEDED', responded_at = NOW()
          WHERE order_id = $1 AND status = 'PENDING'",
     )
-    .bind(order_id)
-    .execute(&mut *tx)
+    .bind(order.id)
+    .execute(&mut **tx)
     .await?;
     trust_ops::insert_outbox_event_tx(
-        &mut tx,
+        tx,
         "ORDER_ASSIGNED",
         "CRITICAL",
         &serde_json::json!({
-            "order_id": updated.id,
-            "customer_id": updated.customer_id,
+            "order_id": order.id,
+            "customer_id": order.customer_id,
             "mitra_id": mitra_id,
         }),
     )
     .await?;
-    tx.commit().await?;
-    Ok(updated)
+    Ok(())
 }
 
 /// Mitra baru memegang satu pesanan sampai yang pertama selesai; jadwal yang sama tidak boleh dua.
+/// Rumah lain di grup pesan bareng yang sama tidak dihitung.
 async fn ensure_mitra_is_free_tx(
     tx: &mut Transaction<'_, Postgres>,
     mitra_id: Uuid,
@@ -856,13 +913,14 @@ async fn ensure_mitra_is_free_tx(
         "SELECT NOT EXISTS (SELECT 1 FROM orders_dispatch.orders
                             WHERE mitra_id = $1 AND status = 'COMPLETED')
             AND EXISTS (SELECT 1 FROM orders_dispatch.orders
-                        WHERE mitra_id = $1
+                        WHERE mitra_id = $1 AND ($3::uuid IS NULL OR group_id IS DISTINCT FROM $3)
                           AND (status IN ('ASSIGNED', 'ON_THE_WAY', 'ARRIVED', 'IN_PROGRESS')
                                OR (status = 'AWAITING_PAYMENT'
                                    AND work_done_at > NOW() - make_interval(hours => $2))))",
     )
     .bind(mitra_id)
     .bind(WAIT_PAYMENT_HOURS as i32)
+    .bind(order.group_id)
     .fetch_one(&mut **tx)
     .await?;
     if on_first_job {
@@ -874,7 +932,7 @@ async fn ensure_mitra_is_free_tx(
     let is_asap = order.visit_slot == "ASAP";
     let clash: Option<String> = sqlx::query_scalar(
         "SELECT code FROM orders_dispatch.orders
-         WHERE mitra_id = $1
+         WHERE mitra_id = $1 AND ($5::uuid IS NULL OR group_id IS DISTINCT FROM $5)
            AND CASE WHEN $2 THEN status IN ('ON_THE_WAY', 'ARRIVED', 'IN_PROGRESS')
                     ELSE status IN ('ASSIGNED', 'ON_THE_WAY', 'ARRIVED', 'IN_PROGRESS')
                          AND visit_date = $3 AND visit_slot = $4 END
@@ -884,6 +942,7 @@ async fn ensure_mitra_is_free_tx(
     .bind(is_asap)
     .bind(order.visit_date)
     .bind(&order.visit_slot)
+    .bind(order.group_id)
     .fetch_optional(&mut **tx)
     .await?;
     match clash {
@@ -1210,6 +1269,12 @@ pub async fn reschedule_order(pool: &PgPool, input: &RescheduleUpdate) -> AppRes
             "Jadwal hanya bisa diubah satu kali.".to_owned(),
         ));
     }
+    if is_own_change && order.group_id.is_some() {
+        return Err(AppError::Conflict(
+            "Jadwal pesan bareng tidak bisa diubah sendiri. Batalkan lalu pesan lagi bila perlu."
+                .to_owned(),
+        ));
+    }
     let search_again = order.status == "SEARCHING" || input.detach_partner;
     let row = sqlx::query_as::<_, OrderRow>(&format!(
         "UPDATE orders_dispatch.orders
@@ -1219,6 +1284,9 @@ pub async fn reschedule_order(pool: &PgPool, input: &RescheduleUpdate) -> AppRes
              visit_eve_reminded_at = NULL,
              depart_reminded_at = NULL,
              stuck_status = NULL,
+             group_id = NULL,
+             stop_sequence = NULL,
+             delegate_code_to_host = FALSE,
              rescheduled_at = CASE WHEN $4 THEN NOW() ELSE rescheduled_at END,
              search_expires_at = CASE WHEN $5 THEN $6 ELSE search_expires_at END,
              status = CASE WHEN $5 THEN 'SEARCHING' ELSE status END,
@@ -1844,4 +1912,22 @@ pub async fn list_average_stars(
     .fetch_all(pool)
     .await?;
     Ok(rows.into_iter().collect())
+}
+
+pub async fn find_offered_order(
+    pool: &PgPool,
+    offer_id: Uuid,
+    mitra_id: Uuid,
+) -> AppResult<Option<OrderRow>> {
+    let sql = format!(
+        "SELECT {ORDER_COLUMNS} FROM orders_dispatch.orders
+         WHERE id = (SELECT order_id FROM orders_dispatch.order_offers
+                     WHERE id = $1 AND mitra_id = $2)"
+    );
+    let order = sqlx::query_as(&sql)
+        .bind(offer_id)
+        .bind(mitra_id)
+        .fetch_optional(pool)
+        .await?;
+    Ok(order)
 }

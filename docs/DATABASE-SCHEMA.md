@@ -35,6 +35,7 @@ Seluruh tabel PostgreSQL 16 + PostGIS di `migrations/` dipisahkan ke dalam **7 s
 | `0023_retention.sql` | `trust_ops`, `partner` | Status berkas `DELETING` (menunggu dihapus dari penyimpanan) dan `mitras.closed_at`. |
 | `0024_home_care.sql` | `orders_dispatch`, `catalog_pricing` | `service_plans` (langganan rutin, satu aktif per jasa dan alamat), `home_items`, `customer_reminders`, `diagnosis_chats`, dan `service_demands` per kategori. |
 | `0025_promos_rewards.sql` | `catalog_pricing`, `orders_dispatch` | Syarat promo dan voucher pribadi di `promos`, `reward_accounts`, `reward_events`, `reward_phone_claims`; asal potongan pesanan di `orders.discount_kind`. |
+| `0026_service_groups.sql` | `orders_dispatch` | `service_groups` (pesan bareng) dan `group_pending_invites`; `orders.group_id`, `stop_sequence`, `delegate_code_to_host`. |
 
 ---
 

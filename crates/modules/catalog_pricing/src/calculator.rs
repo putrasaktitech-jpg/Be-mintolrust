@@ -166,6 +166,12 @@ pub(crate) fn promo_raw_discount(
     })
 }
 
+/// Bagian biaya layanan yang masih boleh dijadikan potongan, bisa 0.
+pub fn discount_room(app_fee: Rupiah, partner_commission: Rupiah) -> AppResult<i64> {
+    let floor = promo_fee_floor(partner_commission, PROMO_MIN_NET_MARGIN_RP)?;
+    Ok(app_fee.checked_sub(floor)?.as_i64().max(0))
+}
+
 /// Biaya layanan terkecil setelah potongan, dibulatkan ke atas ke kelipatan `APP_FEE_ROUND_TO_RP`.
 pub(crate) fn promo_fee_floor(
     partner_commission: Rupiah,

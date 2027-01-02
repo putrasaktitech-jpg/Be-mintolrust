@@ -7,6 +7,7 @@ pub mod damage;
 pub mod details;
 pub mod discounts;
 pub mod dispatch;
+pub mod groups;
 pub mod impostor;
 pub mod intake;
 mod notices;

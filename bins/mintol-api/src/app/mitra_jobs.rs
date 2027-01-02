@@ -8,6 +8,7 @@ use axum::{
 };
 use chrono::{DateTime, Utc};
 use orders_dispatch::{
+    groups::list_joint_stops,
     partner_jobs::{self, AbsenceProof, Advance, NewExtra, NewPhoto},
     partner_quality::refresh_quality,
     repo::{self, OrderRow},
@@ -136,14 +137,15 @@ pub async fn offers(State(state): State<AppApi>, mitra: Mitra) -> AppResult<Json
     let book = OrderBook::load(&state, repo::find_orders(pool, &ids).await?).await?;
     let orders: HashMap<Uuid, &OrderRow> =
         book.orders.iter().map(|d| (d.order.id, &d.order)).collect();
-    let views = offers
-        .iter()
-        .filter_map(|offer| {
-            orders
-                .get(&offer.order_id)
-                .map(|order| book.offer_view(&state, offer, order, at))
-        })
-        .collect();
+    let mut views = Vec::with_capacity(offers.len());
+    for offer in &offers {
+        let Some(order) = orders.get(&offer.order_id) else {
+            continue;
+        };
+        let mut stops = list_joint_stops(pool, order, mitra_id).await?;
+        stops.push(order.id);
+        views.push(book.offer_view(&state, offer, order, at, &stops)?);
+    }
     Ok(Json(views))
 }
 

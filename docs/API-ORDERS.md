@@ -164,3 +164,22 @@ Yang macet dan menunggak tampil di `GET /v1/admin/stuck-orders` (SUPERADMIN, OPS
 `mintol-worker` memeriksa sejam sekali: pesanan langganan dibuat 3 hari sebelum jadwal, pengingat
 servis dan sapaan 45 hari dikirim jam 09.00–19.00 WIB. Jasa yang sama diingatkan paling sering 30 hari
 sekali, semua jasa 7 hari sekali, dan tidak dikirim selama ada pesanan berjalan atau langganan aktif.
+
+### Pesan bareng
+
+Tetangga memesan sendiri-sendiri dengan `groupCode` yang sama: satu jadwal, satu mitra, bayar
+masing-masing. Maksimal 4 rumah atau 6 unit, satu kecamatan dan kategori, dalam 100 m (gedung) atau
+300 m (cluster) dari titik grup, dan bergabung paling lambat 2 jam sebelum kunjungan.
+
+| Path | Fungsi |
+|---|---|
+| `POST /app/customer/groups`, `GET /app/customer/groups/{code}` | Buat dan lihat lobi grup |
+| `PATCH /app/customer/groups/orders/{id}/delegate-code` | Izinkan pembuat grup melihat kode mulai |
+| `GET /app/customer/groups/pending-invite` | Undangan yang menunggu nomor ini, sekali buka |
+| `GET /bareng/{code}`, `POST /bareng/{code}/claim` | Halaman undangan di peramban |
+
+Potongan biaya layanan 25%, 35%, dan 45% untuk 2, 3, dan 4 rumah, dihitung ulang setiap ada yang
+bergabung untuk pesanan yang belum ditagih. Hanya menggantikan promo atau poin bila lebih besar. Mitra
+yang menerima satu rumah langsung memegang rumah lain yang masih mencari dan bisa ia kerjakan. Jadwal
+grup tidak bisa diubah sendiri; bila mitranya tidak ada dan pelanggan memilih jam lain, pesanannya
+keluar dari grup.

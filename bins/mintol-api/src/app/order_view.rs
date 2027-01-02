@@ -13,6 +13,7 @@ use orders_dispatch::{
     customer::{has_result_check, result_questions},
     damage::DamageRow,
     details::{OrderDetails, RatingRow, WarrantyClaimRow, load_details},
+    groups::{Group, load_groups},
     intake::{IntakeRecord, OrderItem, items_subtotal, order_intake, order_items},
     partner_jobs::departs_from,
     pool::point,
@@ -25,7 +26,10 @@ use serde::Serialize;
 use shared::{AppResult, LatLng, eta_minutes};
 use uuid::Uuid;
 
-use super::AppApi;
+use super::{
+    AppApi,
+    groups::{GroupView, PartnerGroupView, category_names, group_view, partner_group_view},
+};
 
 /// Posisi mitra lebih tua dari ini dianggap basi (aplikasi tertutup atau tanpa sinyal).
 const TRACKING_FRESH_MINUTES: i64 = 10;
@@ -273,7 +277,8 @@ pub struct CustomerOrderView {
     points_used: i64,
     level_discount: i64,
     group_discount: i64,
-    group: Option<()>,
+    group: Option<GroupView>,
+    delegate_code_to_host: bool,
     start_code: Option<String>,
     tip_amount: i64,
     tips_enabled: bool,
@@ -326,7 +331,7 @@ pub struct OfferView {
     basics: Basics,
     intake: Vec<IntakeView>,
     standard: StandardView,
-    group: Option<()>,
+    group: Option<PartnerGroupView>,
 }
 
 #[derive(Serialize)]
@@ -338,7 +343,7 @@ pub struct MitraJobView {
     timeline: Timeline,
     selfie_step: Option<()>,
     identity_hold: bool,
-    stop_sequence: Option<()>,
+    stop_sequence: Option<i32>,
     wage: i64,
     partner_commission: i64,
     app_cut_percent: i64,
@@ -363,7 +368,7 @@ pub struct MitraJobView {
     standard: StandardView,
     damage: Option<DamageView>,
     pub customer_flagged: bool,
-    group: Option<()>,
+    group: Option<PartnerGroupView>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub payment: Option<JobPaymentView>,
 }
@@ -389,18 +394,28 @@ pub struct JobQrisView {
     pub amount: i64,
 }
 
+/// Keterangan jasa dan nama kategori untuk menyusun lobi pesan bareng.
+pub struct GroupNames {
+    pub services: HashMap<String, ServiceInfo>,
+    pub categories: HashMap<String, String>,
+}
+
 /// Pesanan beserta keterangan jasa dan mitranya, siap ditampilkan.
 pub struct OrderBook {
     pub orders: Vec<OrderDetails>,
-    services: HashMap<String, ServiceInfo>,
+    names: GroupNames,
+    groups: HashMap<Uuid, Group>,
     partners: HashMap<Uuid, PartnerCard>,
     customer_phones: HashMap<Uuid, String>,
 }
 
 impl OrderBook {
     pub async fn load(state: &AppApi, orders: Vec<OrderRow>) -> AppResult<Self> {
+        let group_ids: HashSet<Uuid> = orders.iter().filter_map(|o| o.group_id).collect();
+        let groups = load_groups(state.pool(), &Vec::from_iter(group_ids)).await?;
         let codes: HashSet<String> = orders
             .iter()
+            .chain(groups.values().flat_map(|g| &g.orders))
             .flat_map(|o| {
                 std::iter::once(o.service_code.clone())
                     .chain(order_items(o).into_iter().map(|i| i.line.service))
@@ -419,13 +434,25 @@ impl OrderBook {
         Ok(Self {
             customer_phones,
             orders: load_details(state.pool(), orders).await?,
-            services,
+            names: GroupNames {
+                services,
+                categories: if groups.is_empty() {
+                    HashMap::new()
+                } else {
+                    category_names(state).await?
+                },
+            },
+            groups,
             partners,
         })
     }
 
+    fn group_of(&self, order: &OrderRow) -> Option<&Group> {
+        self.groups.get(&order.group_id?)
+    }
+
     pub fn service(&self, code: &str) -> Option<&ServiceInfo> {
-        self.services.get(code)
+        self.names.services.get(code)
     }
 
     pub fn partner(&self, order: &OrderRow) -> Option<&PartnerCard> {
@@ -532,7 +559,11 @@ impl OrderBook {
             .collect()
     }
 
-    pub fn customer_view(&self, state: &AppApi, details: &OrderDetails) -> CustomerOrderView {
+    pub fn customer_view(
+        &self,
+        state: &AppApi,
+        details: &OrderDetails,
+    ) -> AppResult<CustomerOrderView> {
         let now = Utc::now();
         let order = &details.order;
         let service = self.service(&order.service_code);
@@ -542,7 +573,7 @@ impl OrderBook {
             None if kind != "PROMO" => 0,
             _ => order.promo_discount_rp,
         };
-        CustomerOrderView {
+        Ok(CustomerOrderView {
             basics: self.basics(order),
             timeline: timeline(order),
             location: point(order.lat, order.lng),
@@ -566,7 +597,7 @@ impl OrderBook {
             cancel_reason: order.cancel_reason.clone(),
             cancelled_by: order.cancelled_by.clone(),
             replaced_mitra_at: details.released_at,
-            can_reschedule: order.rescheduled_at.is_none(),
+            can_reschedule: order.rescheduled_at.is_none() && order.group_id.is_none(),
             pay_with_wallet: order.wallet_status != "NONE",
             wallet_hold_amount: (order.wallet_status == "HELD").then_some(order.locked_total_rp),
             wallet_hold_status: match order.wallet_status.as_str() {
@@ -585,7 +616,11 @@ impl OrderBook {
             points_used: discount("POINTS"),
             level_discount: 0,
             group_discount: discount("GROUP"),
-            group: None,
+            group: self
+                .group_of(order)
+                .map(|g| group_view(&self.names, g, Some(order.customer_id)))
+                .transpose()?,
+            delegate_code_to_host: order.delegate_code_to_host,
             start_code: is_before_start(&order.status).then(|| order.start_code_4digit.clone()),
             tip_amount: order.tip_paid_at.map_or(0, |_| order.tip_rp),
             tips_enabled: false,
@@ -615,7 +650,7 @@ impl OrderBook {
             cancellation: None,
             cancellation_fee: order.cancellation_fee_rp,
             cancellation_fee_paid: order.cancellation_fee_paid_rp,
-        }
+        })
     }
 
     fn standard_view(&self, order: &OrderRow) -> StandardView {
@@ -640,9 +675,10 @@ impl OrderBook {
         offer: &OrderOfferRow,
         order: &OrderRow,
         mitra_at: Option<LatLng>,
-    ) -> OfferView {
+        joint_stops: &[Uuid],
+    ) -> AppResult<OfferView> {
         let home = point(order.lat, order.lng);
-        OfferView {
+        Ok(OfferView {
             offer_id: offer.id,
             expires_at: offer.expires_at,
             wage: order.mitra_share_rp,
@@ -659,8 +695,11 @@ impl OrderBook {
             basics: self.basics(order),
             intake: intake_view(state, order_intake(order)),
             standard: self.standard_view(order),
-            group: None,
-        }
+            group: self
+                .group_of(order)
+                .map(|g| partner_group_view(&self.names, g, None, joint_stops))
+                .transpose()?,
+        })
     }
 
     pub fn mitra_view(&self, state: &AppApi, details: &OrderDetails) -> AppResult<MitraJobView> {
@@ -675,7 +714,7 @@ impl OrderBook {
             timeline: timeline(order),
             selfie_step: None,
             identity_hold: false,
-            stop_sequence: None,
+            stop_sequence: order.stop_sequence,
             wage: order.mitra_share_rp,
             partner_commission: (order.subtotal_rp + order.extras_total_rp - order.mitra_share_rp)
                 .max(0),
@@ -709,7 +748,10 @@ impl OrderBook {
             standard: self.standard_view(order),
             damage: details.damage.as_ref().map(|d| damage_view(state, d)),
             customer_flagged: false,
-            group: None,
+            group: self
+                .group_of(order)
+                .map(|g| partner_group_view(&self.names, g, order.mitra_id, &[]))
+                .transpose()?,
             payment: None,
         })
     }
@@ -765,7 +807,7 @@ pub fn visit_view(
     })
 }
 
-fn is_before_start(status: &str) -> bool {
+pub fn is_before_start(status: &str) -> bool {
     matches!(status, "ASSIGNED" | "ON_THE_WAY" | "ARRIVED")
 }
 

@@ -28,7 +28,7 @@ pub(super) struct Phone {
     app: Router,
     pub api: AppApi,
     pub pool: PgPool,
-    number: String,
+    pub number: String,
     partner_number: String,
     stranger_number: String,
 }
@@ -185,6 +185,18 @@ impl Phone {
             request = request.header("authorization", format!("Bearer {token}"));
         }
         self.respond(request.body(Body::from(body)).unwrap()).await
+    }
+
+    /// Halaman web di peramban; `form` berisi kiriman formulirnya.
+    pub async fn page(&self, path: &str, form: Option<&str>) -> (StatusCode, String) {
+        let request = Request::builder()
+            .method(form.map_or(Method::GET, |_| Method::POST))
+            .uri(path)
+            .header("content-type", "application/x-www-form-urlencoded")
+            .body(Body::from(form.unwrap_or_default().to_owned()))
+            .unwrap();
+        let (status, bytes) = self.respond(request).await;
+        (status, String::from_utf8(bytes).unwrap())
     }
 
     /// Permintaan soal uang, yang wajib membawa PIN.

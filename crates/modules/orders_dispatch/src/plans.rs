@@ -395,6 +395,8 @@ async fn place_plan_order(
                 },
                 use_points: false,
             },
+            group_code: None,
+            delegate_code_to_host: false,
         },
     )
     .await?;

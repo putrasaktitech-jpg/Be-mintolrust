@@ -313,17 +313,12 @@ pub struct NewOrderBody {
     promo_code: Option<String>,
     promo_auto: Option<bool>,
     group_code: Option<String>,
+    delegate_code_to_host: Option<bool>,
     use_points: Option<bool>,
 }
 
 impl NewOrderBody {
     fn into_order(self) -> AppResult<PlaceOrder> {
-        // Ditolak, bukan diabaikan: harga yang ditagih harus sama dengan yang dilihat pelanggan.
-        if self.group_code.is_some() {
-            return Err(AppError::Conflict(
-                "Servis bareng belum dibuka. Pesan seperti biasa dulu, ya.".to_owned(),
-            ));
-        }
         if let Some(method) = &self.payment_method
             && !PAYMENT_METHODS.contains(&method.as_str())
         {
@@ -364,6 +359,8 @@ impl NewOrderBody {
                 },
                 use_points: self.use_points == Some(true),
             },
+            group_code: self.group_code.filter(|c| !c.trim().is_empty()),
+            delegate_code_to_host: self.delegate_code_to_host == Some(true),
         })
     }
 }
@@ -510,7 +507,7 @@ pub async fn list(
         book.orders
             .iter()
             .map(|details| book.customer_view(&state, details))
-            .collect(),
+            .collect::<AppResult<_>>()?,
     ))
 }
 
@@ -540,7 +537,7 @@ pub async fn show(
         .orders
         .first()
         .ok_or_else(|| AppError::Internal("Pesanan hilang saat disusun.".to_owned()))?;
-    let mut view = book.customer_view(state, details);
+    let mut view = book.customer_view(state, details)?;
     view.cancellation = cancellation;
     Ok(Json(view))
 }
