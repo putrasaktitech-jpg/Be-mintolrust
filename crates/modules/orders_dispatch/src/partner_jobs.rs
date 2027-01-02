@@ -676,7 +676,15 @@ pub async fn flag_customer(
     if let Some(note) = note {
         message.push_str(&format!("\nCatatan: {note}"));
     }
-    open_support_ticket_tx(&mut tx, account_id, Some(order_id), "PELANGGAN", &message).await?;
+    open_support_ticket_tx(
+        &mut tx,
+        account_id,
+        "mitra",
+        Some(order_id),
+        "PELANGGAN",
+        &message,
+    )
+    .await?;
     tx.commit().await?;
     Ok(())
 }

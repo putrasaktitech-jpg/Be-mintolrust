@@ -9,7 +9,10 @@ use adapters::{
 };
 use identity::purge_expired_otps_and_sessions;
 use ledger_payments::{LedgerService, WalletService, wallet::return_wallet_orders_to_checkout};
-use orders_dispatch::{set_order_photo_ai_verdict, sweep_searching_orders};
+use orders_dispatch::{
+    damage::sweep_damage, set_order_photo_ai_verdict, sweep_searching_orders,
+    warranty::sweep_claims,
+};
 use partner::skills::{list_expired_videos, mark_video_purged};
 use realtime_comms::{RealtimeHub, RealtimeService};
 use shared::{AppConfig, AppError, AppResult, init_tracing, shutdown_signal};
@@ -212,6 +215,12 @@ async fn main() -> Result<(), AppError> {
                 }
                 Err(err) => tracing::warn!(error = %err, "putaran pencarian mitra gagal"),
                 _ => {}
+            }
+            if let Err(err) = sweep_claims(&sweeper_pool).await {
+                tracing::warn!(error = %err, "pemeriksaan klaim garansi gagal");
+            }
+            if let Err(err) = sweep_damage(&sweeper_pool).await {
+                tracing::warn!(error = %err, "pemeriksaan laporan kerusakan gagal");
             }
             if let Err(err) = requeue_stuck_outbox_events(&sweeper_pool).await {
                 tracing::warn!(error = %err, "pemulihan outbox macet gagal");

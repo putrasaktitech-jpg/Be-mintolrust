@@ -26,3 +26,6 @@ desktop.ini
 *.log
 tmp/
 scratch/
+
+# Cadangan Redis lokal
+dump.rdb

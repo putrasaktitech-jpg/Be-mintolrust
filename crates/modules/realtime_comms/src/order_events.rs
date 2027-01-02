@@ -5,7 +5,11 @@ use std::{collections::HashMap, sync::LazyLock};
 
 use async_trait::async_trait;
 use catalog_pricing::{ServiceInfo, find_services};
-use orders_dispatch::{find_order_by_id, repo::OrderRow, schedule::visit_text};
+use orders_dispatch::{
+    find_order_by_id,
+    repo::{CANCELLED_BY_IMPOSTOR_REPORT, OrderRow},
+    schedule::visit_text,
+};
 use partner::{PartnerCard, list_partner_cards};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -274,6 +278,13 @@ impl RealtimeService {
                     order.contact_name, order.code
                 );
                 self.to_partner(story, "Pesanan dibatalkan", &body).await
+            }
+            Some(CANCELLED_BY_IMPOSTOR_REPORT) => {
+                let body = format!(
+                    "{}: pelanggan melaporkan yang datang orang lain. Tawaran dan tarik saldo ditahan sampai tim Mintol memeriksa.",
+                    order.code
+                );
+                self.to_partner(story, "Pesanan dihentikan", &body).await
             }
             Some("MITRA_SAFETY") => {
                 let taken_rp = payload["held_compensation_rp"].as_i64().unwrap_or_default();

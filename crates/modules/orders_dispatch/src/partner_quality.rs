@@ -37,6 +37,8 @@ struct Stats {
     late_arrivals: usize,
     photos_judged: i64,
     photos_failed: i64,
+    /// Laporan kerusakan yang didiamkan sampai lewat batas waktunya.
+    ignored_damage: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -98,6 +100,15 @@ fn score(s: &Stats) -> Quality {
         format!(
             "{} dari {} kali tiba setelah jam kunjungan. Berangkat lebih awal dan kabari pelanggan kalau terlambat.",
             s.late_arrivals, s.jobs
+        ),
+    );
+    deduct(
+        "kerusakan",
+        s.ignored_damage as f64 * 8.0,
+        20.0,
+        format!(
+            "{} laporan kerusakan tidak ditanggapi dalam 48 jam. Tanggapi setiap laporan, menerima atau menjelaskan.",
+            s.ignored_damage
         ),
     );
     if s.photos_judged >= MIN_JOBS as i64 {
@@ -174,6 +185,15 @@ async fn load_stats(pool: &PgPool, mitra_id: Uuid, now: DateTime<Utc>) -> AppRes
         .filter(|_| is_full)
         .map_or(window, |job| job.paid_at);
     let releases = count_releases(pool, mitra_id, since).await?;
+    let ignored_damage = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM orders_dispatch.damage_reports
+         WHERE mitra_id = $1 AND escalated_by = 'timeout' AND rejected_at IS NULL
+           AND created_at >= $2",
+    )
+    .bind(mitra_id)
+    .bind(since)
+    .fetch_one(pool)
+    .await?;
     let ids: Vec<Uuid> = jobs.iter().map(|j| j.id).collect();
     let (photos_judged, photos_failed) = sqlx::query_as(
         "SELECT COUNT(*), COUNT(*) FILTER (WHERE ai_verdict = 'FAIL')
@@ -199,6 +219,7 @@ async fn load_stats(pool: &PgPool, mitra_id: Uuid, now: DateTime<Utc>) -> AppRes
         late_arrivals,
         photos_judged,
         photos_failed,
+        ignored_damage,
     })
 }
 
@@ -266,13 +287,27 @@ pub async fn review_service(pool: &PgPool, mitra_id: Uuid, service: &str) -> App
     .bind(RATING_WINDOW)
     .fetch_one(pool)
     .await?;
+    // Laporan yang ditolak tim Mintol tidak dihitung.
+    let (complaints, new_complaints): (i64, i64) = sqlx::query_as(
+        "SELECT COUNT(*), COUNT(*) FILTER (WHERE d.created_at > $4)
+         FROM orders_dispatch.damage_reports d JOIN orders_dispatch.orders o ON o.id = d.order_id
+         WHERE d.mitra_id = $1 AND o.service_code = $2 AND d.rejected_at IS NULL
+           AND d.created_at >= $3",
+    )
+    .bind(mitra_id)
+    .bind(service)
+    .bind(since)
+    .bind(standing.decided_at.unwrap_or(since))
+    .fetch_one(pool)
+    .await?;
     let record = ServiceRecord {
         jobs: facts.jobs,
         score: quality.score,
         rating: facts.average.filter(|_| facts.rated >= MIN_RATINGS),
-        complaints: 0,
+        complaints,
         early_bad_ratings: facts.early_bad_ratings,
-        has_new_problem: facts.bad_ratings_since_decision > 0 || facts.jobs_since_decision >= 5,
+        has_new_problem: facts.bad_ratings_since_decision + new_complaints > 0
+            || facts.jobs_since_decision >= 5,
     };
     judge_service(pool, mitra_id, service, &record, Utc::now()).await
 }
@@ -378,11 +413,12 @@ mod tests {
             late_arrivals: 10,
             photos_judged: 10,
             photos_failed: 10,
+            ignored_damage: 3,
             ..good
         });
-        // 25 + 25 + 15 + 10 + 20
-        assert_eq!((bad.score, bad.level), (5, "perlu_perbaikan"));
-        assert_eq!(bad.deductions.len(), 5);
+        // 25 + 25 + 15 + 10 + 20 + 20, paling rendah nol
+        assert_eq!((bad.score, bad.level), (0, "perlu_perbaikan"));
+        assert_eq!(bad.deductions.len(), 6);
         assert!(
             bad.deductions
                 .windows(2)

@@ -4,7 +4,7 @@
 use chrono::{DateTime, Duration, Utc};
 use serde::Serialize;
 use shared::{AppError, AppResult};
-use sqlx::{FromRow, PgPool};
+use sqlx::{FromRow, PgPool, Postgres, Transaction};
 use trust_ops::insert_admin_audit_log_tx;
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -157,6 +157,37 @@ pub async fn judge_offers(
     Ok(())
 }
 
+/// Tawaran dan pencairan berhenti sampai tim Mintol memeriksa; akunnya belum ditutup karena
+/// laporannya belum tentu benar.
+pub async fn pause_for_impostor_report_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    mitra_id: Uuid,
+    order_id: Uuid,
+) -> AppResult<()> {
+    let until = Utc::now() + Duration::hours(pause_hours(4));
+    sqlx::query(
+        "INSERT INTO partner.offer_penalties
+             (mitra_id, level, reason, paused_until, impostor_order_id)
+         VALUES ($1, 4, 'Pelanggan melaporkan yang datang orang lain', $2, $3)",
+    )
+    .bind(mitra_id)
+    .bind(until)
+    .bind(order_id)
+    .execute(&mut **tx)
+    .await?;
+    sqlx::query(
+        "UPDATE partner.mitras
+         SET is_online = FALSE, offer_pause_until = $2, payout_frozen_at = NOW(),
+             payout_frozen_reason = 'Laporan identitas sedang diperiksa', updated_at = NOW()
+         WHERE id = $1",
+    )
+    .bind(mitra_id)
+    .bind(until)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
 #[derive(Debug, Clone, Serialize, FromRow, ToSchema)]
 pub struct OfferPenalty {
     pub id: Uuid,
@@ -270,6 +301,19 @@ pub async fn decide_penalty(
         sqlx::query(
             "UPDATE partner.mitras SET offer_pause_until = NULL, offer_stats_since = NOW()
              WHERE id = $1",
+        )
+        .bind(mitra_id)
+        .execute(&mut *tx)
+        .await?;
+    }
+    if is_lifted {
+        // Pencairan tetap ditahan bila masih ada laporan identitas lain yang belum dicabut.
+        sqlx::query(
+            "UPDATE partner.mitras SET payout_frozen_at = NULL, payout_frozen_reason = NULL
+             WHERE id = $1 AND NOT EXISTS (
+                 SELECT 1 FROM partner.offer_penalties
+                 WHERE mitra_id = $1 AND impostor_order_id IS NOT NULL
+                   AND appeal_status <> 'APPROVED')",
         )
         .bind(mitra_id)
         .execute(&mut *tx)

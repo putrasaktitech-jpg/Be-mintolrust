@@ -220,7 +220,15 @@ pub async fn submit_result_check(
             order.code,
             check.problems.join("\n- ")
         );
-        open_support_ticket_tx(&mut tx, customer_id, Some(order_id), "TEKNISI", &subject).await?;
+        open_support_ticket_tx(
+            &mut tx,
+            customer_id,
+            "customer",
+            Some(order_id),
+            "TEKNISI",
+            &subject,
+        )
+        .await?;
     }
     tx.commit().await?;
     if let Some(mitra_id) = order.mitra_id

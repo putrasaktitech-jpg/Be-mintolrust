@@ -11,8 +11,11 @@ use shared::{AppResult, ErrorResponse};
 use utoipa::{OpenApi, ToSchema};
 use uuid::Uuid;
 
-use crate::service::{
-    DiagnosisSessionDto, PresignUploadDto, PublicConfigDto, SignedDownloadDto, TrustOpsService,
+use crate::{
+    service::{
+        DiagnosisSessionDto, PresignUploadDto, PublicConfigDto, SignedDownloadDto, TrustOpsService,
+    },
+    support::{self, Ticket, TicketMessage},
 };
 
 #[derive(Clone)]
@@ -53,7 +56,9 @@ pub struct UploadConfirmDto {
         confirm_upload,
         get_upload_url,
         get_config,
-        customer_diagnosis
+        customer_diagnosis,
+        list_tickets,
+        reply_ticket
     ),
     components(schemas(
         PresignUploadBody,
@@ -63,6 +68,9 @@ pub struct UploadConfirmDto {
         PublicConfigDto,
         DiagnosisBody,
         DiagnosisSessionDto,
+        Ticket,
+        TicketMessage,
+        ReplyBody,
         ErrorResponse
     ))
 )]
@@ -77,6 +85,8 @@ pub fn router(service: Arc<TrustOpsService>, jwt: JwtKeys) -> Router {
         .route("/uploads/presign", post(presign_upload))
         .route("/uploads/{id}/confirm", post(confirm_upload))
         .route("/uploads/{id}/url", get(get_upload_url))
+        .route("/admin/support-tickets", get(list_tickets))
+        .route("/admin/support-tickets/{id}/reply", post(reply_ticket))
         .with_state(state)
 }
 
@@ -181,4 +191,37 @@ async fn customer_diagnosis(
         .diagnose_customer_complaint(user.account_id, body.session_id, &body.complaint)
         .await?;
     Ok(Json(res))
+}
+
+fn require_support(user: &AuthUser) -> AppResult<()> {
+    user.require_admin_role(&["SUPERADMIN", "OPS_MITRA", "CS"])
+}
+
+#[utoipa::path(get, path = "/v1/admin/support-tickets", tag = "admin_support",
+    responses((status = 200, description = "Yang belum dijawab lebih dulu, soal keamanan paling atas", body = [Ticket])))]
+async fn list_tickets(
+    State(state): State<TrustOpsRouterState>,
+    user: AuthUser,
+) -> AppResult<Json<Vec<Ticket>>> {
+    require_support(&user)?;
+    Ok(Json(support::list_queue(&state.service.pool).await?))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct ReplyBody {
+    pub reply: String,
+}
+
+#[utoipa::path(post, path = "/v1/admin/support-tickets/{id}/reply", tag = "admin_support",
+    params(("id" = Uuid, Path, description = "ID laporan")), request_body = ReplyBody,
+    responses((status = 200, description = "Jawaban dikirim dan laporannya ditutup", body = Ticket)))]
+async fn reply_ticket(
+    State(state): State<TrustOpsRouterState>,
+    user: AuthUser,
+    Path(id): Path<Uuid>,
+    Json(body): Json<ReplyBody>,
+) -> AppResult<Json<Ticket>> {
+    require_support(&user)?;
+    let ticket = support::reply(&state.service.pool, user.account_id, id, &body.reply).await?;
+    Ok(Json(ticket))
 }

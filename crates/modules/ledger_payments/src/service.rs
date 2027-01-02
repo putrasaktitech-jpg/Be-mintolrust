@@ -430,6 +430,7 @@ impl LedgerService {
                     amount_rp: paid_rp,
                     reason: reason.to_owned(),
                     created_by: None,
+                    damage_report_id: None,
                 },
             )
             .await?;

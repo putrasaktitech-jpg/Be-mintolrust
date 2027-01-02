@@ -525,38 +525,6 @@ impl OrdersService {
         }
         Ok(rating_id)
     }
-
-    pub async fn submit_warranty_claim(
-        &self,
-        customer_id: Uuid,
-        order_id: Uuid,
-        description: &str,
-        photo_r2_keys: &[String],
-    ) -> AppResult<Uuid> {
-        let order = require_customer_order(&self.pool, customer_id, order_id).await?;
-        if order.status != "COMPLETED" {
-            return Err(AppError::Conflict(
-                "Klaim garansi hanya berlaku untuk pesanan yang sudah selesai.".to_owned(),
-            ));
-        }
-        if order.warranty_until.is_none_or(|until| until < Utc::now()) {
-            return Err(AppError::Conflict(
-                "Masa garansi untuk pesanan ini sudah berakhir.".to_owned(),
-            ));
-        }
-        let mitra_id = order
-            .mitra_id
-            .ok_or_else(|| AppError::Internal("Mitra pada order selesai kosong.".to_owned()))?;
-
-        let desc = description.trim();
-        if desc.is_empty() {
-            return Err(AppError::Validation(
-                "Deskripsi keluhan garansi wajib diisi.".to_owned(),
-            ));
-        }
-
-        repo::insert_warranty_claim(&self.pool, order_id, mitra_id, desc, photo_r2_keys).await
-    }
 }
 
 /// Mengembalikan pesanan pelanggan yang masih berjalan.

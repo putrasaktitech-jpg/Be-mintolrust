@@ -341,18 +341,20 @@ pub async fn update_diagnosis_session(
 pub async fn open_support_ticket_tx(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     account_id: Uuid,
+    audience: &str,
     order_id: Option<Uuid>,
     category: &str,
     subject: &str,
 ) -> AppResult<Uuid> {
     let id = sqlx::query_scalar(
-        "INSERT INTO trust_ops.support_tickets (account_id, order_id, category, subject)
-         VALUES ($1, $2, $3, $4) RETURNING id",
+        "INSERT INTO trust_ops.support_tickets (account_id, order_id, category, subject, audience)
+         VALUES ($1, $2, $3, $4, $5) RETURNING id",
     )
     .bind(account_id)
     .bind(order_id)
     .bind(category)
     .bind(subject)
+    .bind(audience)
     .fetch_one(&mut **tx)
     .await?;
     Ok(id)

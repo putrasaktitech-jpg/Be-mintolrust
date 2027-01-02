@@ -14,7 +14,7 @@ use axum::{Json, Router, extract::State, http::StatusCode, response::IntoRespons
 use catalog_pricing::{CatalogApiDoc, CatalogService, MapsApiDoc, MapsProxyService};
 use identity::{IdentityApiDoc, IdentityConfig, IdentityService, JwtKeys, OtpRateLimitConfig};
 use ledger_payments::{LedgerApiDoc, LedgerService, WalletApiDoc, WalletService};
-use orders_dispatch::{OrdersApiDoc, OrdersService};
+use orders_dispatch::{AftercareApiDoc, OrdersApiDoc, OrdersService};
 use partner::{PartnerApiDoc, PartnerReviewApiDoc, PartnerService};
 use realtime_comms::{RealtimeApiDoc, RealtimeHub, RealtimeService};
 use serde::Serialize;
@@ -122,6 +122,7 @@ async fn openapi_json() -> Json<utoipa::openapi::OpenApi> {
     doc.merge(CatalogApiDoc::openapi());
     doc.merge(MapsApiDoc::openapi());
     doc.merge(OrdersApiDoc::openapi());
+    doc.merge(AftercareApiDoc::openapi());
     doc.merge(PartnerApiDoc::openapi());
     doc.merge(PartnerReviewApiDoc::openapi());
     doc.merge(RealtimeApiDoc::openapi());

@@ -1,10 +1,14 @@
 //! Domain `orders_dispatch`: Order State Machine, Geo-Matching, Atomic Accept Lock & Garansi.
 //! Aturan DOMA: dilarang JOIN/UPDATE langsung ke tabel ledger atau mitra.
 
+mod aftercare_routes;
 pub mod customer;
+pub mod damage;
 pub mod details;
 pub mod dispatch;
+pub mod impostor;
 pub mod intake;
+mod notices;
 pub mod partner_jobs;
 pub mod partner_quality;
 pub mod partner_reviews;
@@ -16,7 +20,9 @@ pub mod routes;
 pub mod schedule;
 pub mod service;
 pub mod state_machine;
+pub mod warranty;
 
+pub use aftercare_routes::AftercareApiDoc;
 pub use dispatch::{SweepReport, sweep_searching_orders};
 pub use repo::{
     SafetyCompensationRow, choose_wallet, find_order_by_id, has_running_order,

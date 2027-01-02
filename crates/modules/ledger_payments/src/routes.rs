@@ -16,8 +16,9 @@ use uuid::Uuid;
 
 use crate::{
     finance_admin::{
-        CompleteRefundRequest, CreateRefundRequest, RecordSettlementRequest, RefundDto,
-        ReviewCompensationRequest, SafetyCompensationDto, SettlementDto,
+        CompensateDamageRequest, CompleteRefundRequest, CreateRefundRequest,
+        RecordSettlementRequest, RefundDto, ReviewCompensationRequest, SafetyCompensationDto,
+        SettlementDto,
     },
     payouts::ResolvePayoutItemRequest,
     service::{
@@ -60,6 +61,7 @@ impl FromRef<LedgerRouterState> for JwtKeys {
         resolve_payout_item,
         list_refunds,
         create_order_refund,
+        compensate_damage,
         complete_refund,
         list_safety_compensations,
         review_safety_compensation,
@@ -72,6 +74,7 @@ impl FromRef<LedgerRouterState> for JwtKeys {
         CreatePayoutBatchRequest,
         ResolvePayoutItemRequest,
         CreateRefundRequest,
+        CompensateDamageRequest,
         CompleteRefundRequest,
         RefundDto,
         ReviewCompensationRequest,
@@ -110,6 +113,10 @@ pub fn router(service: Arc<LedgerService>, jwt: JwtKeys) -> Router {
         .route("/admin/refunds", get(list_refunds))
         .route("/admin/orders/{id}/refunds", post(create_order_refund))
         .route("/admin/refunds/{id}/complete", post(complete_refund))
+        .route(
+            "/admin/damage-reports/{id}/compensate",
+            post(compensate_damage),
+        )
         .route(
             "/admin/safety-compensations",
             get(list_safety_compensations),
@@ -365,6 +372,28 @@ async fn create_order_refund(
     let dto = state
         .service
         .create_order_refund(user.account_id, id, &req)
+        .await?;
+    Ok((StatusCode::CREATED, Json(dto)))
+}
+
+#[utoipa::path(
+    post,
+    path = "/v1/admin/damage-reports/{id}/compensate",
+    tag = "payments_admin",
+    params(("id" = Uuid, Path, description = "ID laporan kerusakan")),
+    request_body = CompensateDamageRequest,
+    responses((status = 201, description = "Laporan ditutup dan ganti ruginya masuk antrean refund", body = RefundDto))
+)]
+async fn compensate_damage(
+    State(state): State<LedgerRouterState>,
+    user: AuthUser,
+    Path(id): Path<Uuid>,
+    Json(req): Json<CompensateDamageRequest>,
+) -> AppResult<(StatusCode, Json<RefundDto>)> {
+    user.require_admin_role(&FINANCE_ROLES)?;
+    let dto = state
+        .service
+        .compensate_damage(user.account_id, id, &req)
         .await?;
     Ok((StatusCode::CREATED, Json(dto)))
 }

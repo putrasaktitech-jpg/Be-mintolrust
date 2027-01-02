@@ -14,11 +14,13 @@ use utoipa::{OpenApi, ToSchema};
 use uuid::Uuid;
 
 use crate::{
+    aftercare_routes,
     partner_jobs::Advance,
     service::{
         CreateOrderInput, CustomerOrderDto, MitraJobDto, OfferDto, OrderExtraDto, OrderPhotoDto,
         OrdersService,
     },
+    warranty::{NewClaim, submit_claim},
 };
 
 #[derive(Clone)]
@@ -95,7 +97,9 @@ pub struct RatingBody {
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct WarrantyBody {
     pub description: String,
-    pub photo_r2_keys: Vec<String>,
+    /// ID foto dari `/v1/uploads` dengan tujuan `WARRANTY`.
+    #[serde(default)]
+    pub photo_media_ids: Vec<Uuid>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -185,6 +189,7 @@ pub fn router(service: Arc<OrdersService>, jwt: JwtKeys) -> Router {
             "/mitra/jobs/{id}/extras/{extra_id}/withdraw",
             post(withdraw_extra),
         )
+        .merge(aftercare_routes::router())
         .with_state(state)
 }
 
@@ -369,11 +374,13 @@ async fn submit_warranty(
     Path(id): Path<Uuid>,
     Json(body): Json<WarrantyBody>,
 ) -> AppResult<Json<IdCreatedDto>> {
-    let claim_id = state
-        .service
-        .submit_warranty_claim(user.account_id, id, &body.description, &body.photo_r2_keys)
-        .await?;
-    Ok(Json(IdCreatedDto { id: claim_id }))
+    let input = NewClaim {
+        description: body.description,
+        photo_ids: body.photo_media_ids,
+        preferred_slots: Vec::new(),
+    };
+    let claim = submit_claim(&state.service.pool, user.account_id, id, &input).await?;
+    Ok(Json(IdCreatedDto { id: claim.id }))
 }
 
 #[utoipa::path(

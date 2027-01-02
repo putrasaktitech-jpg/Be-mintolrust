@@ -3,11 +3,12 @@
 
 use chrono::{DateTime, Utc};
 use orders_dispatch::{
-    SafetyCompensationRow, list_safety_compensations, lock_order_tx,
+    SafetyCompensationRow, damage::compensate_damage_tx, list_safety_compensations, lock_order_tx,
     transition_safety_compensation_tx,
 };
 use serde::{Deserialize, Serialize};
 use shared::{AppError, AppResult};
+use sqlx::{Postgres, Transaction};
 use trust_ops::insert_admin_audit_log_tx;
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -25,6 +26,14 @@ use crate::{
 pub struct CreateRefundRequest {
     pub amount_rp: i64,
     pub reason: String,
+}
+
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+pub struct CompensateDamageRequest {
+    /// Maksimal Rp1.000.000 untuk satu laporan.
+    pub amount_rp: i64,
+    /// Dibaca pelanggan dan mitra.
+    pub note: String,
 }
 
 #[derive(Debug, Clone, Deserialize, ToSchema)]
@@ -73,6 +82,27 @@ pub struct SafetyCompensationDto {
     pub amount_rp: i64,
 }
 
+/// Dibayar dari dana garansi dulu, sisanya menjadi beban Mintol.
+async fn open_refund_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    input: &NewRefund,
+    memo: &str,
+) -> AppResult<RefundRow> {
+    repo::advisory_lock_tx(tx, WARRANTY_POOL).await?;
+    let pool_rp = repo::credit_balance_tx(tx, WARRANTY_POOL).await?;
+    let refund = repo::insert_refund_tx(tx, input).await?;
+    post_balanced_journal_tx(
+        tx,
+        &format!("refund:open:{}", refund.id),
+        "REFUND",
+        refund.id,
+        memo,
+        &build_order_refund_postings(input.amount_rp, pool_rp)?,
+    )
+    .await?;
+    Ok(refund)
+}
+
 impl LedgerService {
     pub async fn list_refunds(&self, status: Option<&str>) -> AppResult<Vec<RefundDto>> {
         let status = match status.unwrap_or("OPEN") {
@@ -117,9 +147,7 @@ impl LedgerService {
             )));
         }
 
-        repo::advisory_lock_tx(&mut tx, WARRANTY_POOL).await?;
-        let pool_rp = repo::credit_balance_tx(&mut tx, WARRANTY_POOL).await?;
-        let refund = repo::insert_refund_tx(
+        let refund = open_refund_tx(
             &mut tx,
             &NewRefund {
                 order_id: order.id,
@@ -127,16 +155,9 @@ impl LedgerService {
                 amount_rp: request.amount_rp,
                 reason: reason.to_owned(),
                 created_by: Some(admin_id),
+                damage_report_id: None,
             },
-        )
-        .await?;
-        post_balanced_journal_tx(
-            &mut tx,
-            &format!("refund:open:{}", refund.id),
-            "REFUND",
-            refund.id,
             &format!("Refund order {}", order.code),
-            &build_order_refund_postings(request.amount_rp, pool_rp)?,
         )
         .await?;
         insert_admin_audit_log_tx(
@@ -145,6 +166,42 @@ impl LedgerService {
             "/admin/orders/{id}/refunds",
             order.id,
             &serde_json::json!({ "amount_rp": request.amount_rp, "reason": reason }),
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(to_refund_dto(refund))
+    }
+
+    /// Mengganti kerugian pelanggan dan menutup laporannya sekaligus.
+    pub async fn compensate_damage(
+        &self,
+        admin_id: Uuid,
+        report_id: Uuid,
+        request: &CompensateDamageRequest,
+    ) -> AppResult<RefundDto> {
+        let mut tx = self.pool.begin().await?;
+        let amount_rp = request.amount_rp;
+        let order =
+            compensate_damage_tx(&self.pool, &mut tx, report_id, amount_rp, &request.note).await?;
+        let refund = open_refund_tx(
+            &mut tx,
+            &NewRefund {
+                order_id: order.id,
+                invoice_id: None,
+                amount_rp,
+                reason: format!("Ganti rugi kerusakan: {}", request.note.trim()),
+                created_by: Some(admin_id),
+                damage_report_id: Some(report_id),
+            },
+            &format!("Ganti rugi kerusakan order {}", order.code),
+        )
+        .await?;
+        insert_admin_audit_log_tx(
+            &mut tx,
+            admin_id,
+            "/admin/damage-reports/{id}/compensate",
+            report_id,
+            &serde_json::json!({ "amount_rp": amount_rp, "note": request.note }),
         )
         .await?;
         tx.commit().await?;

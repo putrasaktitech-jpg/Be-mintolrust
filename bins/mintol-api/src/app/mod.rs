@@ -3,6 +3,9 @@
 
 mod account;
 mod addresses;
+mod aftercare;
+#[cfg(test)]
+mod aftercare_tests;
 mod catalog;
 mod chat;
 mod config;
@@ -31,6 +34,7 @@ mod orders;
 mod payment;
 mod profiles;
 mod public;
+mod support;
 #[cfg(test)]
 mod tests;
 mod uploads;
@@ -336,6 +340,25 @@ fn order_routes() -> Router<AppApi> {
         )
         .route("/customer/orders/{id}/reschedule", post(orders::reschedule))
         .route("/customer/orders/{id}/rating", post(orders::rate))
+        .route("/customer/orders/{id}/warranty", post(aftercare::claim))
+        .route("/customer/warranty/{id}/confirm", post(aftercare::confirm))
+        .route(
+            "/customer/warranty/{id}/escalate",
+            post(aftercare::escalate),
+        )
+        .route("/customer/orders/{id}/damage", post(aftercare::report))
+        .route(
+            "/customer/damage/{id}/resolve",
+            post(aftercare::close_report),
+        )
+        .route(
+            "/customer/damage/{id}/escalate",
+            post(aftercare::escalate_report),
+        )
+        .route(
+            "/orders/{id}/report-impostor",
+            post(aftercare::report_impostor),
+        )
         .route(
             "/customer/orders/{id}/result-check",
             post(orders::result_check),
@@ -464,6 +487,14 @@ fn mitra_routes() -> Router<AppApi> {
             post(mitra_money::cancel_payout),
         )
         .route("/mitra/offers", get(mitra_jobs::offers))
+        .route("/mitra/warranty", get(aftercare::mitra_claims))
+        .route("/mitra/warranty/{id}/schedule", post(aftercare::schedule))
+        .route("/mitra/warranty/{id}/resolve", post(aftercare::resolve))
+        .route(
+            "/mitra/warranty/{id}/escalate",
+            post(aftercare::mitra_escalate),
+        )
+        .route("/mitra/damage/{id}/respond", post(aftercare::respond))
         .route("/mitra/offers/{id}/accept", post(mitra_jobs::accept_offer))
         .route(
             "/mitra/offers/{id}/decline",
@@ -514,6 +545,8 @@ fn shared_routes() -> Router<AppApi> {
             "/mitra/jobs/{id}/messages",
             get(chat::mitra_thread).post(chat::mitra_send),
         )
+        .route("/support", get(support::list).post(support::create))
+        .route("/support/{id}/messages", post(support::follow_up))
         .route("/notifications", get(notifications::list))
         .route("/notifications/read", post(notifications::read_all))
         .route("/notifications/{id}/read", post(notifications::read_one))

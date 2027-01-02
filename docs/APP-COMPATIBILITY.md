@@ -1,6 +1,6 @@
 # Kesiapan melayani aplikasi Mintol
 
-Aplikasi (`Krayo-app`) memanggil **161** alamat di bawah `/app/...`. Server ini melayani **99** di
+Aplikasi (`Krayo-app`) memanggil **161** alamat di bawah `/app/...`. Server ini melayani **113** di
 antaranya: pelanggan bisa memesan dan memantau; mitra bisa mendaftar, membuktikan keahlian, menerima
 dan mengerjakan pesanan, serta menarik saldo. Untuk mencoba aplikasi seutuhnya, pakai `krayo-api`. Dihitung dari kode kedua repo pada 2 Januari 2027.
 
@@ -32,13 +32,17 @@ dan jeda tawaran beserta keberatannya. Baru diuji lewat tes integrasi. Tiga hal 
 - **Lama video memakai angka dari aplikasi.** Pemeriksa perlu memastikan videonya utuh.
 - **Materi dan kuis tidak dibuat.** Layarnya ada di aplikasi, tetapi tidak bisa dibuka dari mana pun.
 
+Setelah pekerjaan: klaim garansi dari laporan sampai konfirmasi, laporan kerusakan dengan ganti rugi
+maksimal Rp1.000.000, bantuan dengan balasan, dan laporan "yang datang orang lain". Baru diuji lewat
+tes integrasi. Tim perlu membuka antreannya setiap hari lewat `/v1/admin/...`, lihat
+[API-ORDERS.md](API-ORDERS.md). Ganti rugi masuk antrean refund dan ditransfer oleh tim, bukan otomatis.
+
 Yang ditolak dengan pesan jelas karena fiturnya belum ada: poin, pesan bareng, dan tip.
 
 ## Belum dibuat, urut dari yang menghalangi pesanan
 
 1. **Mitra:** hapus akun sendiri beserta foto KTP. Sekarang diarahkan ke Bantuan.
-2. **Setelah pekerjaan:** laporan kerusakan, alur garansi lengkap, bantuan, laporan penipu.
-3. **Pertumbuhan:** Plus, poin dan rujukan, promo, langganan rutin, grup keluarga,
+2. **Pertumbuhan:** Plus, poin dan rujukan, promo, langganan rutin, grup keluarga,
    barang di rumah, lanjutan diagnosis.
 
 Pengingat terjadwal (kunjungan besok, waktunya berangkat, tagihan belum dibayar) juga belum dikirim.

@@ -6,7 +6,10 @@ use adapters::{
     holder_names_match, normalize_bank_code,
 };
 use chrono::{DateTime, FixedOffset, NaiveDate, Utc};
-use orders_dispatch::partner_stats::{week_progress, week_start};
+use orders_dispatch::{
+    damage::held_wages,
+    partner_stats::{week_progress, week_start},
+};
 use partner::{VerifiedPayoutBankDto, get_verified_payout_bank, record_payout_bank_verdict};
 use serde::Deserialize;
 use shared::{AppError, AppResult, Rupiah};
@@ -31,6 +34,8 @@ pub struct PartnerBalance {
     pub available_rp: i64,
     pub pending_rp: i64,
     pub paid_out_rp: i64,
+    /// Upah pesanan yang laporan kerusakannya masih diperiksa.
+    pub damage_hold_rp: i64,
 }
 
 #[derive(Debug, Clone, Deserialize, ToSchema)]
@@ -78,10 +83,15 @@ impl LedgerService {
         let mut included = Vec::new();
         let mut skipped_cooldown_count = 0_usize;
         for candidate in candidates {
+            let held_rp = held_wages(&self.pool, candidate.mitra_id).await?;
+            let amount_rp = candidate.available_balance_rp - held_rp;
+            if amount_rp < min_rp {
+                continue;
+            }
             match get_verified_payout_bank(&self.pool, candidate.mitra_id).await {
                 Ok(bank) => included.push(NewPayoutItem {
                     mitra_id: candidate.mitra_id,
-                    amount_rp: candidate.available_balance_rp,
+                    amount_rp,
                     bank_code: bank.bank_code,
                     account_number_masked: bank.account_number_masked,
                 }),
@@ -187,10 +197,12 @@ impl LedgerService {
         let ledger =
             repo::get_mitra_wallet_balance(&self.pool, &mitra_payable_code(mitra_id)).await?;
         let pending_rp = repo::sum_active_payouts(&self.pool, mitra_id).await?;
+        let damage_hold_rp = held_wages(&self.pool, mitra_id).await?;
         Ok(PartnerBalance {
-            available_rp: (ledger.available_balance_rp - pending_rp).max(0),
+            available_rp: (ledger.available_balance_rp - pending_rp - damage_hold_rp).max(0),
             pending_rp,
             paid_out_rp: repo::sum_settled_payouts(&self.pool, mitra_id).await?,
+            damage_hold_rp,
         })
     }
 
@@ -230,10 +242,14 @@ impl LedgerService {
             ));
         }
         if amount_rp > balance.available_rp {
-            return Err(AppError::Validation(format!(
-                "Saldo tersedia {}.",
-                Rupiah(balance.available_rp)
-            )));
+            let mut message = format!("Saldo tersedia {}.", Rupiah(balance.available_rp));
+            if balance.damage_hold_rp > 0 {
+                message.push_str(&format!(
+                    " {} ditahan karena laporan kerusakan sedang diperiksa.",
+                    Rupiah(balance.damage_hold_rp)
+                ));
+            }
+            return Err(AppError::Validation(message));
         }
         let used = self.used_free_payouts(mitra_id, now).await?;
         let is_free = progress.free_payouts_remaining(used) > 0;
@@ -301,7 +317,8 @@ impl LedgerService {
         };
         let balance =
             repo::get_mitra_wallet_balance(&self.pool, &mitra_payable_code(item.mitra_id)).await?;
-        if balance.available_balance_rp < item.amount_rp {
+        let held_rp = held_wages(&self.pool, item.mitra_id).await?;
+        if balance.available_balance_rp - held_rp < item.amount_rp {
             return self
                 .fail_payout_item(item, "PENDING", "Saldo mitra berubah dan tidak lagi cukup")
                 .await;

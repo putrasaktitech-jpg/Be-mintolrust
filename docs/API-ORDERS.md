@@ -108,3 +108,28 @@ Aturannya sama dengan `/v1/mitra/...` karena memakai fungsi yang sama (`orders_d
 | `POST` | `/app/mitra/jobs/{id}/location`, `/photos`, `/extras`, `/extras/{extra_id}/withdraw` | Selama pekerjaan berjalan. |
 | `POST` | `/app/mitra/jobs/{id}/qris`, `/remind-payment` | Menunggu bayar; pengingat paling sering tiap 10 menit. |
 | `POST` | `/app/mitra/jobs/{id}/release`, `/customer-absent`, `/safety-cancel`, `/customer-flag` | Pekerjaan tidak bisa dilanjutkan, atau pelanggan bermasalah. |
+
+### Setelah pekerjaan
+
+| Path `/app/...` | Siapa | Fungsi |
+|---|---|---|
+| `POST customer/orders/{id}/warranty` | Pelanggan | Klaim selama `warranty_until`, satu klaim berjalan, maksimal 3 foto |
+| `POST customer/warranty/{id}/confirm`, `/escalate` | Pelanggan | Sudah beres, atau minta tim Mintol memutuskan |
+| `GET mitra/warranty`, `POST mitra/warranty/{id}/schedule`, `/resolve`, `/escalate` | Mitra | Jadwalkan, selesaikan dengan foto pada hari kunjungan, atau serahkan ke tim |
+| `POST customer/orders/{id}/damage`, `customer/damage/{id}/resolve`, `/escalate` | Pelanggan | Sejak mitra mulai kerja sampai 3 hari setelah lunas |
+| `POST mitra/damage/{id}/respond` | Mitra | Menerima atau menolak, paling lambat 48 jam |
+| `POST orders/{id}/report-impostor` | Pelanggan | Sejak mitra tiba sampai 10 menit setelah mulai kerja |
+| `GET, POST support`, `POST support/{id}/messages` | Keduanya | Laporan ke tim; balasan baru setelah tim menjawab |
+
+- Yang didiamkan 48 jam diteruskan `mintol-worker`: klaim belum dijadwalkan dan laporan kerusakan naik
+  ke tim Mintol, hasil garansi yang tidak dijawab pelanggan dianggap beres.
+- Laporan kerusakan menjeda jasa itu 72 jam. Selama diperiksa tim, upah pesanannya ditahan.
+- Laporan "orang lain" membatalkan pesanan tanpa biaya serta menahan tawaran dan pencairan mitra.
+  Mencabut jedanya lewat `/v1/admin/offer-penalties/{id}/decision` juga membuka pencairan.
+
+| Path `/v1/admin/...` | Peran | Fungsi |
+|---|---|---|
+| `GET warranty`, `POST warranty/{id}/resolve` | SUPERADMIN, OPS_MITRA, CS | Keputusan klaim garansi |
+| `GET damage-reports`, `POST damage-reports/{id}/reject` | SUPERADMIN, OPS_MITRA, CS | Laporan tidak terbukti |
+| `POST damage-reports/{id}/compensate` | SUPERADMIN, FINANCE | Ganti rugi, maksimal Rp1.000.000, masuk antrean `refunds` |
+| `GET support-tickets`, `POST support-tickets/{id}/reply` | SUPERADMIN, OPS_MITRA, CS | Keamanan selalu paling atas |

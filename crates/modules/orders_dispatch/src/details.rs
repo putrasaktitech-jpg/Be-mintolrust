@@ -7,7 +7,10 @@ use shared::AppResult;
 use sqlx::{FromRow, PgPool, postgres::PgRow};
 use uuid::Uuid;
 
-use crate::repo::{OrderExtraRow, OrderPhotoRow, OrderRow};
+use crate::{
+    damage::{DAMAGE_COLUMNS, DamageRow},
+    repo::{OrderExtraRow, OrderPhotoRow, OrderRow},
+};
 
 #[derive(Debug, Clone, FromRow)]
 pub struct RatingRow {
@@ -28,6 +31,7 @@ pub struct WarrantyClaimRow {
     pub mitra_id: Uuid,
     pub status: String,
     pub description: String,
+    pub photo_media_ids: Vec<Uuid>,
     pub visit_date: Option<NaiveDate>,
     pub visit_slot: Option<String>,
     pub preferred_slots: Vec<String>,
@@ -53,13 +57,15 @@ pub struct OrderDetails {
     pub rating: Option<RatingRow>,
     /// Klaim terbaru.
     pub claim: Option<WarrantyClaimRow>,
+    /// Laporan kerusakan terbaru.
+    pub damage: Option<DamageRow>,
     pub offers_count: i64,
     /// Mitra terakhir yang melepas pesanan ini.
     pub released_at: Option<DateTime<Utc>>,
 }
 
-pub const CLAIM_COLUMNS: &str = "id, order_id, mitra_id, status, description, visit_date,
-    visit_slot, preferred_slots, mitra_note, escalation_reason, customer_confirmed_at,
+pub const CLAIM_COLUMNS: &str = "id, order_id, mitra_id, status, description, photo_media_ids,
+    visit_date, visit_slot, preferred_slots, mitra_note, escalation_reason, customer_confirmed_at,
     resolved_at, created_at";
 
 /// Urutannya mengikuti `orders`.
@@ -98,6 +104,16 @@ pub async fn load_details(pool: &PgPool, orders: Vec<OrderRow>) -> AppResult<Vec
         &ids,
     )
     .await?;
+    let damages: Vec<DamageRow> = rows(
+        pool,
+        &format!(
+            "SELECT DISTINCT ON (order_id) {DAMAGE_COLUMNS}
+             FROM orders_dispatch.damage_reports WHERE order_id = ANY($1)
+             ORDER BY order_id, created_at DESC"
+        ),
+        &ids,
+    )
+    .await?;
     let offers: Vec<(Uuid, i64)> = rows(
         pool,
         "SELECT order_id, COUNT(*) FROM orders_dispatch.order_offers
@@ -125,6 +141,8 @@ pub async fn load_details(pool: &PgPool, orders: Vec<OrderRow>) -> AppResult<Vec
         ratings.into_iter().map(|r| (r.order_id, r)).collect();
     let mut claim_of: HashMap<Uuid, WarrantyClaimRow> =
         claims.into_iter().map(|c| (c.order_id, c)).collect();
+    let mut damage_of: HashMap<Uuid, DamageRow> =
+        damages.into_iter().map(|d| (d.order_id, d)).collect();
     let offers_of: HashMap<Uuid, i64> = offers.into_iter().collect();
     let released_of: HashMap<Uuid, DateTime<Utc>> = releases.into_iter().collect();
 
@@ -135,6 +153,7 @@ pub async fn load_details(pool: &PgPool, orders: Vec<OrderRow>) -> AppResult<Vec
             photos: photos_of.remove(&order.id).unwrap_or_default(),
             rating: rating_of.remove(&order.id),
             claim: claim_of.remove(&order.id),
+            damage: damage_of.remove(&order.id),
             offers_count: offers_of.get(&order.id).copied().unwrap_or(0),
             released_at: released_of.get(&order.id).copied(),
             order,

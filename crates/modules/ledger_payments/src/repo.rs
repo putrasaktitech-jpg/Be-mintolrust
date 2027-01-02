@@ -137,6 +137,7 @@ pub struct NewRefund {
     pub amount_rp: i64,
     pub reason: String,
     pub created_by: Option<Uuid>,
+    pub damage_report_id: Option<Uuid>,
 }
 
 /// Mengunci satu proses keuangan (mis. pembuatan batch payout) sampai transaksi selesai.
@@ -724,8 +725,9 @@ pub async fn insert_refund_tx(
     input: &NewRefund,
 ) -> AppResult<RefundRow> {
     let sql = format!(
-        "INSERT INTO ledger_payments.refunds (order_id, invoice_id, amount_rp, reason, created_by)
-         VALUES ($1, $2, $3, $4, $5)
+        "INSERT INTO ledger_payments.refunds
+             (order_id, invoice_id, amount_rp, reason, created_by, damage_report_id)
+         VALUES ($1, $2, $3, $4, $5, $6)
          RETURNING {REFUND_COLUMNS}"
     );
     let row = sqlx::query_as::<_, RefundRow>(&sql)
@@ -734,6 +736,7 @@ pub async fn insert_refund_tx(
         .bind(input.amount_rp)
         .bind(&input.reason)
         .bind(input.created_by)
+        .bind(input.damage_report_id)
         .fetch_one(&mut **tx)
         .await?;
     Ok(row)
@@ -797,9 +800,11 @@ pub async fn refundable_amount_tx(
                        WHERE order_id = $1 AND status = 'PAID' AND purpose = 'ORDER_PAYMENT'
                          AND needs_refund = FALSE), 0)
              - COALESCE((SELECT SUM(amount_rp) FROM ledger_payments.refunds
-                         WHERE order_id = $1 AND invoice_id IS NULL), 0))::bigint,
+                         WHERE order_id = $1 AND invoice_id IS NULL
+                           AND damage_report_id IS NULL), 0))::bigint,
             EXISTS (SELECT 1 FROM ledger_payments.refunds
-                    WHERE order_id = $1 AND invoice_id IS NULL AND status = 'OPEN')",
+                    WHERE order_id = $1 AND invoice_id IS NULL
+                           AND damage_report_id IS NULL AND status = 'OPEN')",
     )
     .bind(order_id)
     .fetch_one(&mut **tx)

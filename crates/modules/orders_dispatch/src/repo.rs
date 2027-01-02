@@ -1067,6 +1067,8 @@ async fn delete_unaccepted_offers_tx(
     Ok(())
 }
 
+pub const CANCELLED_BY_IMPOSTOR_REPORT: &str = "CUSTOMER_IMPOSTOR_REPORT";
+
 pub struct CancelOrderUpdate {
     pub order_id: Uuid,
     /// Status saat biaya dihitung; pembatalan gagal bila status sudah berubah.
@@ -1098,7 +1100,8 @@ pub async fn cancel_order_tx(
              updated_at = NOW()
          WHERE id = $1 AND status = $6
            AND (status IN ('SEARCHING', 'ASSIGNED', 'ON_THE_WAY', 'ARRIVED')
-                OR (status = 'IN_PROGRESS' AND $5 = 'MITRA_SAFETY'))
+                OR (status = 'IN_PROGRESS'
+                    AND $5 IN ('MITRA_SAFETY', 'CUSTOMER_IMPOSTOR_REPORT')))
          RETURNING {ORDER_COLUMNS}"
     );
     let row = sqlx::query_as::<_, OrderRow>(&sql)
@@ -1486,27 +1489,6 @@ pub async fn insert_rating(
     Ok(id)
 }
 
-pub async fn insert_warranty_claim(
-    pool: &PgPool,
-    order_id: Uuid,
-    mitra_id: Uuid,
-    description: &str,
-    photo_r2_keys: &[String],
-) -> AppResult<Uuid> {
-    let id: Uuid = sqlx::query_scalar(
-        "INSERT INTO orders_dispatch.warranty_claims (order_id, mitra_id, status, description, photo_r2_keys)
-         VALUES ($1, $2, 'OPEN', $3, $4)
-         RETURNING id",
-    )
-    .bind(order_id)
-    .bind(mitra_id)
-    .bind(description)
-    .bind(photo_r2_keys)
-    .fetch_one(pool)
-    .await?;
-    Ok(id)
-}
-
 /// Fungsi lintas-modul untuk `ledger_payments` (`E2-3`): menandai order lunas & mengaktifkan garansi.
 /// Pemanggil wajib sudah mengunci order lewat `lock_order_tx`.
 pub async fn mark_order_completed_tx(
@@ -1518,7 +1500,8 @@ pub async fn mark_order_completed_tx(
         "UPDATE orders_dispatch.orders
          SET status = 'COMPLETED',
              paid_at = NOW(),
-             warranty_until = NOW() + ($2 * INTERVAL '1 day'),
+             -- Jasa tanpa garansi tidak punya batas garansi.
+             warranty_until = CASE WHEN $2 > 0 THEN NOW() + ($2 * INTERVAL '1 day') END,
              updated_at = NOW()
          WHERE id = $1 AND status = 'AWAITING_PAYMENT'",
     )

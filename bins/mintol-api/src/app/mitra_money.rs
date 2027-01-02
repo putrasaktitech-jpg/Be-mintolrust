@@ -138,7 +138,7 @@ pub async fn wallet(
         balance: balance.available_rp,
         pending_payout: balance.pending_rp,
         card_hold: 0,
-        damage_hold: 0,
+        damage_hold: balance.damage_hold_rp,
         paid_out: balance.paid_out_rp,
         min_payout: DEFAULT_MIN_PAYOUT_RP,
         payout_fee: if free_payouts_remaining > 0 {

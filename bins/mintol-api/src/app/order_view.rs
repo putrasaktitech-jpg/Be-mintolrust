@@ -11,6 +11,7 @@ use identity::find_account_phones;
 use orders_dispatch::{
     VisitSlot,
     customer::{has_result_check, result_questions},
+    damage::DamageRow,
     details::{OrderDetails, RatingRow, WarrantyClaimRow, load_details},
     intake::{IntakeRecord, OrderItem, items_subtotal, order_intake, order_items},
     partner_jobs::departs_from,
@@ -282,7 +283,7 @@ pub struct CustomerOrderView {
     intake: Vec<IntakeView>,
     scope: ScopeView,
     result_check: ResultCheckView,
-    damage: Option<()>,
+    damage: Option<DamageView>,
     pub cancellation: Option<CancellationView>,
     cancellation_fee: i64,
     cancellation_fee_paid: i64,
@@ -359,7 +360,7 @@ pub struct MitraJobView {
     photos: JobPhotosView,
     intake: Vec<IntakeView>,
     standard: StandardView,
-    damage: Option<()>,
+    damage: Option<DamageView>,
     pub customer_flagged: bool,
     group: Option<()>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -599,7 +600,7 @@ impl OrderBook {
                     .collect(),
                 answered: has_result_check(order),
             },
-            damage: None,
+            damage: details.damage.as_ref().map(|d| damage_view(state, d)),
             cancellation: None,
             cancellation_fee: order.cancellation_fee_rp,
             cancellation_fee_paid: order.cancellation_fee_paid_rp,
@@ -695,11 +696,16 @@ impl OrderBook {
             photos: photos_view(state, &details.photos),
             intake: intake_view(state, order_intake(order)),
             standard: self.standard_view(order),
-            damage: None,
+            damage: details.damage.as_ref().map(|d| damage_view(state, d)),
             customer_flagged: false,
             group: None,
             payment: None,
         })
+    }
+
+    pub fn customer_phone(&self, order: &OrderRow) -> Option<String> {
+        let phone = self.customer_phones.get(&order.customer_id)?;
+        Some(app_phone(phone))
     }
 
     pub fn has_warranty(&self, order: &OrderRow) -> bool {
@@ -921,6 +927,36 @@ pub fn claim_view(claim: &WarrantyClaimRow, district_code: &str) -> ClaimView {
         resolved_at: claim.resolved_at,
         customer_confirmed_at: claim.customer_confirmed_at,
         awaiting_confirmation: claim.status == "RESOLVED" && claim.customer_confirmed_at.is_none(),
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DamageView {
+    id: Uuid,
+    status: String,
+    description: String,
+    photos: Vec<FileView>,
+    partner_response: Option<String>,
+    respond_deadline: DateTime<Utc>,
+    escalated_by: Option<String>,
+    created_at: DateTime<Utc>,
+}
+
+pub fn damage_view(state: &AppApi, report: &DamageRow) -> DamageView {
+    DamageView {
+        id: report.id,
+        status: report.status.clone(),
+        description: report.description.clone(),
+        photos: report
+            .photo_media_ids
+            .iter()
+            .map(|id| file_view(state, *id))
+            .collect(),
+        partner_response: report.partner_response.clone(),
+        respond_deadline: report.respond_deadline(),
+        escalated_by: report.escalated_by.clone(),
+        created_at: report.created_at,
     }
 }
 

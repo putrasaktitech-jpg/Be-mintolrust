@@ -470,6 +470,17 @@ pub async fn get_verified_payout_bank(
             "Pencairan ditahan karena akun mitra sedang ditangguhkan.".to_owned(),
         ));
     }
+    let is_frozen: bool =
+        sqlx::query_scalar("SELECT payout_frozen_at IS NOT NULL FROM partner.mitras WHERE id = $1")
+            .bind(mitra_id)
+            .fetch_one(pool)
+            .await?;
+    if is_frozen {
+        return Err(AppError::Conflict(
+            "Tarik saldo sedang dibekukan karena ada laporan identitas yang diperiksa tim Mintol. Hubungi Bantuan."
+                .to_owned(),
+        ));
+    }
     let bank = repo::find_active_bank_account(pool, mitra_id)
         .await?
         .ok_or_else(|| {

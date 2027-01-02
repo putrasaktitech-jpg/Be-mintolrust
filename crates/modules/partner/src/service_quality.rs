@@ -265,6 +265,55 @@ async fn apply(pool: &PgPool, mitra_id: Uuid, service: &str, decision: &Decision
     Ok(())
 }
 
+const DAMAGE_REASON: &str = "Laporan kerusakan";
+
+/// Jasanya dijeda selama laporan kerusakan diperiksa. Jasa yang sudah ditutup karena alasan lain
+/// dibiarkan, supaya tidak terbuka sendiri setelah jedanya habis.
+pub async fn pause_for_damage(
+    pool: &PgPool,
+    mitra_id: Uuid,
+    service: &str,
+    description: &str,
+) -> AppResult<()> {
+    let Some(standing) = find_standing(pool, mitra_id, service).await? else {
+        return Ok(());
+    };
+    if standing.status != "ACTIVE" && standing.paused_until.is_none() {
+        return Ok(());
+    }
+    let decision = Decision {
+        level: 3,
+        reason: Some(format!("{DAMAGE_REASON}: {description}.")),
+        paused_until: Some(Utc::now() + Duration::hours(PAUSE_HOURS)),
+    };
+    apply(pool, mitra_id, service, &decision).await
+}
+
+/// Laporannya tidak terbukti: jeda yang ditimbulkannya dicabut.
+pub async fn lift_damage_pause(pool: &PgPool, mitra_id: Uuid, service: &str) -> AppResult<()> {
+    let lifted = sqlx::query(
+        "UPDATE partner.mitra_services
+         SET status = 'ACTIVE', quality_level = 0, reason = NULL, paused_until = NULL,
+             last_pause_at = NULL, decided_at = NOW(), updated_at = NOW()
+         WHERE mitra_id = $1 AND service_code = $2 AND quality_level = 3
+           AND starts_with(reason, $3)",
+    )
+    .bind(mitra_id)
+    .bind(service)
+    .bind(DAMAGE_REASON)
+    .execute(pool)
+    .await?;
+    if lifted.rows_affected() > 0 {
+        let mitra = require_mitra(pool, mitra_id).await?;
+        let mut tx = pool.begin().await?;
+        let body =
+            "Laporan kerusakannya tidak terbukti, jadi kamu bisa menerima pesanan jasa itu lagi.";
+        notify(&mut tx, &mitra, "Jasamu dibuka lagi", body).await?;
+        tx.commit().await?;
+    }
+    Ok(())
+}
+
 /// Sanksi yang sedang berlaku, seperti tampil di layar Skor mutu.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -382,8 +431,10 @@ pub async fn list_sanction_reviews(pool: &PgPool) -> AppResult<Vec<SanctionRevie
                 s.reason, s.appeal_note, s.decided_at, s.appealed_at
          FROM partner.mitra_services s JOIN partner.mitras m ON m.id = s.mitra_id
          WHERE s.appeal_status = 'PENDING' OR (s.quality_level = 4 AND s.status = 'PAUSED')
+            OR (starts_with(s.reason, $1) AND s.paused_until > NOW())
          ORDER BY COALESCE(s.appealed_at, s.decided_at) LIMIT 200",
     )
+    .bind(DAMAGE_REASON)
     .fetch_all(pool)
     .await?;
     Ok(rows)

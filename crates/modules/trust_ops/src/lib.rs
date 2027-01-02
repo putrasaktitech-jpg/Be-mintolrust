@@ -5,6 +5,7 @@ pub mod outbox;
 pub mod repo;
 pub mod routes;
 pub mod service;
+pub mod support;
 pub mod uploads;
 
 pub use outbox::{EventNotifier, WorkerDeps, process_next_outbox_event};
