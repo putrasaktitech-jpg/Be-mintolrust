@@ -13,12 +13,15 @@ versi web: masuk, setuju ketentuan, buat PIN, simpan alamat, keluar, masuk denga
 Pesanan pelanggan: beranda, perkiraan harga, pilihan jadwal, buat, pantau, ganti jadwal, batal, jawab
 biaya tambahan, tagihan, konfirmasi selesai, penilaian, bukti bayar, bagikan kunjungan, chat,
 notifikasi, unggah foto, serta cari alamat dan rute. Bentuknya di [API-ORDERS.md](API-ORDERS.md).
-Dicoba dengan aplikasi pelanggan versi web sampai pesanan mencari mitra; langkah sesudahnya baru diuji
-lewat tes integrasi.
+Dicoba dengan aplikasi pelanggan versi web pada 2 Januari 2027: satu pesanan segera dengan promo, dari
+pesan sampai lunas dan penilaian. Pembayarannya notifikasi tiruan, bukan DOKU. Jadwal, batal, chat, dan
+biaya tambahan baru diuji lewat tes integrasi.
 
 Pekerjaan mitra: online, selfie, posisi, tawaran, daftar dan detail pekerjaan, tahap kerja, foto
 bukti, biaya tambahan, QRIS di HP mitra, pengingat bayar, lepas pekerjaan, pelanggan tidak ada,
-batal demi keamanan, tandai pelanggan, ringkasan, saldo, dan tarik saldo. Baru diuji lewat tes integrasi, belum dengan aplikasi mitra.
+batal demi keamanan, tandai pelanggan, ringkasan, saldo, dan tarik saldo. Dicoba dengan aplikasi mitra versi web: terima tawaran,
+berangkat, kode mulai, foto sebelum dan sesudah, selesai, lalu upah masuk dompet. Sisanya baru diuji
+lewat tes integrasi.
 
 Data mitra: berkas pendaftaran, SKCK, S&K, wilayah dan jadwal, layanan, rekening, kabar dari tim,
 profil yang dilihat pelanggan, dan mitra favorit. Baru diuji lewat tes integrasi. Petunjuk harga suku
