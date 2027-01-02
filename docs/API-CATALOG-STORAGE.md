@@ -59,3 +59,17 @@ Angkanya mengikuti `krayo-api` (`src/pricing/app-fee.ts`, `src/promos/promo-rule
 | `GET /v1/maps/route?origin_lat=...&origin_lng=...&dest_lat=...&dest_lng=...` | Publik | Proxy Google Routes (`FieldMask Essentials`: `routes.duration,routes.distanceMeters`) + **Redis Cache (TTL 15 menit)**. |
 
 - Seluruh panggilan eksternal ke Google Maps Platform memakai **hard timeout 5 detik**; apabila `GMAPS_API_KEY` kosong di `.env`, server memakai `LocalMockMapsProvider` (biaya Rp0).
+
+---
+
+## 4. Asisten keluhan (`/app/customer/diagnosis`)
+
+Pertanyaan dengan aturan tetap (`catalog_pricing::diagnosis`), tanpa AI: cerita pelanggan tidak dikirim
+ke pihak lain. Paling banyak 6 jawaban, lalu diarahkan ke jasa cek.
+
+| Path | Fungsi |
+|---|---|
+| `POST diagnosis`, `POST diagnosis/{id}/answer` | Mulai dan jawab |
+| `GET diagnosis/last`, `/history`, `/{id}` | Buka lagi; disimpan 90 hari |
+| `POST diagnosis/{id}/notify`, `POST demands` | "Kabari saya" untuk kategori yang belum dibuka |
+| `GET /v1/admin/demands` | Kategori yang paling dicari (SUPERADMIN, OPS_MITRA, CS) |

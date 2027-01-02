@@ -12,6 +12,7 @@ use utoipa::{OpenApi, ToSchema};
 use uuid::Uuid;
 
 use crate::{
+    diagnosis::{DemandSummary, summarize_demands},
     maps_service::{
         MapsProxyService, MapsReverseDto, MapsRouteDto, MapsSearchDto, PlaceSuggestionDto,
     },
@@ -82,7 +83,8 @@ pub struct PromoClaimedDto {
         quote_post,
         quote_get,
         claim_promo,
-        create_service_demand
+        create_service_demand,
+        list_demands
     ),
     components(schemas(
         CatalogServiceDto,
@@ -95,6 +97,7 @@ pub struct PromoClaimedDto {
         ClaimPromoBody,
         ServiceDemandBody,
         DemandCreatedDto,
+        DemandSummary,
         PromoClaimedDto,
         ErrorResponse
     ))
@@ -110,6 +113,7 @@ pub fn router(service: Arc<CatalogService>, jwt: JwtKeys) -> Router {
         .route("/catalog/wilayah", get(list_wilayah))
         .route("/customer/quote", get(quote_get).post(quote_post))
         .route("/customer/service-demands", post(create_service_demand))
+        .route("/admin/demands", get(list_demands))
         .route("/promos/claim", post(claim_promo))
         .with_state(state)
 }
@@ -371,4 +375,14 @@ async fn create_service_demand(
         message: "Permintaanmu dicatat. Kami akan kabari begitu layanan buka di wilayahmu!"
             .to_owned(),
     }))
+}
+
+#[utoipa::path(get, path = "/v1/admin/demands", tag = "catalog_pricing",
+    responses((status = 200, description = "Jasa yang dicari tetapi belum tersedia", body = [DemandSummary])))]
+async fn list_demands(
+    State(state): State<CatalogRouterState>,
+    user: AuthUser,
+) -> AppResult<Json<Vec<DemandSummary>>> {
+    user.require_admin_role(&["SUPERADMIN", "OPS_MITRA", "CS"])?;
+    Ok(Json(summarize_demands(&state.service.pool).await?))
 }

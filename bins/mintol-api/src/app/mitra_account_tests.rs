@@ -20,7 +20,7 @@ pub(super) struct App<'a> {
 }
 
 impl App<'_> {
-    async fn send(&self, method: Method, path: &str, body: Value) -> (StatusCode, Value) {
+    pub async fn send(&self, method: Method, path: &str, body: Value) -> (StatusCode, Value) {
         let access = Some(self.session.access.as_str());
         self.phone.call(method, path, access, body).await
     }
@@ -217,7 +217,7 @@ async fn passing_the_video_sends_the_saved_files_to_review() {
 #[ignore = "Memerlukan PostgreSQL dan Redis Docker lokal aktif"]
 async fn partner_changes_schedule_services_and_bank() {
     let phone = Phone::new().await;
-    let (session, _) = partner_with_bank(&phone, "18.73.02").await;
+    let (session, _) = partner_with_bank(&phone, "15.01.01").await;
     let app = App {
         session,
         phone: &phone,

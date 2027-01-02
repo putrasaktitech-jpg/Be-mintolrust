@@ -1257,6 +1257,8 @@ name = "mintol-worker"
 version = "0.1.0"
 dependencies = [
  "adapters",
+ "catalog_pricing",
+ "chrono",
  "identity",
  "ledger_payments",
  "orders_dispatch",

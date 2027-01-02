@@ -113,7 +113,7 @@ pub async fn top_up_offers(pool: &PgPool, order_id: Uuid) -> AppResult<usize> {
             .take(limit)
             .collect(),
     };
-    repo::insert_offers(pool, order_id, &offers, limit).await
+    repo::insert_offers(pool, &order, &offers, limit).await
 }
 
 /// Setelah mitra lepas dari pesanan: cari pengganti di jam yang sama. Bila tidak ada, pelanggan

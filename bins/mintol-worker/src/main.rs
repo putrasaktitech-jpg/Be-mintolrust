@@ -7,11 +7,13 @@ use adapters::{
     AiVisionProvider, GeminiFlashLiteClient, LocalMockObjectStorage, ObjectStorage,
     R2ObjectStorage, ResilientAiProvider, build_payment_provider, push_provider_from_env,
 };
+use chrono::Utc;
 use identity::purge_expired_otps_and_sessions;
 use ledger_payments::{LedgerService, WalletService, wallet::return_wallet_orders_to_checkout};
 use orders_dispatch::{
-    damage::sweep_damage, retention::clear_old_orders, set_order_photo_ai_verdict,
-    sweep_searching_orders, warranty::sweep_claims, watch::sweep_running_orders,
+    damage::sweep_damage, plans::sweep_plans, reminders::sweep_reminders,
+    retention::clear_old_orders, set_order_photo_ai_verdict, sweep_searching_orders,
+    warranty::sweep_claims, watch::sweep_running_orders,
 };
 use partner::{
     retention::{clear_idle_locations, take_expired_documents},
@@ -25,6 +27,7 @@ use trust_ops::{
     retention::{purge_old_diagnoses, purge_removed_uploads, remove_uploads},
 };
 
+const HOURLY: Duration = Duration::from_secs(60 * 60);
 const RECONCILE_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 /// Mitra menunggu uang tertahan sebelum berangkat, jadi lebih sering dari tugas uang lain.
 const WALLET_EVERY: Duration = Duration::from_secs(10);
@@ -101,10 +104,25 @@ async fn run_reconciliation(ledger: &LedgerService) {
     }
 }
 
+/// Pengingat servis dan langganan rutin; cukup sejam sekali.
+async fn run_hourly_tasks(pool: &PgPool) {
+    match sweep_plans(pool, Utc::now()).await {
+        Ok(created) if created > 0 => tracing::info!(created, "pesanan langganan rutin dibuat"),
+        Ok(_) => {}
+        Err(err) => tracing::error!(error = %err, "langganan rutin gagal diperiksa"),
+    }
+    match sweep_reminders(pool, Utc::now()).await {
+        Ok(sent) if sent > 0 => tracing::info!(sent, "pengingat servis dikirim"),
+        Ok(_) => {}
+        Err(err) => tracing::error!(error = %err, "pengingat servis gagal"),
+    }
+}
+
 /// Masa simpan yang dijanjikan di Kebijakan Privasi.
 async fn purge_old_personal_data(pool: &PgPool, storage: &dyn ObjectStorage) -> AppResult<()> {
     let chats = purge_old_chats(pool).await?;
-    let diagnoses = purge_old_diagnoses(pool).await?;
+    let diagnoses = purge_old_diagnoses(pool).await?
+        + catalog_pricing::diagnosis::purge_old_chats(pool).await?;
     let orders = clear_old_orders(pool).await?;
     clear_idle_locations(pool).await?;
     remove_uploads(pool, &take_expired_documents(pool).await?).await?;
@@ -232,7 +250,12 @@ async fn main() -> Result<(), AppError> {
     let sweeper_pool = pool.clone();
     let sweeper_storage = build_object_storage(&config);
     let sweeper_task = tokio::spawn(async move {
+        let mut last_hourly: Option<Instant> = None;
         loop {
+            if last_hourly.is_none_or(|at| at.elapsed() >= HOURLY) {
+                run_hourly_tasks(&sweeper_pool).await;
+                last_hourly = Some(Instant::now());
+            }
             match sweep_searching_orders(&sweeper_pool).await {
                 Ok(report) if report.expired + report.needs_slot + report.offered > 0 => {
                     tracing::info!(?report, "putaran pencarian mitra selesai");

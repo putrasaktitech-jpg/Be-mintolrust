@@ -33,6 +33,7 @@ Seluruh tabel PostgreSQL 16 + PostGIS di `migrations/` dipisahkan ke dalam **7 s
 | `0021_aftercare.sql` | `orders_dispatch`, `partner`, `trust_ops`, `ledger_payments` | Foto klaim garansi; `damage_reports` pindah ke `orders_dispatch` dengan tanggapan dan keputusannya; laporan identitas di `orders` dan `offer_penalties`; pembekuan pencairan di `mitras`; `audience` dan `resolved_at` tiket bantuan; `refunds.damage_report_id`. |
 | `0022_order_watch.sql` | `orders_dispatch` | Penanda pengingat bayar dan kunjungan, pesanan macet, tagihan menunggak, jumlah ganti mitra otomatis, dan kapan uang DOKU Wallet tertahan. |
 | `0023_retention.sql` | `trust_ops`, `partner` | Status berkas `DELETING` (menunggu dihapus dari penyimpanan) dan `mitras.closed_at`. |
+| `0024_home_care.sql` | `orders_dispatch`, `catalog_pricing` | `service_plans` (langganan rutin, satu aktif per jasa dan alamat), `home_items`, `customer_reminders`, `diagnosis_chats`, dan `service_demands` per kategori. |
 
 ---
 

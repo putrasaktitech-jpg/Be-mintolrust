@@ -16,7 +16,7 @@ use uuid::Uuid;
 
 use crate::{
     dispatch::top_up_offers,
-    intake::{IntakeAnswer, IntakeRecord, OrderItem, check_intake},
+    intake::{IntakeAnswer, IntakeRecord, OrderItem, check_intake, keep_valid_answers},
     pool::list_visit_options,
     repo::{self, ActiveOrderRow, NewOrderInsert, OrderRow},
     schedule::{compute_search_expiry, ensure_visit_bookable, local_time},
@@ -82,6 +82,8 @@ pub struct PlaceOrder {
     pub partner_gender: Option<String>,
     pub destination: Option<PlacedDestination>,
     pub payment_method: Option<String>,
+    /// Dibuat dari langganan rutin, bukan oleh pelanggan yang sedang membuka aplikasi.
+    pub from_plan: bool,
 }
 
 /// Harga satu kunjungan beserta keterangan jasa yang dipakai.
@@ -133,7 +135,11 @@ pub async fn place_order(
     } else {
         None
     };
-    let intake = check_intake(&service.intake, &input.main.intake)?;
+    let intake = if input.from_plan {
+        keep_valid_answers(&service.intake, &input.main.intake)
+    } else {
+        check_intake(&service.intake, &input.main.intake)?
+    };
     require_photos(pool, customer_id, &intake).await?;
 
     if !is_category_served(pool, &service.category, &place.district.code).await? {
@@ -192,7 +198,9 @@ pub async fn place_order(
         gender: partner_gender.as_deref(),
         customer_id,
     };
-    ensure_visit_available(pool, &need, None, visit_date, visit_slot).await?;
+    if !input.from_plan {
+        ensure_visit_available(pool, &need, None, visit_date, visit_slot).await?;
+    }
 
     let mut tx = pool.begin().await?;
     ensure_new_visit_tx(&mut tx, customer_id, &visit).await?;

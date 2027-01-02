@@ -355,6 +355,7 @@ impl NewOrderBody {
             partner_gender: parse_gender(self.partner_gender.as_deref())?,
             destination,
             payment_method: self.payment_method,
+            from_plan: false,
         })
     }
 }

@@ -218,6 +218,7 @@ pub async fn delete_account(State(state): State<AppApi>, user: AuthUser) -> AppR
     };
     trust_ops::retention::remove_account_data(pool, account_id, &evidence).await?;
     realtime_comms::retention::remove_account_data(pool, account_id, &order_ids).await?;
+    catalog_pricing::diagnosis::forget_account(pool, account_id).await?;
     clear_customer_orders(pool, account_id).await?;
     partner::favorites::forget_customer(pool, account_id).await?;
     if let Some(mitra) = &mitra {

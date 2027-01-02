@@ -1,6 +1,6 @@
 # Kesiapan melayani aplikasi Mintol
 
-Aplikasi (`Krayo-app`) memanggil **161** alamat di bawah `/app/...`. Server ini melayani **113** di
+Aplikasi (`Krayo-app`) memanggil **161** alamat di bawah `/app/...`. Server ini melayani **126** di
 antaranya: pelanggan bisa memesan dan memantau; mitra bisa mendaftar, membuktikan keahlian, menerima
 dan mengerjakan pesanan, serta menarik saldo. Untuk mencoba aplikasi seutuhnya, pakai `krayo-api`. Dihitung dari kode kedua repo pada 2 Januari 2027.
 
@@ -41,8 +41,7 @@ Yang ditolak dengan pesan jelas karena fiturnya belum ada: poin, pesan bareng, d
 
 ## Belum dibuat, urut dari yang menghalangi pesanan
 
-1. **Pertumbuhan:** Plus, poin dan rujukan, promo, langganan rutin, grup keluarga,
-   barang di rumah, lanjutan diagnosis.
+1. **Pertumbuhan:** Plus, poin dan rujukan, promo, pesan bareng.
 
 Halaman `/legal/privasi`, `/legal/ketentuan`, `/legal/mitra`, dan `/legal/hapus-akun` dilayani server
 ini. Isinya disesuaikan dengan yang benar-benar dilakukan di sini (tanpa Saldo Mintol dan kartu), jadi

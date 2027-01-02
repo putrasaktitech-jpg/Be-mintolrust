@@ -6,9 +6,13 @@ mod addresses;
 mod aftercare;
 #[cfg(test)]
 mod aftercare_tests;
+mod care;
+#[cfg(test)]
+mod care_tests;
 mod catalog;
 mod chat;
 mod config;
+mod diagnosis;
 mod documents;
 mod home;
 mod legal;
@@ -312,11 +316,32 @@ pub fn router(state: AppApi) -> Router {
             put(profiles::add_favorite).delete(profiles::remove_favorite),
         )
         .merge(order_routes())
+        .merge(care_routes())
         .merge(wallet_routes())
         .merge(mitra_routes())
         .merge(shared_routes())
         .fallback(async || AppError::NotFound("Fitur ini belum tersedia.".to_owned()))
         .with_state(state)
+}
+
+fn care_routes() -> Router<AppApi> {
+    Router::new()
+        .route("/customer/home-items", get(care::list_home_items))
+        .route("/customer/home-items/{service}", put(care::save_home_item))
+        .route("/customer/orders/{id}/plan", post(care::create_plan))
+        .route("/customer/plans", get(care::list_plans))
+        .route(
+            "/customer/plans/{id}",
+            patch(care::change_plan).delete(care::cancel_plan),
+        )
+        .route("/customer/plans/{id}/skip", post(care::skip_plan))
+        .route("/customer/diagnosis", post(diagnosis::start))
+        .route("/customer/diagnosis/last", get(diagnosis::last))
+        .route("/customer/diagnosis/history", get(diagnosis::history))
+        .route("/customer/diagnosis/{id}", get(diagnosis::get))
+        .route("/customer/diagnosis/{id}/answer", post(diagnosis::answer))
+        .route("/customer/diagnosis/{id}/notify", post(diagnosis::notify))
+        .route("/customer/demands", post(diagnosis::demand))
 }
 
 fn order_routes() -> Router<AppApi> {

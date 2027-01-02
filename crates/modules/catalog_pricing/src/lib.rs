@@ -2,6 +2,7 @@
 //! Aturan DOMA: hanya modul ini yang boleh mengakses tabel milik domain `catalog_pricing`.
 
 pub mod calculator;
+pub mod diagnosis;
 pub mod maps_service;
 pub mod menu;
 pub mod repo;

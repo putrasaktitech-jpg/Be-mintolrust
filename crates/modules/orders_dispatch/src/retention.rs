@@ -5,6 +5,8 @@ use shared::{AppError, AppResult};
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use crate::reminders::forget_customer_tx;
+
 const PERSONAL_DAYS: i32 = 365;
 /// Laporan kerusakan yang sudah dijawab tidak menahan hapus akun selamanya.
 const SETTLED_DAMAGE_DAYS: i32 = 30;
@@ -47,6 +49,7 @@ pub async fn clear_customer_orders(pool: &PgPool, customer_id: Uuid) -> AppResul
     .bind(customer_id)
     .execute(&mut *tx)
     .await?;
+    forget_customer_tx(&mut tx, customer_id).await?;
     tx.commit().await?;
     Ok(())
 }

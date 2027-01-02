@@ -152,3 +152,15 @@ Aturannya sama dengan `/v1/mitra/...` karena memakai fungsi yang sama (`orders_d
 | Belum dibayar 72 jam | Ditandai menunggak |
 
 Yang macet dan menunggak tampil di `GET /v1/admin/stuck-orders` (SUPERADMIN, OPS_MITRA, CS).
+
+### Langganan rutin dan catatan rumah
+
+| Path `/app/customer/...` | Fungsi |
+|---|---|
+| `GET plans`, `POST orders/{id}/plan` | Jadwal berkala dari pesanan yang sudah selesai; satu aktif per jasa dan alamat |
+| `PATCH plans/{id}`, `DELETE plans/{id}`, `POST plans/{id}/skip` | Ganti jarak, berhenti, lewati satu kali |
+| `GET home-items`, `PUT home-items/{service}` | Jumlah unit di rumah dan kapan terakhir dikerjakan |
+
+`mintol-worker` memeriksa sejam sekali: pesanan langganan dibuat 3 hari sebelum jadwal, pengingat
+servis dan sapaan 45 hari dikirim jam 09.00–19.00 WIB. Jasa yang sama diingatkan paling sering 30 hari
+sekali, semua jasa 7 hari sekali, dan tidak dikirim selama ada pesanan berjalan atau langganan aktif.

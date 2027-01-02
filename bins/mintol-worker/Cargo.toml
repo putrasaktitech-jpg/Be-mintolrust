@@ -9,6 +9,8 @@ workspace = true
 
 [dependencies]
 adapters.workspace = true
+catalog_pricing.workspace = true
+chrono.workspace = true
 identity.workspace = true
 ledger_payments.workspace = true
 orders_dispatch.workspace = true

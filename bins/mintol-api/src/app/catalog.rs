@@ -105,19 +105,25 @@ pub struct Category {
     open: bool,
 }
 
-pub async fn categories(State(state): State<AppApi>) -> AppResult<Json<Vec<Category>>> {
-    let sold: HashSet<String> = list_open_services(state.pool())
+/// Kategori yang punya jasa dijual dan mitra aktif.
+pub async fn open_categories(state: &AppApi) -> AppResult<HashSet<String>> {
+    let staffed = list_active_categories(state.pool()).await?;
+    Ok(list_open_services(state.pool())
         .await?
         .into_iter()
         .map(|s| s.category)
-        .collect();
-    let staffed = list_active_categories(state.pool()).await?;
+        .filter(|category| staffed.contains(category))
+        .collect())
+}
+
+pub async fn categories(State(state): State<AppApi>) -> AppResult<Json<Vec<Category>>> {
+    let open = open_categories(&state).await?;
     let categories = list_service_categories(state.pool()).await?;
     Ok(Json(
         categories
             .into_iter()
             .map(|c| Category {
-                open: sold.contains(&c.id) && staffed.contains(&c.id),
+                open: open.contains(&c.id),
                 id: c.id,
                 name: c.name,
             })

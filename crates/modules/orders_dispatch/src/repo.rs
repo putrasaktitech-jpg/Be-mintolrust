@@ -408,18 +408,23 @@ pub async fn insert_order_with_outbox_tx(
 
 /// Menawarkan pesanan selama masih mencari mitra, tidak pernah dua kali ke mitra yang sama dan
 /// tidak lebih dari `limit` tawaran terbuka sekaligus.
+/// `searched` adalah pesanan saat mitranya dicari. Bila jam kunjungannya sudah diganti sejak itu,
+/// hasil pencariannya tidak berlaku lagi.
 pub async fn insert_offers(
     pool: &PgPool,
-    order_id: Uuid,
+    searched: &OrderRow,
     offers: &[NewOffer],
     limit: usize,
 ) -> AppResult<usize> {
     if offers.is_empty() {
         return Ok(0);
     }
+    let order_id = searched.id;
     let mut tx = pool.begin().await?;
     let order = lock_order_tx(&mut tx, order_id).await?;
-    if order.status != "SEARCHING" || order.needs_slot_at.is_some() {
+    let is_moved =
+        order.visit_date != searched.visit_date || order.visit_slot != searched.visit_slot;
+    if order.status != "SEARCHING" || order.needs_slot_at.is_some() || is_moved {
         return Ok(0);
     }
     let open: i64 = sqlx::query_scalar(

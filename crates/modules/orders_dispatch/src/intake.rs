@@ -111,6 +111,15 @@ pub fn check_intake(
     Ok(records)
 }
 
+/// Jawaban pesanan sebelumnya untuk langganan rutin: yang sudah tidak cocok dengan katalog
+/// dilewati, dan mitra menanyakannya di tempat.
+pub fn keep_valid_answers(fields: &[IntakeField], answers: &[IntakeAnswer]) -> Vec<IntakeRecord> {
+    fields
+        .iter()
+        .flat_map(|field| check_intake(std::slice::from_ref(field), answers).unwrap_or_default())
+        .collect()
+}
+
 fn invalid(message: String) -> AppError {
     AppError::Validation(message)
 }
