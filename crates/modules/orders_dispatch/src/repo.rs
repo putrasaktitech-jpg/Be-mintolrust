@@ -1,3 +1,6 @@
+use std::collections::HashMap;
+
+use catalog_pricing::rewards::{PaidOrder, reward_paid_order_tx};
 use chrono::{DateTime, NaiveDate, Utc};
 use serde_json::Value;
 use shared::{AppError, AppResult, LatLng};
@@ -25,7 +28,11 @@ pub struct OrderRow {
     pub subtotal_rp: i64,
     pub app_fee_rp: i64,
     pub partner_commission_rp: i64,
+    /// Satu-satunya potongan pesanan ini; asalnya di `discount_kind`.
     pub promo_discount_rp: i64,
+    pub discount_kind: Option<String>,
+    pub discount_label: Option<String>,
+    pub top_rated_first: bool,
     pub extras_total_rp: i64,
     pub locked_total_rp: i64,
     pub mitra_share_rp: i64,
@@ -142,7 +149,11 @@ pub struct NewOrderInsert {
     pub subtotal_rp: i64,
     pub app_fee_rp: i64,
     pub partner_commission_rp: i64,
+    /// Satu-satunya potongan pesanan ini; asalnya di `discount_kind`.
     pub promo_discount_rp: i64,
+    pub discount_kind: Option<String>,
+    pub discount_label: Option<String>,
+    pub top_rated_first: bool,
     pub locked_total_rp: i64,
     pub mitra_share_rp: i64,
     pub start_code_4digit: String,
@@ -171,7 +182,8 @@ pub struct NewOrderInsert {
 pub(crate) const ORDER_COLUMNS: &str = "
            id, code, customer_id, mitra_id, preferred_mitra_id, service_code, variant_code,
            units, price_per_unit_rp, items_json, status, subtotal_rp, app_fee_rp,
-           partner_commission_rp, promo_discount_rp, extras_total_rp, locked_total_rp,
+           partner_commission_rp, promo_discount_rp, discount_kind, discount_label,
+           top_rated_first, extras_total_rp, locked_total_rp,
            mitra_share_rp, cancellation_fee_rp, cancellation_fee_paid_rp, cancellation_fee_waived,
            safety_compensation_rp, safety_compensation_status, tip_rp, tip_paid_at, start_code_4digit, district_code,
            visit_date, visit_slot, rescheduled_at, search_expires_at, partner_gender,
@@ -335,7 +347,8 @@ pub async fn insert_order_with_outbox_tx(
             start_code_4digit, district_code, location, dest_address_line, dest_district_code,
             dest_location, visit_date, visit_slot, search_expires_at, partner_gender,
             recipient_relation, intake_json, contact_name, address_line, address_note,
-            access_note, area_label, notes, payment_method, dest_address_note, dest_area_label
+            access_note, area_label, notes, payment_method, dest_address_note, dest_area_label,
+            discount_kind, discount_label, top_rated_first
         ) VALUES (
             $1, $2, $3, $4, $5, $6, $7,
             $8, $9, 'SEARCHING', $10, $11,
@@ -343,7 +356,8 @@ pub async fn insert_order_with_outbox_tx(
             $16, $17, ST_SetSRID(ST_MakePoint($18, $19), 4326)::geography, $20, $21,
             ST_SetSRID(ST_MakePoint($22, $23), 4326)::geography, $24, $25, $26, $27,
             $28, $29, $30, $31, $32,
-            $33, $34, $35, $36, $37, $38
+            $33, $34, $35, $36, $37, $38,
+            $39, $40, $41
         )
         RETURNING {ORDER_COLUMNS}"
     );
@@ -387,6 +401,9 @@ pub async fn insert_order_with_outbox_tx(
         .bind(&data.payment_method)
         .bind(&data.dest_address_note)
         .bind(&data.dest_area_label)
+        .bind(&data.discount_kind)
+        .bind(&data.discount_label)
+        .bind(data.top_rated_first)
         .fetch_one(&mut **tx)
         .await?;
 
@@ -1142,7 +1159,7 @@ pub async fn cancel_order_tx(
     .bind(input.order_id)
     .execute(&mut **tx)
     .await?;
-    catalog_pricing::release_promo_redemptions_tx(tx, &[input.order_id]).await?;
+    catalog_pricing::release_discounts_tx(tx, &[input.order_id]).await?;
 
     trust_ops::insert_outbox_event_tx(
         tx,
@@ -1531,7 +1548,14 @@ pub async fn mark_order_completed_tx(
             "Order tidak dalam status menunggu pembayaran.".to_owned(),
         ));
     }
-    catalog_pricing::mark_promo_redemption_used_tx(tx, order.id, order.promo_discount_rp).await
+    catalog_pricing::mark_promo_redemption_used_tx(tx, order.id, order.promo_discount_rp).await?;
+    let paid = PaidOrder {
+        id: order.id,
+        customer_id: order.customer_id,
+        total_rp: order.locked_total_rp,
+        subtotal_rp: order.subtotal_rp,
+    };
+    reward_paid_order_tx(tx, &paid, Utc::now()).await
 }
 
 pub async fn mark_tip_paid_tx(
@@ -1592,7 +1616,7 @@ pub async fn expire_orders_without_new_slot(pool: &PgPool) -> AppResult<usize> {
         .await?;
     }
     if !expired_ids.is_empty() {
-        catalog_pricing::release_promo_redemptions_tx(&mut tx, &expired_ids).await?;
+        catalog_pricing::release_discounts_tx(&mut tx, &expired_ids).await?;
         sqlx::query(
             "UPDATE orders_dispatch.order_offers
              SET status = 'EXPIRED', responded_at = NOW()
@@ -1806,4 +1830,18 @@ pub async fn set_wallet_status(
     }
     tx.commit().await?;
     Ok(())
+}
+
+pub async fn list_average_stars(
+    pool: &PgPool,
+    mitra_ids: &[Uuid],
+) -> AppResult<HashMap<Uuid, f64>> {
+    let rows: Vec<(Uuid, f64)> = sqlx::query_as(
+        "SELECT mitra_id, AVG(stars)::float8 FROM orders_dispatch.order_ratings
+         WHERE mitra_id = ANY($1) GROUP BY mitra_id",
+    )
+    .bind(mitra_ids)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows.into_iter().collect())
 }

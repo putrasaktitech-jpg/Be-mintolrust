@@ -5,6 +5,7 @@ mod aftercare_routes;
 pub mod customer;
 pub mod damage;
 pub mod details;
+pub mod discounts;
 pub mod dispatch;
 pub mod impostor;
 pub mod intake;

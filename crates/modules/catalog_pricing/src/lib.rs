@@ -5,7 +5,9 @@ pub mod calculator;
 pub mod diagnosis;
 pub mod maps_service;
 pub mod menu;
+pub mod promos;
 pub mod repo;
+pub mod rewards;
 pub mod routes;
 pub mod service;
 pub mod wilayah;
@@ -21,8 +23,7 @@ pub use menu::{
     quote_cart,
 };
 pub use repo::{
-    PromoReservationInput, mark_promo_redemption_used_tx, release_promo_redemptions_tx,
-    reserve_promo_tx,
+    PromoReservationInput, mark_promo_redemption_used_tx, release_discounts_tx, reserve_promo_tx,
 };
 pub use routes::{CatalogApiDoc, MapsApiDoc, maps_router, router};
 pub use service::{

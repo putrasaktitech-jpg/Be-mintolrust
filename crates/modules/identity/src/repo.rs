@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use chrono::{DateTime, Duration, Utc};
 use sha2::{Digest, Sha256};
 use shared::{AppError, AppResult};
-use sqlx::{FromRow, PgPool};
+use sqlx::{FromRow, PgExecutor, PgPool};
 use uuid::Uuid;
 
 #[derive(Debug, Clone, FromRow)]
@@ -690,12 +690,15 @@ pub async fn purge_expired_otps_and_sessions(pool: &PgPool) -> AppResult<u64> {
 
 /// Fungsi publik DOMA: sidik nomor HP akun aktif, dipakai membatasi promo per nomor.
 /// Tetap sama walau akun dihapus lalu didaftarkan ulang dengan nomor yang sama.
-pub async fn get_account_phone_hash(pool: &PgPool, account_id: Uuid) -> AppResult<Option<String>> {
+pub async fn get_account_phone_hash(
+    db: impl PgExecutor<'_>,
+    account_id: Uuid,
+) -> AppResult<Option<String>> {
     let phone: Option<String> = sqlx::query_scalar(
         "SELECT phone_e164 FROM identity.accounts WHERE id = $1 AND deleted_at IS NULL",
     )
     .bind(account_id)
-    .fetch_optional(pool)
+    .fetch_optional(db)
     .await?;
     Ok(phone.map(|p| hex::encode(Sha256::digest(format!("mintol-promo:{p}")))))
 }

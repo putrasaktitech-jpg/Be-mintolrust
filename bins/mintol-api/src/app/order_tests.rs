@@ -132,12 +132,10 @@ async fn customer_orders_follows_and_cancels() {
     assert_eq!(options["days"][1]["slots"][0]["available"], true);
 
     // Yang belum ada di server ini ditolak terang-terangan, bukan diabaikan.
-    for (field, value) in [("usePoints", json!(true)), ("groupCode", json!("ABC123"))] {
-        let mut body = new_order(district);
-        body[field] = value;
-        let (status, _) = phone.call(Method::POST, ORDERS, access, body).await;
-        assert_eq!(status, StatusCode::CONFLICT, "{field}");
-    }
+    let mut body = new_order(district);
+    body["groupCode"] = json!("ABC123");
+    let (status, _) = phone.call(Method::POST, ORDERS, access, body).await;
+    assert_eq!(status, StatusCode::CONFLICT);
 
     let mut body = new_order(district);
     body["items"] = json!([{ "service": "bongkar", "acType": "SPLIT_WALL_0_5PK", "units": 1,

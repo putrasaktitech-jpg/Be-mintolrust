@@ -4,6 +4,11 @@ use shared::{AppError, AppResult};
 use sqlx::{FromRow, PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
+use crate::{
+    promos::{MONTHLY_BUDGET_RP, lock_budget_tx},
+    rewards::return_points_tx,
+};
+
 #[derive(Debug, Clone, FromRow)]
 pub struct ServiceRow {
     pub code: String,
@@ -177,7 +182,7 @@ pub async fn resolve_district(
 }
 
 /// Awal bulan berjalan menurut WIB; anggaran promo otomatis kembali penuh setiap bulan.
-const MONTH_START_WIB: &str =
+pub(crate) const MONTH_START_WIB: &str =
     "(date_trunc('month', NOW() AT TIME ZONE 'Asia/Jakarta') AT TIME ZONE 'Asia/Jakarta')";
 
 pub async fn find_promo_by_code(pool: &PgPool, code: &str) -> AppResult<Option<PromoRow>> {
@@ -213,6 +218,7 @@ pub async fn reserve_promo_tx(
     tx: &mut Transaction<'_, Postgres>,
     input: &PromoReservationInput,
 ) -> AppResult<()> {
+    lock_budget_tx(tx).await?;
     let promo: Option<(Uuid, i64, i64, i32)> = sqlx::query_as(
         "SELECT id, monthly_budget_rp, max_discount_per_phone_monthly_rp, quota_per_phone
          FROM catalog_pricing.promos
@@ -227,6 +233,12 @@ pub async fn reserve_promo_tx(
         AppError::Conflict("Kode promo sudah tidak berlaku atau kedaluwarsa.".to_owned())
     })?;
 
+    let all_used: i64 = sqlx::query_scalar(&format!(
+        "SELECT COALESCE(SUM(discount_rp), 0)::bigint FROM catalog_pricing.promo_redemptions
+         WHERE status IN ('RESERVED', 'USED') AND created_at >= {MONTH_START_WIB}"
+    ))
+    .fetch_one(&mut **tx)
+    .await?;
     let usage_sql = format!(
         "SELECT COALESCE(SUM(discount_rp) FILTER (WHERE created_at >= {MONTH_START_WIB}), 0)::bigint,
                 COALESCE(SUM(discount_rp) FILTER (WHERE phone_hash = $2 AND created_at >= {MONTH_START_WIB}), 0)::bigint,
@@ -246,7 +258,7 @@ pub async fn reserve_promo_tx(
     let after_phone = phone_month_used
         .checked_add(input.discount_rp)
         .ok_or(AppError::ArithmeticOverflow)?;
-    if after_month > budget_rp {
+    if after_month > budget_rp || all_used + input.discount_rp > MONTHLY_BUDGET_RP {
         return Err(AppError::Conflict(
             "Kuota anggaran promo bulan ini sudah habis.".to_owned(),
         ));
@@ -278,8 +290,8 @@ pub async fn reserve_promo_tx(
     Ok(())
 }
 
-/// Mengembalikan jatah promo saat order batal atau kedaluwarsa.
-pub async fn release_promo_redemptions_tx(
+/// Mengembalikan jatah promo dan poin saat order batal atau kedaluwarsa.
+pub async fn release_discounts_tx(
     tx: &mut Transaction<'_, Postgres>,
     order_ids: &[Uuid],
 ) -> AppResult<()> {
@@ -291,7 +303,7 @@ pub async fn release_promo_redemptions_tx(
     .bind(order_ids)
     .execute(&mut **tx)
     .await?;
-    Ok(())
+    return_points_tx(tx, order_ids).await
 }
 
 /// Menandai promo terpakai saat order lunas, dengan diskon final (bisa lebih kecil dari reservasi).

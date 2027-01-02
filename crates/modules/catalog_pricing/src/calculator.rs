@@ -40,6 +40,18 @@ pub enum PromoKind {
     PercentBps,
 }
 
+impl PromoKind {
+    pub(crate) fn parse(raw: &str) -> AppResult<Self> {
+        match raw {
+            "FIXED_RP" => Ok(Self::FixedRp),
+            "PERCENT_BPS" => Ok(Self::PercentBps),
+            _ => Err(AppError::Internal(
+                "Tipe promo di database tidak dikenali.".to_owned(),
+            )),
+        }
+    }
+}
+
 /// Menghitung App Fee berjenjang:
 /// 10% untuk subtotal s/d Rp1.000.000, 5% untuk kelebihan di atas Rp1.000.000, minimal Rp5.000.
 pub fn calculate_app_fee(subtotal: Rupiah) -> AppResult<Rupiah> {
@@ -113,15 +125,7 @@ pub fn evaluate_promo_with_guardrail(
     partner_commission: Rupiah,
     rule: &PromoRule,
 ) -> AppResult<Rupiah> {
-    let raw = match rule.kind {
-        PromoKind::FixedRp => rule.value,
-        PromoKind::PercentBps => subtotal.checked_bps(rule.value)?.as_i64(),
-    };
-    let capped = if rule.max_discount_rp > 0 {
-        raw.min(rule.max_discount_rp)
-    } else {
-        raw
-    };
+    let capped = promo_raw_discount(subtotal, rule.kind, rule.value, rule.max_discount_rp)?;
 
     let floor = promo_fee_floor(partner_commission, rule.min_net_margin_rp)?;
     let room = app_fee.checked_sub(floor)?.as_i64();
@@ -144,8 +148,29 @@ pub fn evaluate_promo_with_guardrail(
     Ok(Rupiah(discount))
 }
 
+/// Potongan menurut syarat promo saja; `max_discount_rp` 0 berarti tanpa batas.
+pub(crate) fn promo_raw_discount(
+    subtotal: Rupiah,
+    kind: PromoKind,
+    value: i64,
+    max_discount_rp: i64,
+) -> AppResult<i64> {
+    let raw = match kind {
+        PromoKind::FixedRp => value,
+        PromoKind::PercentBps => subtotal.checked_bps(value)?.as_i64(),
+    };
+    Ok(if max_discount_rp > 0 {
+        raw.min(max_discount_rp)
+    } else {
+        raw
+    })
+}
+
 /// Biaya layanan terkecil setelah potongan, dibulatkan ke atas ke kelipatan `APP_FEE_ROUND_TO_RP`.
-fn promo_fee_floor(partner_commission: Rupiah, min_net_margin_rp: i64) -> AppResult<Rupiah> {
+pub(crate) fn promo_fee_floor(
+    partner_commission: Rupiah,
+    min_net_margin_rp: i64,
+) -> AppResult<Rupiah> {
     let needed = Rupiah(DOKU_COST_RP)
         .checked_add(Rupiah(min_net_margin_rp.max(PROMO_MIN_NET_MARGIN_RP)))?
         .checked_sub(partner_commission)?

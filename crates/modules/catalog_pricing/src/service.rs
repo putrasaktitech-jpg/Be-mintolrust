@@ -193,15 +193,7 @@ impl CatalogService {
                     ));
                 }
 
-                let kind = match promo.kind.as_str() {
-                    "FIXED_RP" => PromoKind::FixedRp,
-                    "PERCENT_BPS" => PromoKind::PercentBps,
-                    _ => {
-                        return Err(AppError::Internal(
-                            "Tipe promo di database tidak dikenali.".to_owned(),
-                        ));
-                    }
-                };
+                let kind = PromoKind::parse(&promo.kind)?;
 
                 let rule = PromoRule {
                     kind,

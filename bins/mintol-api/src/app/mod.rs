@@ -41,6 +41,9 @@ mod profiles;
 mod public;
 #[cfg(test)]
 mod retention_tests;
+mod rewards;
+#[cfg(test)]
+mod rewards_tests;
 mod support;
 #[cfg(test)]
 mod tests;
@@ -317,6 +320,7 @@ pub fn router(state: AppApi) -> Router {
         )
         .merge(order_routes())
         .merge(care_routes())
+        .merge(reward_routes())
         .merge(wallet_routes())
         .merge(mitra_routes())
         .merge(shared_routes())
@@ -342,6 +346,22 @@ fn care_routes() -> Router<AppApi> {
         .route("/customer/diagnosis/{id}/answer", post(diagnosis::answer))
         .route("/customer/diagnosis/{id}/notify", post(diagnosis::notify))
         .route("/customer/demands", post(diagnosis::demand))
+}
+
+fn reward_routes() -> Router<AppApi> {
+    Router::new()
+        .route("/customer/promos", get(rewards::list_promos))
+        .route("/customer/promos/claim", post(rewards::claim_promo))
+        .route("/customer/rewards", get(rewards::summary))
+        .route("/customer/rewards/checkin", post(rewards::check_in))
+        .route("/customer/rewards/history", get(rewards::history))
+        .route("/customer/rewards/exchange", post(rewards::exchange))
+        .route(
+            "/customer/rewards/referral",
+            get(rewards::referral).post(rewards::claim_referral),
+        )
+        .route("/customer/plus", get(rewards::plus))
+        .route("/customer/plus/subscribe", post(rewards::subscribe_plus))
 }
 
 fn order_routes() -> Router<AppApi> {

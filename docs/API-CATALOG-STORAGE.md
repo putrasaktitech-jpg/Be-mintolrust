@@ -73,3 +73,25 @@ ke pihak lain. Paling banyak 6 jawaban, lalu diarahkan ke jasa cek.
 | `GET diagnosis/last`, `/history`, `/{id}` | Buka lagi; disimpan 90 hari |
 | `POST diagnosis/{id}/notify`, `POST demands` | "Kabari saya" untuk kategori yang belum dibuka |
 | `GET /v1/admin/demands` | Kategori yang paling dicari (SUPERADMIN, OPS_MITRA, CS) |
+
+---
+
+## 5. Promo, voucher, dan poin
+
+Satu pesanan memakai satu potongan: promo, poin, atau pesan bareng. Potongan hanya memakan biaya
+layanan, tidak pernah upah mitra, dan menyisakan Rp3.000 bersih setelah perkiraan biaya DOKU.
+
+| Path `/app/customer/...` | Fungsi |
+|---|---|
+| `GET promos`, `POST promos/claim` | Promo yang berlaku beserta potongan atau alasan tidak berlaku |
+| `GET rewards`, `POST rewards/checkin`, `GET rewards/history` | Poin, level, dan riwayat |
+| `POST rewards/exchange` | 10.000 poin menjadi voucher Rp10.000, sekali sebulan |
+| `GET/POST rewards/referral` | Kode ajak teman |
+| `GET plus` | Selalu `enabled: false`; Mintol Plus belum dijual |
+
+Batas per bulan WIB: Rp2.000.000 untuk semua promo dan Rp30.000 per nomor HP; potongan dikecilkan
+sesuai sisanya. Bawaan: "Pesanan pertama" 40% maksimal Rp15.000 untuk jasa mulai Rp100.000 (menyala) dan
+"Hemat jam sepi" (mati). Pesanan pertama yang lunas memberi voucher untuk pelanggan dan pengajaknya.
+
+Admin (SUPERADMIN, FINANCE): `GET /v1/admin/promos` melihat pemakaian, `PATCH /v1/admin/promos/{id}`
+menyalakan atau mematikan. Promo baru masih dibuat lewat database.

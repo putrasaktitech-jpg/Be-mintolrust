@@ -5,16 +5,18 @@ use std::collections::HashMap;
 use axum::http::StatusCode;
 use catalog_pricing::{
     CartLine, CartQuote, ServiceInfo, find_services, quote_cart,
+    rewards::is_gold,
     wilayah::{self, DistrictPlace},
 };
 use chrono::{NaiveDate, Utc};
 use partner::{PartnerNeed, is_category_served};
-use shared::{AppError, AppResult, LatLng};
+use shared::{AppError, AppResult, LatLng, Rupiah};
 use sqlx::{PgPool, Postgres, Transaction};
 use trust_ops::{UploadPurpose, require_owned_upload};
 use uuid::Uuid;
 
 use crate::{
+    discounts::{DiscountChoice, load_promo_account, promo_draft, take_discount_tx},
     dispatch::top_up_offers,
     intake::{IntakeAnswer, IntakeRecord, OrderItem, check_intake, keep_valid_answers},
     pool::list_visit_options,
@@ -84,6 +86,7 @@ pub struct PlaceOrder {
     pub payment_method: Option<String>,
     /// Dibuat dari langganan rutin, bukan oleh pelanggan yang sedang membuka aplikasi.
     pub from_plan: bool,
+    pub discount: DiscountChoice,
 }
 
 /// Harga satu kunjungan beserta keterangan jasa yang dipakai.
@@ -202,13 +205,35 @@ pub async fn place_order(
         ensure_visit_available(pool, &need, None, visit_date, visit_slot).await?;
     }
 
+    let account = load_promo_account(pool, customer_id).await?;
+    let draft = promo_draft(
+        pool,
+        &quote,
+        service,
+        visit_slot,
+        Some(&place.district.code),
+        input.from_plan,
+    )
+    .await?;
+    let top_rated_first = is_gold(pool, customer_id).await?;
+    let order_id = Uuid::new_v4();
     let mut tx = pool.begin().await?;
     ensure_new_visit_tx(&mut tx, customer_id, &visit).await?;
+    let discount = take_discount_tx(
+        &mut tx,
+        &account,
+        &input.discount,
+        &draft,
+        &quote,
+        order_id,
+        now,
+    )
+    .await?;
     let money = &quote.breakdown;
     let order = repo::insert_order_with_outbox_tx(
         &mut tx,
         &NewOrderInsert {
-            id: Uuid::new_v4(),
+            id: order_id,
             code: generate_order_code(),
             customer_id,
             preferred_mitra_id: input.preferred_mitra_id,
@@ -220,8 +245,14 @@ pub async fn place_order(
             subtotal_rp: money.subtotal.as_i64(),
             app_fee_rp: money.app_fee.as_i64(),
             partner_commission_rp: money.partner_commission.as_i64(),
-            promo_discount_rp: 0,
-            locked_total_rp: money.locked_total.as_i64(),
+            promo_discount_rp: discount.amount_rp,
+            discount_kind: discount.kind.map(str::to_owned),
+            discount_label: discount.label,
+            top_rated_first,
+            locked_total_rp: money
+                .locked_total
+                .checked_sub(Rupiah(discount.amount_rp))?
+                .as_i64(),
             mitra_share_rp: money.mitra_share.as_i64(),
             start_code_4digit: generate_start_code(),
             area_label: area_label(&place),

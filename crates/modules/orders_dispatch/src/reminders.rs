@@ -2,11 +2,14 @@
 
 use std::collections::BTreeMap;
 
-use catalog_pricing::{ServiceInfo, list_open_services};
+use catalog_pricing::{
+    ServiceInfo, list_open_services,
+    promos::{ExpiringVoucher, list_expiring_vouchers},
+};
 use chrono::{DateTime, Duration, FixedOffset, Timelike, Utc};
 use serde::Serialize;
 use serde_json::json;
-use shared::{AppError, AppResult};
+use shared::{AppError, AppResult, Rupiah};
 use sqlx::{FromRow, PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
@@ -172,6 +175,7 @@ pub async fn sweep_reminders(pool: &PgPool, now: DateTime<Utc>) -> AppResult<u32
         return Ok(0);
     }
     let services = list_open_services(pool).await?;
+    let vouchers = list_expiring_vouchers(pool, now).await?;
     let mut tx = pool.begin().await?;
     let is_mine: bool = sqlx::query_scalar("SELECT pg_try_advisory_xact_lock($1)")
         .bind(SWEEP_LOCK)
@@ -185,6 +189,9 @@ pub async fn sweep_reminders(pool: &PgPool, now: DateTime<Utc>) -> AppResult<u32
         sent += remind_group_tx(&mut tx, &group, now).await?;
     }
     sent += win_back_tx(&mut tx, now).await?;
+    for voucher in &vouchers {
+        sent += remind_voucher_tx(&mut tx, voucher, now).await?;
+    }
     tx.commit().await?;
     Ok(sent)
 }
@@ -263,6 +270,34 @@ async fn win_back_tx(tx: &mut Transaction<'_, Postgres>, now: DateTime<Utc>) -> 
         .await?;
     }
     Ok(due.len() as u32)
+}
+
+async fn remind_voucher_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    voucher: &ExpiringVoucher,
+    now: DateTime<Utc>,
+) -> AppResult<u32> {
+    let kind = format!("voucher_exp:{}", voucher.id);
+    let is_sent: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM orders_dispatch.customer_reminders
+                        WHERE customer_id = $1 AND kind = $2)",
+    )
+    .bind(voucher.account_id)
+    .bind(&kind)
+    .fetch_one(&mut **tx)
+    .await?;
+    if is_sent {
+        return Ok(0);
+    }
+    mark_reminded_tx(tx, voucher.account_id, &kind, now).await?;
+    let title = format!(
+        "Voucher {} berakhir 3 hari lagi",
+        Rupiah(voucher.max_discount_rp)
+    );
+    let body = format!("{}. Pakai untuk pesanan berikutnya.", voucher.title);
+    let data = json!({ "type": "promo" });
+    tell_customer_tx(tx, voucher.account_id, &title, &body, data).await?;
+    Ok(1)
 }
 
 /// Dipanggil saat pelanggan menghapus akunnya.

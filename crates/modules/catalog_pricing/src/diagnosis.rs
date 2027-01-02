@@ -13,7 +13,10 @@ use shared::{AppError, AppResult};
 use sqlx::{FromRow, PgPool};
 use uuid::Uuid;
 
-use crate::menu::{ServiceInfo, list_open_services, list_service_categories};
+use crate::{
+    menu::{ServiceInfo, list_open_services, list_service_categories},
+    rewards::forget_account_tx,
+};
 
 const MAX_ANSWERS: usize = 6;
 const MAX_TEXT: usize = 500;
@@ -679,14 +682,17 @@ pub async fn purge_old_chats(pool: &PgPool) -> AppResult<u64> {
 }
 
 pub async fn forget_account(pool: &PgPool, account_id: Uuid) -> AppResult<()> {
+    let mut tx = pool.begin().await?;
+    forget_account_tx(&mut tx, account_id).await?;
     for table in ["service_demands", "diagnosis_chats"] {
         sqlx::query(&format!(
             "DELETE FROM catalog_pricing.{table} WHERE account_id = $1"
         ))
         .bind(account_id)
-        .execute(pool)
+        .execute(&mut *tx)
         .await?;
     }
+    tx.commit().await?;
     Ok(())
 }
 

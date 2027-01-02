@@ -25,6 +25,11 @@ const PREFERRED_OFFER_TTL_MINUTES: i64 = 3;
 /// Jadwal lebih jauh dari ini ditawarkan ke satu mitra dalam satu waktu.
 const ONE_BY_ONE_BEFORE_HOURS: i64 = 6;
 
+/// Pelanggan level Gold: sekian mitra terdekat diurutkan dari nilainya.
+const TOP_RATED_POOL: usize = 30;
+/// Mitra yang belum pernah dinilai.
+const UNRATED_STARS: f64 = 4.5;
+
 /// Kebutuhan mitra untuk satu pesanan. Varian dan jenis kelamin mengikuti jasa utamanya.
 #[must_use]
 pub fn need_of<'a>(order: &'a OrderRow, category: &'a str) -> PartnerNeed<'a> {
@@ -79,12 +84,16 @@ pub async fn top_up_offers(pool: &PgPool, order_id: Uuid) -> AppResult<usize> {
     let tried = repo::list_offered_mitra_ids(pool, order_id).await?;
     let category = category_of(pool, &order.service_code).await?;
     let need = need_of(&order, &category);
-    let candidates: Vec<Candidate> =
+    let mut candidates: Vec<Candidate> =
         list_candidates(pool, &need, order.visit_date, slot, Some(order_id), now)
             .await?
             .into_iter()
             .filter(|c| !tried.contains(&c.mitra_id))
             .collect();
+
+    if order.top_rated_first {
+        put_top_rated_first(pool, &mut candidates).await?;
+    }
 
     let expires_in = |minutes: i64| (now + Duration::minutes(minutes)).min(order.search_expires_at);
     let preferred = order
@@ -114,6 +123,17 @@ pub async fn top_up_offers(pool: &PgPool, order_id: Uuid) -> AppResult<usize> {
             .collect(),
     };
     repo::insert_offers(pool, &order, &offers, limit).await
+}
+
+/// Hanya mitra terdekat yang diurutkan ulang, supaya yang datang tidak dari ujung kota.
+async fn put_top_rated_first(pool: &PgPool, candidates: &mut [Candidate]) -> AppResult<()> {
+    let nearest = candidates.len().min(TOP_RATED_POOL);
+    let nearest = &mut candidates[..nearest];
+    let ids: Vec<Uuid> = nearest.iter().map(|c| c.mitra_id).collect();
+    let stars = repo::list_average_stars(pool, &ids).await?;
+    let of = |c: &Candidate| stars.get(&c.mitra_id).copied().unwrap_or(UNRATED_STARS);
+    nearest.sort_by(|a, b| of(b).total_cmp(&of(a)));
+    Ok(())
 }
 
 /// Setelah mitra lepas dari pesanan: cari pengganti di jam yang sama. Bila tidak ada, pelanggan

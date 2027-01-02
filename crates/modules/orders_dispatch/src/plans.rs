@@ -1,12 +1,13 @@
 //! Langganan rutin: pesanan berikutnya dibuat sendiri dari pesanan yang sudah selesai.
 
-use catalog_pricing::{CartLine, find_services};
+use catalog_pricing::{CartLine, find_services, promos::PromoChoice};
 use chrono::{DateTime, Duration, NaiveDate, Utc};
 use shared::{AppError, AppResult, LatLng};
 use sqlx::{FromRow, PgPool};
 use uuid::Uuid;
 
 use crate::{
+    discounts::DiscountChoice,
     intake::{IntakeAnswer, order_intake},
     notices::tell_customer_tx,
     placement::{PlaceOrder, PlacedLine, place_order},
@@ -387,6 +388,13 @@ async fn place_plan_order(
             destination: None,
             payment_method: None,
             from_plan: true,
+            discount: DiscountChoice {
+                promo: PromoChoice {
+                    promo_id: None,
+                    is_auto: true,
+                },
+                use_points: false,
+            },
         },
     )
     .await?;

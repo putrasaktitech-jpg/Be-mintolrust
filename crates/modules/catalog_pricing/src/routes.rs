@@ -2,8 +2,9 @@ use std::sync::Arc;
 
 use axum::{
     Json, Router,
-    extract::{FromRef, Query, State},
-    routing::{get, post},
+    extract::{FromRef, Path, Query, State},
+    http::StatusCode,
+    routing::{get, patch, post},
 };
 use identity::{AuthUser, JwtKeys};
 use serde::{Deserialize, Serialize};
@@ -16,6 +17,7 @@ use crate::{
     maps_service::{
         MapsProxyService, MapsReverseDto, MapsRouteDto, MapsSearchDto, PlaceSuggestionDto,
     },
+    promos::{PromoReport, PromoSwitch, list_promo_reports, switch_promo},
     service::{
         CatalogCategoryDto, CatalogService, CatalogServiceDto, QuoteDto, QuoteRequestInput,
         ServiceVariantDto, WilayahDistrictDto,
@@ -84,7 +86,9 @@ pub struct PromoClaimedDto {
         quote_get,
         claim_promo,
         create_service_demand,
-        list_demands
+        list_demands,
+        list_admin_promos,
+        switch_admin_promo
     ),
     components(schemas(
         CatalogServiceDto,
@@ -98,6 +102,8 @@ pub struct PromoClaimedDto {
         ServiceDemandBody,
         DemandCreatedDto,
         DemandSummary,
+        PromoReport,
+        PromoSwitch,
         PromoClaimedDto,
         ErrorResponse
     ))
@@ -114,6 +120,8 @@ pub fn router(service: Arc<CatalogService>, jwt: JwtKeys) -> Router {
         .route("/customer/quote", get(quote_get).post(quote_post))
         .route("/customer/service-demands", post(create_service_demand))
         .route("/admin/demands", get(list_demands))
+        .route("/admin/promos", get(list_admin_promos))
+        .route("/admin/promos/{id}", patch(switch_admin_promo))
         .route("/promos/claim", post(claim_promo))
         .with_state(state)
 }
@@ -385,4 +393,28 @@ async fn list_demands(
 ) -> AppResult<Json<Vec<DemandSummary>>> {
     user.require_admin_role(&["SUPERADMIN", "OPS_MITRA", "CS"])?;
     Ok(Json(summarize_demands(&state.service.pool).await?))
+}
+
+#[utoipa::path(get, path = "/v1/admin/promos", tag = "catalog_pricing",
+    responses((status = 200, description = "Promo umum dan pemakaiannya", body = [PromoReport])))]
+async fn list_admin_promos(
+    State(state): State<CatalogRouterState>,
+    user: AuthUser,
+) -> AppResult<Json<Vec<PromoReport>>> {
+    user.require_admin_role(&["SUPERADMIN", "FINANCE"])?;
+    Ok(Json(list_promo_reports(&state.service.pool).await?))
+}
+
+#[utoipa::path(patch, path = "/v1/admin/promos/{id}", tag = "catalog_pricing",
+    request_body = PromoSwitch,
+    responses((status = 204, description = "Promo dinyalakan atau dimatikan")))]
+async fn switch_admin_promo(
+    State(state): State<CatalogRouterState>,
+    user: AuthUser,
+    Path(id): Path<Uuid>,
+    Json(body): Json<PromoSwitch>,
+) -> AppResult<StatusCode> {
+    user.require_admin_role(&["SUPERADMIN", "FINANCE"])?;
+    switch_promo(&state.service.pool, id, body.is_active).await?;
+    Ok(StatusCode::NO_CONTENT)
 }

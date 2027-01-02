@@ -260,6 +260,7 @@ dependencies = [
  "axum",
  "chrono",
  "identity",
+ "rand 0.8.8",
  "redis",
  "serde",
  "serde_json",

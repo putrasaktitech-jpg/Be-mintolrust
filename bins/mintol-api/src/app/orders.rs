@@ -7,12 +7,17 @@ use axum::{
     extract::{Path, State},
     http::StatusCode,
 };
-use catalog_pricing::{CartLine, FeePart, PricedLine, fee_breakdown, find_services};
+use catalog_pricing::{
+    CartLine, FeePart, PricedLine, fee_breakdown, find_services,
+    promos::{PromoChoice, claim_promo},
+    rewards::reward_rating,
+};
 use chrono::{DateTime, NaiveDate, Utc};
 use identity::addresses::{LocationChange, NewAddress, remember_address};
 use orders_dispatch::{
     VisitSlot,
     customer::{self, OrderGroup, find_customer_order},
+    discounts::DiscountChoice,
     dispatch::{category_of, need_of},
     intake::IntakeAnswer,
     placement::{
@@ -98,7 +103,7 @@ pub async fn quote(
     }))
 }
 
-fn parse_extras(raw: &str) -> AppResult<Vec<CartLine>> {
+pub(super) fn parse_extras(raw: &str) -> AppResult<Vec<CartLine>> {
     raw.split(',')
         .filter(|part| !part.is_empty())
         .map(|part| {
@@ -306,6 +311,7 @@ pub struct NewOrderBody {
     pay_with_wallet: Option<bool>,
     promo_id: Option<Uuid>,
     promo_code: Option<String>,
+    promo_auto: Option<bool>,
     group_code: Option<String>,
     use_points: Option<bool>,
 }
@@ -313,11 +319,6 @@ pub struct NewOrderBody {
 impl NewOrderBody {
     fn into_order(self) -> AppResult<PlaceOrder> {
         // Ditolak, bukan diabaikan: harga yang ditagih harus sama dengan yang dilihat pelanggan.
-        if self.promo_id.is_some() || self.promo_code.is_some() || self.use_points == Some(true) {
-            return Err(AppError::Conflict(
-                "Promo dan poin belum bisa dipakai. Lanjutkan tanpa promo, ya.".to_owned(),
-            ));
-        }
         if self.group_code.is_some() {
             return Err(AppError::Conflict(
                 "Servis bareng belum dibuka. Pesan seperti biasa dulu, ya.".to_owned(),
@@ -356,6 +357,13 @@ impl NewOrderBody {
             destination,
             payment_method: self.payment_method,
             from_plan: false,
+            discount: DiscountChoice {
+                promo: PromoChoice {
+                    promo_id: self.promo_id,
+                    is_auto: self.promo_auto == Some(true),
+                },
+                use_points: self.use_points == Some(true),
+            },
         })
     }
 }
@@ -412,7 +420,12 @@ pub async fn create(
     if !ADDRESS_LABELS.contains(&label.as_str()) {
         return Err(invalid("Label alamat tidak dikenal."));
     }
-    let input = body.into_order()?;
+    let promo_code = body.promo_code.clone();
+    let mut input = body.into_order()?;
+    if let Some(code) = promo_code {
+        let claimed = claim_promo(state.pool(), account_id, &code).await?;
+        input.discount.promo.promo_id = Some(claimed.id);
+    }
     if wants_wallet {
         // Diperiksa sebelum memesan, supaya saldo kurang tidak meninggalkan pesanan.
         let lines: Vec<CartLine> = input.items.iter().map(|i| i.line.clone()).collect();
@@ -689,6 +702,7 @@ pub async fn rate(
             comment.as_deref().unwrap_or_default(),
         )
         .await?;
+    reward_rating(state.pool(), account_id, id, Utc::now()).await?;
     show(&state, account_id, id).await
 }
 

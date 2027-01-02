@@ -160,7 +160,7 @@ struct TrackingView {
 
 #[derive(Serialize)]
 struct Discount {
-    label: &'static str,
+    label: String,
     amount: i64,
 }
 
@@ -270,6 +270,7 @@ pub struct CustomerOrderView {
     wallet_hold_status: Option<&'static str>,
     payment_method: Option<String>,
     promo: Option<Discount>,
+    points_used: i64,
     level_discount: i64,
     group_discount: i64,
     group: Option<()>,
@@ -536,6 +537,11 @@ impl OrderBook {
         let order = &details.order;
         let service = self.service(&order.service_code);
         let is_about_people = !self.needs_photos(order);
+        let discount = |kind: &str| match order.discount_kind.as_deref() {
+            Some(own) if own != kind => 0,
+            None if kind != "PROMO" => 0,
+            _ => order.promo_discount_rp,
+        };
         CustomerOrderView {
             basics: self.basics(order),
             timeline: timeline(order),
@@ -545,7 +551,8 @@ impl OrderBook {
             service_fee: service_fee(order),
             extras: self.extras_view(state, details),
             subtotal: order.subtotal_rp + order.extras_total_rp,
-            app_fee: order.app_fee_rp - order.promo_discount_rp,
+            // Poin ditampilkan sebagai pembayaran, bukan pengurang biaya layanan.
+            app_fee: order.app_fee_rp - order.promo_discount_rp + discount("POINTS"),
             fee_breakdown: fee_breakdown(order.app_fee_rp, self.has_warranty(order)),
             total: order.locked_total_rp,
             contact_name: order.contact_name.clone(),
@@ -568,12 +575,16 @@ impl OrderBook {
                 _ => None,
             },
             payment_method: order.payment_method.clone(),
-            promo: (order.promo_discount_rp > 0).then_some(Discount {
-                label: "Promo",
-                amount: order.promo_discount_rp,
+            promo: (discount("PROMO") > 0).then(|| Discount {
+                label: order
+                    .discount_label
+                    .clone()
+                    .unwrap_or_else(|| "Promo".to_owned()),
+                amount: discount("PROMO"),
             }),
+            points_used: discount("POINTS"),
             level_discount: 0,
-            group_discount: 0,
+            group_discount: discount("GROUP"),
             group: None,
             start_code: is_before_start(&order.status).then(|| order.start_code_4digit.clone()),
             tip_amount: order.tip_paid_at.map_or(0, |_| order.tip_rp),

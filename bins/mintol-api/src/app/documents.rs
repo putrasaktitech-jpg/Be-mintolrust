@@ -161,7 +161,10 @@ fn receipt_html(book: &OrderBook, details: &OrderDetails, paid_with: &str) -> Ap
         lines += &line(part.label, &Rupiah(part.amount).to_string());
     }
     if order.promo_discount_rp > 0 {
-        lines += &line("Promo", &format!("−{}", Rupiah(order.promo_discount_rp)));
+        lines += &line(
+            order.discount_label.as_deref().unwrap_or("Promo"),
+            &format!("−{}", Rupiah(order.promo_discount_rp)),
+        );
     }
     let total = Rupiah(order.locked_total_rp);
     lines +=

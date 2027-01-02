@@ -534,7 +534,7 @@ async fn public_data_is_served_without_login_and_unknown_paths_explain_themselve
         })
     );
     let (status, body) = phone
-        .call(Method::GET, "/customer/plus", None, Value::Null)
+        .call(Method::GET, "/customer/tidak-ada", None, Value::Null)
         .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(body["message"], "Fitur ini belum tersedia.");
