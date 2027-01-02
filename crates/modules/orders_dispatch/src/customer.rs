@@ -10,6 +10,7 @@ use trust_ops::{insert_outbox_event_tx, open_support_ticket_tx};
 use uuid::Uuid;
 
 use crate::{
+    partner_quality::review_service,
     repo::{self, ORDER_COLUMNS, OrderRow},
     schedule::VISIT_SLOTS,
     state_machine::VisitSlot,
@@ -222,6 +223,11 @@ pub async fn submit_result_check(
         open_support_ticket_tx(&mut tx, customer_id, Some(order_id), "TEKNISI", &subject).await?;
     }
     tx.commit().await?;
+    if let Some(mitra_id) = order.mitra_id
+        && let Err(err) = review_service(pool, mitra_id, &order.service_code).await
+    {
+        tracing::error!(%mitra_id, error = %err, "penilaian mutu mitra gagal");
+    }
     Ok(())
 }
 

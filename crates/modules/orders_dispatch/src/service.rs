@@ -16,6 +16,7 @@ use uuid::Uuid;
 use crate::{
     dispatch::{category_of, need_of, top_up_offers},
     partner_jobs::{self, AbsenceProof, Advance, NewExtra, NewPhoto},
+    partner_quality::review_service,
     pool::can_keep_partner,
     repo::{
         self, ActiveOrderRow, CancelOrderUpdate, NewOrderInsert, OrderExtraRow, OrderOfferRow,
@@ -505,7 +506,7 @@ impl OrdersService {
             }
         }
 
-        repo::insert_rating(
+        let rating_id = repo::insert_rating(
             &self.pool,
             order_id,
             mitra_id,
@@ -517,7 +518,12 @@ impl OrdersService {
             tags,
             comment.trim(),
         )
-        .await
+        .await?;
+        // Penilaiannya sudah tersimpan; gangguan saat menghitung mutu tidak boleh membatalkannya.
+        if let Err(err) = review_service(&self.pool, mitra_id, &order.service_code).await {
+            tracing::error!(%mitra_id, error = %err, "penilaian mutu mitra gagal");
+        }
+        Ok(rating_id)
     }
 
     pub async fn submit_warranty_claim(

@@ -73,6 +73,13 @@ impl ObjectStorage for LocalMockObjectStorage {
             .await
             .map_err(storage_failed)
     }
+
+    async fn delete(&self, bucket: &str, key: &str) -> AppResult<()> {
+        match tokio::fs::remove_file(Self::path(bucket, key)).await {
+            Err(err) if err.kind() != std::io::ErrorKind::NotFound => Err(storage_failed(err)),
+            _ => Ok(()),
+        }
+    }
 }
 
 fn storage_failed(err: impl std::fmt::Display) -> AppError {
@@ -248,6 +255,26 @@ impl ObjectStorage for R2ObjectStorage {
             .await
             .map_err(|err| storage_failed(err.without_url()))?;
         Ok(data.to_vec())
+    }
+
+    async fn delete(&self, bucket: &str, key: &str) -> AppResult<()> {
+        let url = self.presign_at(
+            "DELETE",
+            bucket,
+            key,
+            None,
+            TRANSFER_EXPIRES_SECS,
+            Utc::now(),
+        )?;
+        // S3 membalas 204 juga untuk berkas yang sudah tidak ada.
+        self.http
+            .delete(url)
+            .timeout(TRANSFER_TIMEOUT)
+            .send()
+            .await
+            .and_then(reqwest::Response::error_for_status)
+            .map_err(|err| storage_failed(err.without_url()))?;
+        Ok(())
     }
 }
 

@@ -1,10 +1,8 @@
 # Kesiapan melayani aplikasi Mintol
 
-Aplikasi (`Krayo-app`) memanggil **161** alamat di bawah `/app/...`. Server ini melayani **90** di
-antaranya: pelanggan bisa memesan dan memantau, mitra yang sudah aktif bisa menerima dan mengerjakan
-pesanan, melihat upah, dan menarik saldo. **Mitra bisa mengirim
-berkas pendaftaran, tetapi uji keahliannya belum ada, jadi mitra baru belum bisa sampai aktif.** Untuk mencoba aplikasi
-seutuhnya, pakai `krayo-api`. Dihitung dari kode kedua repo pada 2 Januari 2027.
+Aplikasi (`Krayo-app`) memanggil **161** alamat di bawah `/app/...`. Server ini melayani **99** di
+antaranya: pelanggan bisa memesan dan memantau; mitra bisa mendaftar, membuktikan keahlian, menerima
+dan mengerjakan pesanan, serta menarik saldo. Untuk mencoba aplikasi seutuhnya, pakai `krayo-api`. Dihitung dari kode kedua repo pada 2 Januari 2027.
 
 ## Sudah dilayani
 
@@ -26,11 +24,19 @@ Data mitra: berkas pendaftaran, SKCK, S&K, wilayah dan jadwal, layanan, rekening
 profil yang dilihat pelanggan, dan mitra favorit. Baru diuji lewat tes integrasi. Petunjuk harga suku
 cadang (`/mitra/prices/hint`) selalu kosong karena belum ada tempat melaporkannya.
 
+Keahlian mitra: video pembuktian, izin, saklar jasa, sertifikat, skor mutu, materi ulang, sanksi jasa,
+dan jeda tawaran beserta keberatannya. Baru diuji lewat tes integrasi. Tiga hal berbeda dari `krayo-api`:
+
+- **Semua video diperiksa manusia.** Belum ada penilai otomatis, jadi tim harus membuka antreannya
+  setiap hari lewat `/v1/admin/skill-videos`.
+- **Lama video memakai angka dari aplikasi.** Pemeriksa perlu memastikan videonya utuh.
+- **Materi dan kuis tidak dibuat.** Layarnya ada di aplikasi, tetapi tidak bisa dibuka dari mana pun.
+
 Yang ditolak dengan pesan jelas karena fiturnya belum ada: poin, pesan bareng, dan tip.
 
 ## Belum dibuat, urut dari yang menghalangi pesanan
 
-1. **Mitra:** uji keahlian, penalti dan banding, mutu, sertifikat, dan hapus akun mitra beserta foto KTP.
+1. **Mitra:** hapus akun sendiri beserta foto KTP. Sekarang diarahkan ke Bantuan.
 2. **Setelah pekerjaan:** laporan kerusakan, alur garansi lengkap, bantuan, laporan penipu.
 3. **Pertumbuhan:** Plus, poin dan rujukan, promo, langganan rutin, grup keluarga,
    barang di rumah, lanjutan diagnosis.

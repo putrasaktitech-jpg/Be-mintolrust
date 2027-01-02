@@ -2,7 +2,7 @@
 //! lokasi, kode, dan foto tidak bisa dilewati lewat salah satunya.
 
 use chrono::{DateTime, Duration, Utc};
-use partner::{penalize_mitra_quality, shift::ensure_in_indonesia};
+use partner::shift::ensure_in_indonesia;
 use shared::{AppError, AppResult, LatLng};
 use sqlx::PgPool;
 use trust_ops::{insert_outbox_event_tx, open_support_ticket_tx};
@@ -10,6 +10,7 @@ use uuid::Uuid;
 
 use crate::{
     dispatch::{find_replacement, top_up_offers},
+    partner_quality::{refresh_quality, review_offers},
     pool::point,
     repo::{
         self, ArrivalProof, CancelOrderUpdate, ORDER_COLUMNS, OrderExtraRow, OrderPhotoRow,
@@ -448,8 +449,9 @@ pub async fn release(pool: &PgPool, mitra_id: Uuid, order_id: Uuid, reason: &str
         Utc::now(),
     )?;
     repo::release_order(pool, order_id, mitra_id, reason, expiry).await?;
-    penalize_mitra_quality(pool, mitra_id, -5).await?;
-    find_replacement(pool, order_id).await
+    find_replacement(pool, order_id).await?;
+    refresh_quality(pool, mitra_id).await?;
+    review_offers(pool, mitra_id).await
 }
 
 #[derive(Debug, Clone, Copy, Default)]

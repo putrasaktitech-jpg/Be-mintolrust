@@ -506,20 +506,6 @@ pub async fn approve_mitra_status(pool: &PgPool, mitra_id: Uuid) -> AppResult<Mi
     Ok(row)
 }
 
-pub async fn adjust_quality_score(pool: &PgPool, mitra_id: Uuid, delta: i32) -> AppResult<()> {
-    sqlx::query(
-        "UPDATE partner.mitras
-         SET quality_score = GREATEST(0, LEAST(100, quality_score + $2)),
-             updated_at = NOW()
-         WHERE id = $1",
-    )
-    .bind(mitra_id)
-    .bind(delta)
-    .execute(pool)
-    .await?;
-    Ok(())
-}
-
 pub async fn find_mitra_by_id(pool: &PgPool, mitra_id: Uuid) -> AppResult<Option<MitraRow>> {
     let row = sqlx::query_as::<_, MitraRow>(
         "SELECT id, phone_e164, account_id, name, gender, status, quality_score,

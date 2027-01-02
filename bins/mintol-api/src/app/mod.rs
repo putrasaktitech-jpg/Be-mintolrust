@@ -18,6 +18,10 @@ mod mitra_jobs;
 mod mitra_money;
 #[cfg(test)]
 mod mitra_money_tests;
+mod mitra_quality;
+#[cfg(test)]
+mod mitra_skill_tests;
+mod mitra_skills;
 mod mitra_terms;
 mod notifications;
 #[cfg(test)]
@@ -204,6 +208,9 @@ where
     }
 }
 
+/// Gambar cuplikan video dari aplikasi; isinya tidak dipakai.
+const MAX_FRAME_BYTES: usize = 4 * 1024 * 1024;
+
 /// Kode kecamatan Kemendagri, mis. `31.74.01`.
 fn require_district(code: &str) -> AppResult<()> {
     let is_code = code.len() == 8
@@ -224,6 +231,7 @@ pub fn link_router(state: AppApi) -> Router {
         .route("/files/{id}", get(uploads::file))
         .route("/receipts/{id}", get(documents::receipt_page))
         .route("/kunjungan/{id}", get(documents::visit_page))
+        .route("/sertifikat/{number}", get(mitra_skills::certificate_page))
         .with_state(state)
 }
 
@@ -395,9 +403,53 @@ fn mitra_account_routes() -> Router<AppApi> {
         .route("/mitra/profile", get(profiles::own_profile))
 }
 
+fn mitra_skill_routes() -> Router<AppApi> {
+    Router::new()
+        .route("/mitra/qualifications", get(mitra_skills::list))
+        .route(
+            "/mitra/qualifications/standards-ack",
+            post(mitra_skills::acknowledge_standards),
+        )
+        .route("/mitra/qualification/{id}", get(mitra_skills::get))
+        .route(
+            "/mitra/qualification/{id}/license",
+            post(mitra_skills::save_license),
+        )
+        .route(
+            "/mitra/qualification/{id}/video-session",
+            post(mitra_skills::start_video),
+        )
+        .route(
+            "/mitra/qualification/{id}/video-session/{session}/check-step",
+            post(mitra_skills::check_step).layer(DefaultBodyLimit::max(MAX_FRAME_BYTES)),
+        )
+        .route(
+            "/mitra/qualification/{id}/video-session/{session}/submit",
+            post(mitra_skills::send_video),
+        )
+        .route(
+            "/mitra/qualification/{id}/video-session/{session}/result",
+            get(mitra_skills::video_result),
+        )
+        .route(
+            "/mitra/qualification/{id}/services",
+            post(mitra_skills::toggle_services),
+        )
+        .route("/mitra/certificates", get(mitra_skills::certificates))
+        .route("/mitra/quality", get(mitra_quality::get))
+        .route("/mitra/quality/retrain", post(mitra_quality::retrain))
+        .route("/mitra/quality/appeal", post(mitra_quality::appeal))
+        .route("/mitra/penalties", get(mitra_quality::penalties))
+        .route(
+            "/mitra/penalties/{id}/appeal",
+            post(mitra_quality::appeal_penalty),
+        )
+}
+
 fn mitra_routes() -> Router<AppApi> {
     Router::new()
         .merge(mitra_account_routes())
+        .merge(mitra_skill_routes())
         .route("/mitra/online", post(mitra_jobs::set_online))
         .route("/mitra/selfie", post(mitra_jobs::save_selfie))
         .route("/mitra/location", post(mitra_jobs::save_location))

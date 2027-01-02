@@ -43,6 +43,14 @@ Modul `partner` (`crates/modules/partner/`) mengelola seluruh siklus teknisi Min
 | `GET /posts?kind=`, `GET /posts/unread`, `POST /posts/{id}/read` | Kabar dari tim. |
 | `GET /profile` | Profil seperti yang dilihat pelanggan. |
 
+| `GET /qualifications`, `POST /qualifications/standards-ack` | Daftar keahlian dan kemajuannya; tanda sudah membaca standar. |
+| `GET /qualification/{keahlian}` | Syarat, alat, jasa yang terbuka, dijeda, atau ditutup. |
+| `POST /qualification/{keahlian}/license`, `…/services` | Unggah izin; nyalakan atau matikan jasa yang sudah terbukti. |
+| `POST …/video-session`, `…/{id}/check-step`, `…/{id}/submit`, `GET …/{id}/result` | Minta tiga kata acak (berlaku 5 menit), kirim videonya, lihat hasilnya. |
+| `GET /certificates` | Sertifikat. Siapa pun bisa mengeceknya di `GET /sertifikat/{nomor}`. |
+| `GET /quality`, `POST /quality/retrain`, `POST /quality/appeal` | Skor mutu, materi ulang, dan keberatan atas sanksi jasa. |
+| `GET /penalties`, `POST /penalties/{id}/appeal` | Jeda tawaran dan keberatannya. |
+
 Pelanggan: `GET /app/customer/mitras/{id}`, `GET /app/customer/mitras/favorites`, dan
 `PUT`/`DELETE /app/customer/mitras/{id}/favorite` (paling banyak 20). Nomor HP dan rekening mitra
 tidak pernah ikut.
@@ -52,3 +60,23 @@ Urutan status pendaftaran: `REGISTERING` → `PENDING_SKCK` (SKCK asli belum ada
 sini tidak. Mitra harus berusia 21 tahun ke atas, dihitung dari NIK.
 
 Akun yang baru masuk ditautkan ke mitra undangan hanya lewat nomor HP yang sudah dibuktikan dengan OTP.
+
+## Keahlian dan mutu
+
+Meja kerja admin (`SUPERADMIN`/`OPS_MITRA`), semuanya tercatat di audit:
+
+| Endpoint | Fungsi |
+|---|---|
+| `GET /v1/admin/skill-videos`, `GET …/{id}`, `POST …/{id}/decision` | Antrean video, tontonan beserta pembandingnya, lalu `approve` (sebutkan jasanya), `retry`, atau `reject` (dikunci 30 hari). |
+| `GET /v1/admin/service-sanctions`, `POST /v1/admin/mitras/{id}/services/{kode}/decision` | Keberatan atas sanksi jasa: `lift`, `keep`, atau `remove`. |
+| `GET /v1/admin/offer-penalties`, `POST …/{id}/decision` | Keberatan atas jeda tawaran. |
+
+- Syarat tiap jasa ada di `crates/modules/partner/data/skills.json`, sama dengan `krayo-api`. Ubah di
+  kedua tempat.
+- Video tanpa pernyataan sah dihapus worker setelah `VIDEO_RETENTION_DAYS` (bawaan 90 hari).
+- **Skor mutu** dihitung ulang dari 30 pekerjaan terakhir dalam 60 hari. Di bawah 60, mitra mengulang
+  materi singkat sebelum bisa online.
+- **Sanksi jasa** naik satu tingkat setiap ada masalah baru: peringatan, video ulang, jeda 72 jam,
+  keputusan admin. Penilaian 1–2 bintang di tiga pesanan pertama langsung menjeda jasanya.
+- **Jeda tawaran** (1, 12, 48, lalu 168 jam) dijatuhkan karena diam saat siaga atau sering melepas
+  pekerjaan. Menolak tawaran tidak pernah dihukum.

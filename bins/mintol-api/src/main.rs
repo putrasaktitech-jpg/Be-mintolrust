@@ -15,7 +15,7 @@ use catalog_pricing::{CatalogApiDoc, CatalogService, MapsApiDoc, MapsProxyServic
 use identity::{IdentityApiDoc, IdentityConfig, IdentityService, JwtKeys, OtpRateLimitConfig};
 use ledger_payments::{LedgerApiDoc, LedgerService, WalletApiDoc, WalletService};
 use orders_dispatch::{OrdersApiDoc, OrdersService};
-use partner::{PartnerApiDoc, PartnerService};
+use partner::{PartnerApiDoc, PartnerReviewApiDoc, PartnerService};
 use realtime_comms::{RealtimeApiDoc, RealtimeHub, RealtimeService};
 use serde::Serialize;
 use shared::{AppConfig, AppEnv, AppError, init_tracing, shutdown_signal};
@@ -123,6 +123,7 @@ async fn openapi_json() -> Json<utoipa::openapi::OpenApi> {
     doc.merge(MapsApiDoc::openapi());
     doc.merge(OrdersApiDoc::openapi());
     doc.merge(PartnerApiDoc::openapi());
+    doc.merge(PartnerReviewApiDoc::openapi());
     doc.merge(RealtimeApiDoc::openapi());
     doc.merge(LedgerApiDoc::openapi());
     doc.merge(WalletApiDoc::openapi());

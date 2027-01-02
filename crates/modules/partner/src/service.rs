@@ -517,11 +517,6 @@ pub async fn get_mitra_id_for_account(pool: &PgPool, account_id: Uuid) -> AppRes
     Ok(m.id)
 }
 
-/// Fungsi publik DOMA untuk `orders_dispatch` menyesuaikan skor mutu mitra (mis. saat release order).
-pub async fn penalize_mitra_quality(pool: &PgPool, mitra_id: Uuid, delta: i32) -> AppResult<()> {
-    repo::adjust_quality_score(pool, mitra_id, delta).await
-}
-
 /// Nomor yang diketik harus nomor akun yang sudah terbukti lewat OTP; kalau tidak, siapa pun bisa
 /// mengambil data mitra undangan milik orang lain.
 async fn require_own_phone(pool: &PgPool, account_id: Uuid, raw: &str) -> AppResult<String> {

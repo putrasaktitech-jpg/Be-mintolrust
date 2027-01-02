@@ -209,6 +209,8 @@ pub trait ObjectStorage: Send + Sync {
         data: Vec<u8>,
     ) -> AppResult<()>;
     async fn get(&self, bucket: &str, key: &str) -> AppResult<Vec<u8>>;
+    /// Berkas yang memang sudah tidak ada bukan kesalahan.
+    async fn delete(&self, bucket: &str, key: &str) -> AppResult<()>;
 }
 
 #[cfg(test)]

@@ -10,10 +10,13 @@ use adapters::{
 use identity::purge_expired_otps_and_sessions;
 use ledger_payments::{LedgerService, WalletService, wallet::return_wallet_orders_to_checkout};
 use orders_dispatch::{set_order_photo_ai_verdict, sweep_searching_orders};
+use partner::skills::{list_expired_videos, mark_video_purged};
 use realtime_comms::{RealtimeHub, RealtimeService};
-use shared::{AppConfig, AppError, init_tracing, shutdown_signal};
+use shared::{AppConfig, AppError, AppResult, init_tracing, shutdown_signal};
 use sqlx::{PgPool, migrate::Migrator, postgres::PgPoolOptions};
-use trust_ops::{WorkerDeps, process_next_outbox_event, requeue_stuck_outbox_events};
+use trust_ops::{
+    WorkerDeps, delete_upload, process_next_outbox_event, requeue_stuck_outbox_events,
+};
 
 const RECONCILE_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 /// Mitra menunggu uang tertahan sebelum berangkat, jadi lebih sering dari tugas uang lain.
@@ -89,6 +92,15 @@ async fn run_reconciliation(ledger: &LedgerService) {
         }
         Err(err) => tracing::error!(error = %err, "rekonsiliasi harian gagal dijalankan"),
     }
+}
+
+/// Video keahlian tanpa pernyataan sah dihapus setelah masa simpannya.
+async fn purge_expired_videos(pool: &PgPool, storage: &dyn ObjectStorage) -> AppResult<()> {
+    for (video_id, media_id) in list_expired_videos(pool, 50).await? {
+        delete_upload(pool, storage, media_id).await?;
+        mark_video_purged(pool, video_id).await?;
+    }
+    Ok(())
 }
 
 #[tokio::main]
@@ -191,6 +203,7 @@ async fn main() -> Result<(), AppError> {
     });
 
     let sweeper_pool = pool.clone();
+    let sweeper_storage = build_object_storage(&config);
     let sweeper_task = tokio::spawn(async move {
         loop {
             match sweep_searching_orders(&sweeper_pool).await {
@@ -206,6 +219,9 @@ async fn main() -> Result<(), AppError> {
 
             if let Err(err) = purge_expired_otps_and_sessions(&sweeper_pool).await {
                 tracing::warn!(error = %err, "cron retensi UU PDP gagal");
+            }
+            if let Err(err) = purge_expired_videos(&sweeper_pool, sweeper_storage.as_ref()).await {
+                tracing::warn!(error = %err, "penghapusan video kedaluwarsa gagal");
             }
 
             tokio::time::sleep(Duration::from_secs(60)).await;

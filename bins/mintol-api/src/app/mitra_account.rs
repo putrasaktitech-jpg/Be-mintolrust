@@ -17,6 +17,7 @@ use partner::{
     onboarding::{self, NewRegistration},
     posts::{self, Post},
     repo::BankAccountRow,
+    skills::{active_services, requires_original_skck},
     work::{self, WorkChange},
 };
 use serde::{Deserialize, Serialize};
@@ -147,6 +148,8 @@ pub struct RegistrationView {
     submitted_at: Option<DateTime<Utc>>,
     rejection_reason: Option<String>,
     qualified: bool,
+    /// Resi SKCK tidak diterima untuk keahliannya.
+    skck_required_upfront: bool,
     skck_is_receipt: bool,
     skck_due_at: Option<DateTime<Utc>>,
     skck_verified_at: Option<DateTime<Utc>>,
@@ -159,8 +162,9 @@ pub struct RegistrationView {
 async fn registration_view(state: &AppApi, account_id: Uuid) -> AppResult<Json<RegistrationView>> {
     let pool = state.pool();
     let mitra = onboarding::ensure_mitra(pool, account_id).await?;
-    let (files, banks, category_names) = tokio::try_join!(
+    let (files, skck_required_upfront, banks, category_names) = tokio::try_join!(
         onboarding::find_registration(pool, mitra.id),
+        requires_original_skck(pool, mitra.id),
         work::bank_accounts(pool, mitra.id, Utc::now()),
         skill_names(state, &mitra),
     )?;
@@ -183,6 +187,7 @@ async fn registration_view(state: &AppApi, account_id: Uuid) -> AppResult<Json<R
         bank_account_holder_name: bank.map(|b| b.holder_name.clone()),
         submitted_at: files.submitted_at,
         rejection_reason: files.rejection_reason,
+        skck_required_upfront,
         skck_is_receipt: files.skck_is_receipt,
         skck_due_at: files.skck_due_at,
         skck_verified_at: files.skck_verified_at,
@@ -409,7 +414,7 @@ async fn work_view(state: &AppApi, account_id: Uuid) -> AppResult<Json<WorkView>
         services: if mitra.services.is_empty() {
             allowed_services.clone()
         } else {
-            mitra.services
+            active_services(&mitra)
         },
         allowed_services,
         categories: mitra.categories,

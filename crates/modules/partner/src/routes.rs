@@ -15,6 +15,7 @@ use uuid::Uuid;
 use crate::{
     posts::{self, NewPost},
     repo::WorkScheduleUpdate,
+    review_routes,
     service::{
         BankAccountDto, KrayoImportSummaryDto, KrayoTechnicianImportItem, MitraProfileDto,
         MitraRegistrationInput, PartnerService, QualificationDto, to_mitra_dto,
@@ -145,6 +146,7 @@ pub fn router(service: Arc<PartnerService>, jwt: JwtKeys) -> Router {
         .route("/admin/mitras/import-krayo", post(admin_import_krayo))
         .route("/admin/mitras/{id}/approve", post(admin_approve_mitra))
         .route("/admin/mitras/{id}/reject", post(admin_reject_mitra))
+        .merge(review_routes::router())
         .route("/admin/mitra-posts", post(admin_create_post))
         .route("/admin/mitra-posts/{id}", delete(admin_archive_post))
         .with_state(state)

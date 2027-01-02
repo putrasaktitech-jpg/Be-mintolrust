@@ -531,9 +531,10 @@ pub async fn list_partnered_orders(
     Ok(rows)
 }
 
-/// Tawaran yang lewat waktu tanpa jawaban. Diam saat sedang bekerja bukan kesalahan mitra.
-pub async fn expire_unanswered_offers(pool: &PgPool) -> AppResult<u64> {
-    let res = sqlx::query(
+/// Menutup tawaran yang lewat waktu dan mengembalikan mitra yang diam saat siaga. Diam saat sedang
+/// bekerja bukan kesalahan mitra.
+pub async fn expire_unanswered_offers(pool: &PgPool) -> AppResult<Vec<Uuid>> {
+    let missed: Vec<(Uuid, bool)> = sqlx::query_as(
         "UPDATE orders_dispatch.order_offers f
          SET status = 'EXPIRED', responded_at = NOW(),
              no_penalty = f.no_penalty OR EXISTS (
@@ -541,11 +542,13 @@ pub async fn expire_unanswered_offers(pool: &PgPool) -> AppResult<u64> {
                  WHERE w.mitra_id = f.mitra_id
                    AND w.status IN ('ON_THE_WAY', 'ARRIVED', 'IN_PROGRESS')
              )
-         WHERE f.status = 'PENDING' AND f.expires_at <= NOW()",
+         WHERE f.status = 'PENDING' AND f.expires_at <= NOW()
+         RETURNING f.mitra_id, f.no_penalty OR f.is_preferred",
     )
-    .execute(pool)
+    .fetch_all(pool)
     .await?;
-    Ok(res.rows_affected())
+    let silent = missed.into_iter().filter(|(_, is_excused)| !is_excused);
+    Ok(silent.map(|(mitra_id, _)| mitra_id).collect())
 }
 
 /// Tidak ada mitra di jam ini: pelanggan memilih jam baru dalam 24 jam, tanpa biaya.

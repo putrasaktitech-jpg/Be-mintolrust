@@ -15,6 +15,8 @@ pub use repo::{
 };
 pub use routes::{TrustOpsApiDoc, router};
 pub use service::{StorageBuckets, TrustOpsService};
-pub use uploads::{MAX_APP_UPLOAD_BYTES, UploadPurpose, file_link_ttl, require_owned_upload};
+pub use uploads::{
+    MAX_APP_UPLOAD_BYTES, UploadPurpose, delete_upload, file_link_ttl, require_owned_upload,
+};
 
 pub const DOMAIN: &str = "trust_ops";

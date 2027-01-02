@@ -29,6 +29,7 @@ Seluruh tabel PostgreSQL 16 + PostGIS di `migrations/` dipisahkan ke dalam **7 s
 | `0017_mitra_jobs.sql` | `orders_dispatch`, `ledger_payments`, `partner` | `orders` mendapat bukti kedatangan, foto pelanggan tidak ada, dan status kompensasi `HOLD`; tagihan boleh bertujuan `SAFETY_COMPENSATION`; mitra menandai pelanggan sekali per pesanan; `mitras.suspend_reason` dan `retrained_at`. |
 | `0018_partner_payout_requests.sql` | `ledger_payments` | `payout_items` mendapat biaya tarik mitra dan tanda jatah gratis; akun `REVENUE:PAYOUT_FEE`. |
 | `0019_partner_onboarding.sql` | `partner` | Status `REGISTERING` dan `PENDING_SKCK`, berkas pendaftaran di `mitra_kyc_checks`; tabel `mitra_services`, `mitra_posts`, `mitra_post_reads`, `customer_favorites`. |
+| `0020_partner_skills.sql` | `partner` | Tabel `skill_videos` dan `offer_penalties`; izin di `mitra_qualifications`; tingkat sanksi di `mitra_services`; jeda tawaran di `mitras`. |
 
 ---
 

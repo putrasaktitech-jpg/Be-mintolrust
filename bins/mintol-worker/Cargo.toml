@@ -12,6 +12,7 @@ adapters.workspace = true
 identity.workspace = true
 ledger_payments.workspace = true
 orders_dispatch.workspace = true
+partner.workspace = true
 realtime_comms.workspace = true
 redis.workspace = true
 shared.workspace = true

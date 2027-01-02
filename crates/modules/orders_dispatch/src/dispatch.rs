@@ -9,6 +9,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::{
+    partner_quality::review_offers,
     pool::{Candidate, list_candidates, point},
     repo::{self, NewOffer, OrderRow},
     schedule::visit_window_start,
@@ -134,7 +135,11 @@ pub struct SweepReport {
 /// Satu putaran penyapu pesanan yang masih mencari mitra; aman dijalankan berulang.
 pub async fn sweep_searching_orders(pool: &PgPool) -> AppResult<SweepReport> {
     let mut report = SweepReport::default();
-    repo::expire_unanswered_offers(pool).await?;
+    for mitra_id in repo::expire_unanswered_offers(pool).await? {
+        if let Err(err) = review_offers(pool, mitra_id).await {
+            tracing::error!(%mitra_id, error = %err, "penilaian tawaran mitra gagal");
+        }
+    }
     report.expired = repo::expire_orders_without_new_slot(pool).await?;
     for order_id in repo::list_unanswered_searches(pool).await? {
         if repo::ask_new_slot(pool, order_id).await? {

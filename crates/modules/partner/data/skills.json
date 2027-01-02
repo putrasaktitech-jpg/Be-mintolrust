@@ -1,0 +1,2696 @@
+{
+ "retrain": {
+  "lesson": [
+   "Datang sesuai jadwal (klik Berangkat maksimal 2 jam sebelum jadwal; tawaran berlaku 15 menit). Kalau akan terlambat, kabari pelanggan lewat chat di aplikasi sebelum jam kunjungan. Kalau berhalangan, lepas pekerjaan lewat aplikasi supaya dicarikan pengganti.",
+   "Minta kode mulai 4 digit dari pelanggan saat tiba. Kode ini memastikan kamu berada di tempat yang benar dan pelanggan tahu siapa yang datang.",
+   "Minta izin sebelum masuk dan sebelum memindahkan barang. Lepas alas kaki bila diminta, jaga sopan santun, dan hormati privasi rumah pelanggan (dilarang memotret area pribadi di luar objek kerja).",
+   "Harga mengikuti aplikasi. Bahan, suku cadang, atau pekerjaan di luar pesanan diajukan sebagai biaya tambahan lewat aplikasi beserta harganya, dan dikerjakan hanya setelah pelanggan menyetujui di aplikasi.",
+   "Jangan menaikkan harga di lokasi dan jangan meminta bayaran tunai atau transfer ke rekening pribadi. Biaya yang tidak disetujui di aplikasi tidak wajib dibayar pelanggan.",
+   "Pelanggan membayar lewat aplikasi setelah pekerjaan selesai. Upah kamu (harga jasa dikurangi potongan Mintol 8%, biaya tambahan dikurangi potongan 5%) masuk ke saldo setelah pelanggan membayar; tip tidak dipotong.",
+   "Setiap jasa punya masa garansi (umumnya 30 hari) yang ditanggung partner yang mengerjakan dan wajib dijadwalkan ulang maksimal 48 jam bila ada klaim sah.",
+   "Sebelum mulai dan sebelum selesai, aplikasi meminta foto bukti nyata. Foto palsu, joki akun, atau memalsukan ceklis melanggar hukum & dapat menyebabkan pemblokiran permanen.",
+   "Jangan meminta nomor pribadi pelanggan atau menawarkan transaksi di luar aplikasi (bypass). Pelanggaran membuat akun dinonaktifkan."
+  ],
+  "questions": [
+   {
+    "id": "layanan1",
+    "text": "Kamu akan terlambat 30 menit dari jadwal. Apa yang benar?",
+    "options": [
+     "Diam saja, yang penting datang",
+     "Mengabari pelanggan lewat chat di aplikasi sebelum jam kunjungan",
+     "Membatalkan tanpa memberi tahu",
+     "Meminta pelanggan menunggu tanpa kabar"
+    ],
+    "answer": 1
+   },
+   {
+    "id": "layanan2",
+    "text": "Untuk apa kode mulai 4 digit dari pelanggan?",
+    "options": [
+     "Kode diskon",
+     "Kata sandi wifi pelanggan",
+     "Memastikan kamu di tempat yang benar dan pelanggan tahu siapa yang datang",
+     "Nomor antrean"
+    ],
+    "answer": 2
+   },
+   {
+    "id": "layanan3",
+    "text": "Di lokasi ternyata perlu bahan atau pekerjaan di luar pesanan. Apa yang benar?",
+    "options": [
+     "Mengajukan biaya tambahan lewat aplikasi dan menunggu persetujuan pelanggan",
+     "Mengerjakan dulu, lalu menagih tunai",
+     "Menaikkan harga pesanan secara lisan",
+     "Meminta pelanggan transfer ke rekening pribadi"
+    ],
+    "answer": 0
+   },
+   {
+    "id": "layanan4",
+    "text": "Pelanggan menawarkan bayar tunai langsung supaya lebih murah. Apa yang benar?",
+    "options": [
+     "Terima, lalu batalkan pesanan di aplikasi",
+     "Terima separuh tunai",
+     "Minta nomor pribadi untuk transaksi berikutnya",
+     "Menolak dengan sopan; pembayaran lewat aplikasi setelah selesai"
+    ],
+    "answer": 3
+   },
+   {
+    "id": "layanan5",
+    "text": "Satu bagian pekerjaan belum kamu lakukan, tetapi pelanggan sudah ingin membayar. Apa yang benar?",
+    "options": [
+     "Menandai selesai saja supaya cepat",
+     "Mengerjakan bagian itu dulu, baru menandai selesai",
+     "Meminta pelanggan menandai selesai",
+     "Memakai foto hasil dari pekerjaan lain"
+    ],
+    "answer": 1
+   },
+   {
+    "id": "layanan6",
+    "text": "Pelanggan meminta nomor WhatsApp pribadimu agar bulan depan bisa pesan langsung tanpa aplikasi. Sikap yang benar?",
+    "options": [
+     "Menolak dengan sopan dan menjelaskan bahwa pemesanan ulang lewat aplikasi Mintol agar garansi tetap terlindungi",
+     "Memberikan nomor pribadi supaya tidak tercatat aplikasi",
+     "Setuju asal pelanggan bayar tunai di muka",
+     "Menyimpan nomor pelanggan diam-diam untuk promosi pribadi"
+    ],
+    "answer": 0
+   },
+   {
+    "id": "layanan7",
+    "text": "Kamu mendadak berhalangan hadir dan tidak mungkin datang ke jadwal order yang sudah diterima. Apa tindakan yang benar?",
+    "options": [
+     "Menyuruh teman/joki datang menggantikan memakai akunmu",
+     "Mematikan HP sampai jam kunjungan lewat",
+     "Segera melepas pekerjaan lewat aplikasi dan memberi tahu lewat chat agar sistem mencarikan pengganti",
+     "Datang keesokan harinya tanpa persetujuan pelanggan"
+    ],
+    "answer": 2
+   },
+   {
+    "id": "layanan8",
+    "text": "Saat mengambil foto bukti sebelum dan sesudah kerja di rumah pelanggan, apa yang wajib dijaga?",
+    "options": [
+     "Memotret seluruh isi kamar dan barang berharga pelanggan",
+     "Hanya memotret objek pekerjaan yang dikerjakan dan menjaga privasi penghuni rumah",
+     "Mengunggah foto rumah pelanggan ke media sosial pribadi untuk promosi",
+     "Memakai foto lama dari pekerjaan minggu lalu supaya cepat"
+    ],
+    "answer": 1
+   },
+   {
+    "id": "layanan9",
+    "text": "Ada klaim garansi sah dari pelanggan atas pekerjaanmu minggu lalu. Berapa batas waktu penjadwalan ulang di Mintol?",
+    "options": [
+     "Menunggu sampai bulan depan bila ada waktu luang",
+     "Meminta pelanggan membayar biaya kunjungan baru dulu",
+     "Wajib dijadwalkan ulang maksimal 48 jam lewat aplikasi",
+     "Mengabaikan klaim karena pembayaran sudah cair"
+    ],
+    "answer": 2
+   },
+   {
+    "id": "layanan10",
+    "text": "Di lokasi kamu menemukan bahaya serius (kabel gosong/bau gas menyengat/area tidak aman di luar level keahlianmu). Apa yang wajib dilakukan?",
+    "options": [
+     "Tetap memaksakan pekerjaan agar cepat selesai",
+     "Menghentikan pekerjaan, memberi tahu pelanggan dengan sopan, dan melapor/mencatat di aplikasi",
+     "Diam saja dan langsung menandai selesai",
+     "Meminta pelanggan menandatangani kertas kosong"
+    ],
+    "answer": 1
+   },
+   {
+    "id": "layanan11",
+    "text": "Bolehkah teman atau saudara mengerjakan order atas nama akun Mintol kamu saat kamu sibuk?",
+    "options": [
+     "Boleh asalkan dia bisa bekerja",
+     "Boleh asal memakai seragam yang sama",
+     "Tidak boleh sama sekali; joki akun melanggar keamanan pelanggan dan berisiko blokir permanen",
+     "Boleh jika pelanggan tidak bertanya nama"
+    ],
+    "answer": 2
+   },
+   {
+    "id": "layanan12",
+    "text": "Berapa lama masa berlaku swafoto harian saat kamu mengaktifkan tombol Online di Mintol Partner?",
+    "options": [
+     "Berlaku 12 jam untuk memastikan identitas partner yang bekerja",
+     "Berlaku 1 bulan penuh",
+     "Tidak pernah perlu swafoto lagi setelah daftar",
+     "Hanya berlaku 10 menit"
+    ],
+    "answer": 0
+   },
+   {
+    "id": "layanan13",
+    "text": "Pelanggan memintamu mengerjakan pekerjaan berat yang berada di luar level sertifikasimu (misal belum lulus Level 2/3). Apa yang benar?",
+    "options": [
+     "Mengerjakan diam-diam dengan bayaran tunai",
+     "Menolak dengan sopan dan menyarankan pemesanan layanan yang sesuai di aplikasi Mintol",
+     "Mencoba-coba saja sambil menonton video di lokasi",
+     "Memaksa mengerjakan lalu tidak bertanggung jawab jika rusak"
+    ],
+    "answer": 1
+   },
+   {
+    "id": "layanan14",
+    "text": "Saat tiba di rumah pelanggan dan pintu dibuka, etika pertama yang benar adalah?",
+    "options": [
+     "Langsung masuk ke kamar tanpa izin",
+     "Mengucapkan salam, memperkenalkan diri sebagai Partner Mintol, meminta izin masuk, dan meminta kode mulai 4 digit",
+     "Langsung meminta uang muka tunai sebelum melihat unit",
+     "Memindahkan perabot pelanggan tanpa bertanya"
+    ],
+    "answer": 1
+   },
+   {
+    "id": "layanan15",
+    "text": "Apa konsekuensi jika partner memalsukan foto bukti pekerjaan atau dokumen KTP/SKCK?",
+    "options": [
+     "Hanya teguran lisan tanpa sanksi",
+     "Tetap boleh menerima order selama rating tinggi",
+     "Akun dinonaktifkan/diblokir permanen sesuai aturan keamanan Mintol",
+     "Cukup mengulang kuis 1 kali"
+    ],
+    "answer": 2
+   }
+  ]
+ },
+ "phrase": {
+  "colors": [
+   "biru",
+   "merah",
+   "hijau",
+   "kuning",
+   "putih",
+   "hitam",
+   "jingga"
+  ],
+  "numbers": [
+   10,
+   11,
+   12,
+   13,
+   14,
+   15,
+   17,
+   18,
+   19,
+   20,
+   21,
+   22,
+   23,
+   24,
+   25,
+   27,
+   28,
+   29,
+   30,
+   31,
+   32,
+   33,
+   34,
+   35,
+   37,
+   38,
+   39,
+   40,
+   41,
+   42,
+   43,
+   44,
+   45,
+   47,
+   48,
+   49,
+   50,
+   51,
+   52,
+   53,
+   54,
+   55,
+   57,
+   58,
+   59,
+   70,
+   71,
+   72,
+   73,
+   74,
+   75,
+   77,
+   78,
+   79,
+   80,
+   81,
+   82,
+   83,
+   84,
+   85,
+   87,
+   88,
+   89,
+   90,
+   91,
+   92,
+   93,
+   94,
+   95,
+   97,
+   98,
+   99
+  ],
+  "objects": [
+   "sapu",
+   "obeng",
+   "kunci",
+   "handuk",
+   "tang",
+   "selang",
+   "kipas",
+   "lampu",
+   "kain"
+  ]
+ },
+ "menus": [
+  {
+   "id": "bersih_harian",
+   "name": "Cleaning harian",
+   "proof": "praktik",
+   "profile": "standard",
+   "profileLabel": "Standar · 1 Level",
+   "certCode": "BH",
+   "isOpen": true,
+   "isClinicOnly": false,
+   "checklist": [
+    "Ucapkan 3 kata di layar sambil wajah terlihat",
+    "Pegang alat Cleaning harian di dekat wajah, satu per satu"
+   ],
+   "tiers": [
+    {
+     "id": "bersih_harian",
+     "level": 1,
+     "label": "Level 1 · Cleaning harian",
+     "summary": "Cleaning harian, InstaHelp, bersih kantor & setrika rumah",
+     "services": [
+      "kebersihan_harian",
+      "kebersihan_instahelp",
+      "kebersihan_kantor",
+      "kebersihan_setrika"
+     ],
+     "tools": [
+      "Kain microfiber warna terpisah (dapur, kamar mandi, kaca)",
+      "Pel & ember / alat sapu",
+      "Cairan pembersih serbaguna aman permukaan",
+      "Sikat detail & spons",
+      "Sarung tangan karet & masker"
+     ],
+     "requiresTier": null,
+     "needsFullSkck": false,
+     "needsAdminReview": false,
+     "licenseLabel": null,
+     "needsLicense": false,
+     "legalRef": "K3 bahan kimia rumah tangga (dilarang campur pemutih + asam)"
+    }
+   ],
+   "proofs": [
+    {
+     "service": "kebersihan_harian",
+     "category": "kebersihan",
+     "requirement": "VIDEO_ONLY",
+     "tool": null,
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    },
+    {
+     "service": "kebersihan_instahelp",
+     "category": "kebersihan",
+     "requirement": "VIDEO_ONLY",
+     "tool": null,
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    },
+    {
+     "service": "kebersihan_kantor",
+     "category": "kebersihan",
+     "requirement": "VIDEO_ONLY",
+     "tool": null,
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    },
+    {
+     "service": "kebersihan_setrika",
+     "category": "kebersihan",
+     "requirement": "KEY_TOOLS",
+     "tool": "Setrika",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    }
+   ]
+  },
+  {
+   "id": "deep_cleaning",
+   "name": "Deep clean & dapur",
+   "proof": "praktik",
+   "profile": "standard",
+   "profileLabel": "Standar · 1 Level",
+   "certCode": "DC",
+   "isOpen": true,
+   "isClinicOnly": false,
+   "checklist": [
+    "Ucapkan 3 kata di layar sambil wajah terlihat",
+    "Pegang alat Deep clean & dapur di dekat wajah, satu per satu"
+   ],
+   "tiers": [
+    {
+     "id": "deep_cleaning",
+     "level": 1,
+     "label": "Level 1 · Deep clean & dapur",
+     "summary": "Deep cleaning pasca renovasi, dapur berat & cooker hood",
+     "services": [
+      "kebersihan_pasca_renovasi",
+      "kebersihan_dapur",
+      "kebersihan_cooker_hood"
+     ],
+     "tools": [
+      "Mesin vakum wet & dry",
+      "Cairan degreaser dapur & pembersih kerak",
+      "Scraper / sikat detail anti-gores",
+      "Tangga lipat kokoh",
+      "Sarung tangan karet tebal & masker"
+     ],
+     "requiresTier": null,
+     "needsFullSkck": false,
+     "needsAdminReview": false,
+     "licenseLabel": null,
+     "needsLicense": false,
+     "legalRef": "K3 pembersihan intensif & ventilasi bahan degreaser"
+    }
+   ],
+   "proofs": [
+    {
+     "service": "kebersihan_pasca_renovasi",
+     "category": "kebersihan",
+     "requirement": "KEY_TOOLS",
+     "tool": "Mesin vakum wet & dry",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    },
+    {
+     "service": "kebersihan_dapur",
+     "category": "kebersihan",
+     "requirement": "KEY_TOOLS",
+     "tool": "Cairan degreaser dapur",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    },
+    {
+     "service": "kebersihan_cooker_hood",
+     "category": "kebersihan",
+     "requirement": "KEY_TOOLS",
+     "tool": "Cairan degreaser dapur",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    }
+   ]
+  },
+  {
+   "id": "bersih_kamar_mandi",
+   "name": "Bersih kamar mandi",
+   "proof": "praktik",
+   "profile": "standard",
+   "profileLabel": "Standar · 1 Level",
+   "certCode": "KM",
+   "isOpen": true,
+   "isClinicOnly": false,
+   "checklist": [
+    "Ucapkan 3 kata di layar sambil wajah terlihat"
+   ],
+   "tiers": [
+    {
+     "id": "bersih_kamar_mandi",
+     "level": 1,
+     "label": "Level 1 · Bersih kamar mandi",
+     "summary": "Pembersihan kerak kamar mandi, kloset, kaca & nat",
+     "services": [
+      "kebersihan_kamar_mandi"
+     ],
+     "tools": [
+      "Sikat lantai, sikat kloset & sikat nat terpisah",
+      "Cairan anti-kerak aman keramik/marmer (cek bahan dulu)",
+      "Sarung tangan karet tebal & kacamata/masker",
+      "Kain microfiber & wiper kaca"
+     ],
+     "requiresTier": null,
+     "needsFullSkck": false,
+     "needsAdminReview": false,
+     "licenseLabel": null,
+     "needsLicense": false,
+     "legalRef": "K3 ventilasi kamar mandi & larangan mencampur HCL + pemutih"
+    }
+   ],
+   "proofs": [
+    {
+     "service": "kebersihan_kamar_mandi",
+     "category": "kebersihan",
+     "requirement": "VIDEO_ONLY",
+     "tool": null,
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    }
+   ]
+  },
+  {
+   "id": "cuci_sofa_kasur",
+   "name": "Cuci sofa & kasur",
+   "proof": "praktik",
+   "profile": "standard",
+   "profileLabel": "Standar · 1 Level",
+   "certCode": "CS",
+   "isOpen": true,
+   "isClinicOnly": false,
+   "checklist": [
+    "Ucapkan 3 kata di layar sambil wajah terlihat",
+    "Pegang alat Cuci sofa & kasur di dekat wajah, satu per satu"
+   ],
+   "tiers": [
+    {
+     "id": "cuci_sofa_kasur",
+     "level": 1,
+     "label": "Level 1 · Cuci sofa & kasur",
+     "summary": "Cuci sofa, kasur, sedot tungau & cuci karpet",
+     "services": [
+      "kebersihan_sofa",
+      "kebersihan_kasur",
+      "kebersihan_tungau",
+      "kebersihan_karpet"
+     ],
+     "tools": [
+      "Mesin vakum ekstraktor / wet & dry",
+      "Sampo khusus kain/fabric pH netral",
+      "Sikat halus bulu lembut",
+      "Lap microfiber bersih & alas pelindung lantai"
+     ],
+     "requiresTier": null,
+     "needsFullSkck": false,
+     "needsAdminReview": false,
+     "licenseLabel": null,
+     "needsLicense": false,
+     "legalRef": null
+    }
+   ],
+   "proofs": [
+    {
+     "service": "kebersihan_sofa",
+     "category": "kebersihan",
+     "requirement": "KEY_TOOLS",
+     "tool": "Mesin vakum ekstraktor",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": true
+    },
+    {
+     "service": "kebersihan_kasur",
+     "category": "kebersihan",
+     "requirement": "KEY_TOOLS",
+     "tool": "Mesin vakum ekstraktor",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": true
+    },
+    {
+     "service": "kebersihan_tungau",
+     "category": "kebersihan",
+     "requirement": "KEY_TOOLS",
+     "tool": "Vakum tungau / ekstraktor",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": true
+    },
+    {
+     "service": "kebersihan_karpet",
+     "category": "kebersihan",
+     "requirement": "KEY_TOOLS",
+     "tool": "Mesin vakum ekstraktor",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": true
+    }
+   ]
+  },
+  {
+   "id": "laundry_sepatu",
+   "name": "Laundry & cuci sepatu",
+   "proof": "praktik",
+   "profile": "standard",
+   "profileLabel": "Standar · 1 Level",
+   "certCode": "LS",
+   "isOpen": true,
+   "isClinicOnly": false,
+   "checklist": [
+    "Ucapkan 3 kata di layar sambil wajah terlihat",
+    "Pegang alat Laundry & cuci sepatu di dekat wajah, satu per satu"
+   ],
+   "tiers": [
+    {
+     "id": "laundry_sepatu",
+     "level": 1,
+     "label": "Level 1 · Laundry & cuci sepatu",
+     "summary": "Laundry kiloan/satuan & cuci sepatu/stroller",
+     "services": [
+      "kebersihan_laundry",
+      "kebersihan_sepatu_stroller"
+     ],
+     "tools": [
+      "Sikat khusus bahan (kanvas, suede, kulit)",
+      "Sabun pembersih khusus non-pemutih",
+      "Kain microfiber & pengering aman",
+      "Tas/plastik pelindung antar-jemput berlabel"
+     ],
+     "requiresTier": null,
+     "needsFullSkck": false,
+     "needsAdminReview": false,
+     "licenseLabel": null,
+     "needsLicense": false,
+     "legalRef": null
+    }
+   ],
+   "proofs": [
+    {
+     "service": "kebersihan_laundry",
+     "category": "kebersihan",
+     "requirement": "KEY_TOOLS",
+     "tool": "Mesin cuci / setrika uap",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": true
+    },
+    {
+     "service": "kebersihan_sepatu_stroller",
+     "category": "kebersihan",
+     "requirement": "KEY_TOOLS",
+     "tool": "Sikat khusus bahan sepatu",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": true
+    }
+   ]
+  },
+  {
+   "id": "disinfeksi_ulv",
+   "name": "Disinfeksi ruangan ULV",
+   "proof": "praktik",
+   "profile": "high_risk_ops",
+   "profileLabel": "Khusus · SKCK & Review Admin",
+   "certCode": "UL",
+   "isOpen": true,
+   "isClinicOnly": false,
+   "checklist": [
+    "Ucapkan 3 kata di layar sambil wajah terlihat"
+   ],
+   "tiers": [
+    {
+     "id": "disinfeksi_ulv",
+     "level": 1,
+     "label": "Level 1 · Disinfeksi ruangan ULV",
+     "summary": "Disinfeksi ruangan metode ULV (fogging dingin)",
+     "services": [
+      "kebersihan_disinfeksi"
+     ],
+     "tools": [
+      "Mesin ULV cold fogger laik pakai",
+      "Cairan disinfektan berizin edar PKRT Kemenkes",
+      "Respirator / masker kimia, kacamata & sarung tangan nitril",
+      "Plastik penutup makanan/elektronik sensitif"
+     ],
+     "requiresTier": null,
+     "needsFullSkck": true,
+     "needsAdminReview": true,
+     "licenseLabel": "Bukti cairan disinfektan PKRT Kemenkes & APD lengkap",
+     "needsLicense": true,
+     "legalRef": "Standar disinfeksi PKRT Kemenkes & prosedur re-entry time"
+    }
+   ],
+   "proofs": [
+    {
+     "service": "kebersihan_disinfeksi",
+     "category": "kebersihan",
+     "requirement": "DOCUMENT",
+     "tool": "Mesin ULV cold fogger",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    }
+   ]
+  },
+  {
+   "id": "home_organizing",
+   "name": "Home organizing",
+   "proof": "praktik",
+   "profile": "standard",
+   "profileLabel": "Standar · 1 Level",
+   "certCode": "HO",
+   "isOpen": true,
+   "isClinicOnly": false,
+   "checklist": [
+    "Ucapkan 3 kata di layar sambil wajah terlihat"
+   ],
+   "tiers": [
+    {
+     "id": "home_organizing",
+     "level": 1,
+     "label": "Level 1 · Home organizing",
+     "summary": "Merapikan & menata ruang rumah/lemari/dapur",
+     "services": [
+      "kebersihan_organizing"
+     ],
+     "tools": [
+      "Pita ukur / meteran",
+      "Label & spidol penanda kategori",
+      "Sarung tangan bersih & lap microfiber",
+      "Kantong pilah barang (simpan/donasi/buang)"
+     ],
+     "requiresTier": null,
+     "needsFullSkck": false,
+     "needsAdminReview": false,
+     "licenseLabel": null,
+     "needsLicense": false,
+     "legalRef": null
+    }
+   ],
+   "proofs": [
+    {
+     "service": "kebersihan_organizing",
+     "category": "kebersihan",
+     "requirement": "VIDEO_ONLY",
+     "tool": null,
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    }
+   ]
+  },
+  {
+   "id": "servis_ac",
+   "name": "Servis AC",
+   "proof": "praktik",
+   "profile": "tiered",
+   "profileLabel": "Bertingkat · 3 Level (Naik kapan saja)",
+   "certCode": "AC",
+   "isOpen": true,
+   "isClinicOnly": false,
+   "checklist": [
+    "Ucapkan 3 kata di layar sambil wajah terlihat",
+    "Pegang alat Servis AC di dekat wajah, satu per satu"
+   ],
+   "tiers": [
+    {
+     "id": "servis_ac",
+     "level": 1,
+     "label": "Level 1 · Perawatan AC",
+     "summary": "Cuci AC Split, Window & Portable",
+     "services": [
+      "cuci"
+     ],
+     "tools": [
+      "Mesin semprot (jet cleaner)",
+      "Plastik / cover penampung air cuci AC",
+      "Tangga lipat kokoh",
+      "Obeng & kunci dasar",
+      "Tang ampere / tespen",
+      "Lap & alas pelindung lantai",
+      "Sarung tangan & masker"
+     ],
+     "requiresTier": null,
+     "needsFullSkck": false,
+     "needsAdminReview": false,
+     "licenseLabel": null,
+     "needsLicense": false,
+     "legalRef": "SKKNI RAC Perawatan AC & K3 listrik dasar"
+    },
+    {
+     "id": "servis_ac_l2",
+     "level": 2,
+     "label": "Level 2 · Perbaikan & Freon",
+     "summary": "Cek AC, Isi/Tambah Freon & Cuci Besar (termasuk AC besar)",
+     "services": [
+      "cek",
+      "freon",
+      "cuci_besar"
+     ],
+     "tools": [
+      "Semua alat wajib Level 1",
+      "Manifold gauge berating R32/R410A",
+      "Kunci L & kunci inggris",
+      "Multimeter (pengukur µF kapasitor)",
+      "Kacamata pelindung kerja",
+      "Timbangan freon digital"
+     ],
+     "requiresTier": "servis_ac",
+     "needsFullSkck": true,
+     "needsAdminReview": false,
+     "licenseLabel": null,
+     "needsLicense": false,
+     "legalRef": "SKKNI RAC · Refrigeran R32 (A2L) & keselamatan kelistrikan"
+    },
+    {
+     "id": "servis_ac_l3",
+     "level": 3,
+     "label": "Level 3 · Instalasi & Relokasi",
+     "summary": "Pasang AC Baru, Bongkar AC & Bongkar-Pasang",
+     "services": [
+      "pasang",
+      "bongkar",
+      "bongkar_pasang"
+     ],
+     "tools": [
+      "Semua alat wajib Level 1 & 2",
+      "Pompa vakum + micron gauge (<500 mikron)",
+      "Flaring & swaging tool + pemotong pipa",
+      "Bor tembok & waterpas",
+      "Full body harness (wajib outdoor >2 m)"
+     ],
+     "requiresTier": "servis_ac_l2",
+     "needsFullSkck": true,
+     "needsAdminReview": false,
+     "licenseLabel": null,
+     "needsLicense": false,
+     "legalRef": "SKKNI RAC Vakum ≤500 mikron, Nitrogen Brazing R32 & Permenaker 9/2016"
+    }
+   ],
+   "proofs": [
+    {
+     "service": "cuci",
+     "category": "ac",
+     "requirement": "KEY_TOOLS",
+     "tool": "Mesin jet cleaner",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": true
+    },
+    {
+     "service": "cuci_besar",
+     "category": "ac",
+     "requirement": "KEY_TOOLS",
+     "tool": "Mesin jet cleaner",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": true
+    },
+    {
+     "service": "freon",
+     "category": "ac",
+     "requirement": "KEY_TOOLS",
+     "tool": "Manifold gauge",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": true
+    },
+    {
+     "service": "cek",
+     "category": "ac",
+     "requirement": "KEY_TOOLS",
+     "tool": "Multimeter / tang ampere",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    },
+    {
+     "service": "pasang",
+     "category": "ac",
+     "requirement": "KEY_TOOLS",
+     "tool": "Pompa vakum AC",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    },
+    {
+     "service": "bongkar",
+     "category": "ac",
+     "requirement": "KEY_TOOLS",
+     "tool": "Manifold gauge",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    },
+    {
+     "service": "bongkar_pasang",
+     "category": "ac",
+     "requirement": "KEY_TOOLS",
+     "tool": "Pompa vakum AC",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    }
+   ]
+  },
+  {
+   "id": "kulkas_mesin_cuci",
+   "name": "Kulkas & mesin cuci",
+   "proof": "praktik",
+   "profile": "tiered",
+   "profileLabel": "Bertingkat · 2 Level (Naik kapan saja)",
+   "certCode": "EL",
+   "isOpen": true,
+   "isClinicOnly": false,
+   "checklist": [
+    "Ucapkan 3 kata di layar sambil wajah terlihat",
+    "Pegang alat Kulkas & mesin cuci di dekat wajah, satu per satu"
+   ],
+   "tiers": [
+    {
+     "id": "kulkas_mesin_cuci",
+     "level": 1,
+     "label": "Level 1 · Cuci Mesin Cuci",
+     "summary": "Cuci mesin cuci 2 tabung, top load & front load",
+     "services": [
+      "elektronik_cuci_mesin_cuci"
+     ],
+     "tools": [
+      "Kunci sok / pembuka pulsator & drum",
+      "Mesin semprot tekanan aman & sikat",
+      "Obeng, tespen & alas pelindung lantai",
+      "Sarung tangan & masker"
+     ],
+     "requiresTier": null,
+     "needsFullSkck": false,
+     "needsAdminReview": false,
+     "licenseLabel": null,
+     "needsLicense": false,
+     "legalRef": null
+    },
+    {
+     "id": "kulkas_mesin_cuci_l2",
+     "level": 2,
+     "label": "Level 2 · Servis Kulkas & Mesin Cuci",
+     "summary": "Perbaikan kulkas (termasuk R600a) & perbaikan mesin cuci",
+     "services": [
+      "elektronik_servis_kulkas",
+      "elektronik_servis_mesin_cuci"
+     ],
+     "tools": [
+      "Semua alat wajib Level 1",
+      "Multimeter & tang ampere",
+      "Alat servis refrigeran aman hidrokarbon (non-spark R600a)",
+      "Kunci lengkap & kacamata kerja"
+     ],
+     "requiresTier": "kulkas_mesin_cuci",
+     "needsFullSkck": true,
+     "needsAdminReview": false,
+     "licenseLabel": null,
+     "needsLicense": false,
+     "legalRef": "Keselamatan refrigeran R600a (kelas A3 mudah terbakar)"
+    }
+   ],
+   "proofs": [
+    {
+     "service": "elektronik_cuci_mesin_cuci",
+     "category": "elektronik",
+     "requirement": "KEY_TOOLS",
+     "tool": "Kunci sok pembuka pulsator/drum",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": true
+    },
+    {
+     "service": "elektronik_servis_kulkas",
+     "category": "elektronik",
+     "requirement": "KEY_TOOLS",
+     "tool": "Multimeter / tang ampere",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    },
+    {
+     "service": "elektronik_servis_mesin_cuci",
+     "category": "elektronik",
+     "requirement": "KEY_TOOLS",
+     "tool": "Multimeter / tang ampere",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    }
+   ]
+  },
+  {
+   "id": "filter_ro_dispenser",
+   "name": "Filter RO & dispenser",
+   "proof": "praktik",
+   "profile": "tiered",
+   "profileLabel": "Bertingkat · 2 Level (Naik kapan saja)",
+   "certCode": "RO",
+   "isOpen": true,
+   "isClinicOnly": false,
+   "checklist": [
+    "Ucapkan 3 kata di layar sambil wajah terlihat",
+    "Pegang alat Filter RO & dispenser di dekat wajah, satu per satu"
+   ],
+   "tiers": [
+    {
+     "id": "filter_ro_dispenser",
+     "level": 1,
+     "label": "Level 1 · Dispenser Air",
+     "summary": "Sterilisasi, kuras & cek dispenser air minum",
+     "services": [
+      "elektronik_dispenser"
+     ],
+     "tools": [
+      "Cairan pembersih food-grade",
+      "Obeng, tespen & lap bersih khusus food-grade",
+      "Ember penampung & sarung tangan higienis"
+     ],
+     "requiresTier": null,
+     "needsFullSkck": false,
+     "needsAdminReview": false,
+     "licenseLabel": null,
+     "needsLicense": false,
+     "legalRef": null
+    },
+    {
+     "id": "filter_ro_dispenser_l2",
+     "level": 2,
+     "label": "Level 2 · Filter Air RO & Media",
+     "summary": "Servis RO, ganti membran/filter & backwash tabung media",
+     "services": [
+      "pipa_filter_ro"
+     ],
+     "tools": [
+      "Semua alat wajib Level 1",
+      "TDS meter",
+      "Kunci housing filter & seal tape",
+      "Multimeter (cek pompa booster RO)"
+     ],
+     "requiresTier": "filter_ro_dispenser",
+     "needsFullSkck": true,
+     "needsAdminReview": false,
+     "licenseLabel": null,
+     "needsLicense": false,
+     "legalRef": "Standar sanitasi & baku mutu air minum rumah tangga"
+    }
+   ],
+   "proofs": [
+    {
+     "service": "elektronik_dispenser",
+     "category": "elektronik",
+     "requirement": "KEY_TOOLS",
+     "tool": "Cairan pembersih food-grade",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": true
+    },
+    {
+     "service": "pipa_filter_ro",
+     "category": "pipa",
+     "requirement": "KEY_TOOLS",
+     "tool": "TDS meter",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    }
+   ]
+  },
+  {
+   "id": "water_heater_kompor",
+   "name": "Water heater & kompor",
+   "proof": "praktik",
+   "profile": "tiered",
+   "profileLabel": "Bertingkat · 2 Level (Naik kapan saja)",
+   "certCode": "WH",
+   "isOpen": true,
+   "isClinicOnly": false,
+   "checklist": [
+    "Ucapkan 3 kata di layar sambil wajah terlihat",
+    "Pegang alat Water heater & kompor di dekat wajah, satu per satu"
+   ],
+   "tiers": [
+    {
+     "id": "water_heater_kompor",
+     "level": 1,
+     "label": "Level 1 · Servis Kompor",
+     "summary": "Servis kompor gas 1–2 tungku & kompor tanam",
+     "services": [
+      "elektronik_servis_kompor"
+     ],
+     "tools": [
+      "Kunci pas, obeng & sikat burner kuningan",
+      "Cairan busa sabun uji kebocoran gas",
+      "Klem & seal gas standar SNI",
+      "Sarung tangan & lap kerja"
+     ],
+     "requiresTier": null,
+     "needsFullSkck": false,
+     "needsAdminReview": false,
+     "licenseLabel": null,
+     "needsLicense": false,
+     "legalRef": null
+    },
+    {
+     "id": "water_heater_kompor_l2",
+     "level": 2,
+     "label": "Level 2 · Servis Water Heater Gas & Listrik",
+     "summary": "Perbaikan & pengecekan water heater gas maupun listrik",
+     "services": [
+      "elektronik_servis_water_heater"
+     ],
+     "tools": [
+      "Semua alat wajib Level 1",
+      "Multimeter & tespen (cek ELCB/GPAS 30 mA)",
+      "Kunci pipa & seal tape",
+      "Cairan deteksi bocor gas & alat ukur tekanan/aliran"
+     ],
+     "requiresTier": "water_heater_kompor",
+     "needsFullSkck": true,
+     "needsAdminReview": false,
+     "licenseLabel": null,
+     "needsLicense": false,
+     "legalRef": "PUIL 2020 GPAS/ELCB 30 mA & K3 pencegahan keracunan CO water heater gas"
+    }
+   ],
+   "proofs": [
+    {
+     "service": "elektronik_servis_kompor",
+     "category": "elektronik",
+     "requirement": "KEY_TOOLS",
+     "tool": "Kunci pas / sikat burner",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    },
+    {
+     "service": "elektronik_servis_water_heater",
+     "category": "elektronik",
+     "requirement": "KEY_TOOLS",
+     "tool": "Multimeter / tespen",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    }
+   ]
+  },
+  {
+   "id": "smart_home",
+   "name": "Smart home & CCTV",
+   "proof": "praktik",
+   "profile": "high_risk_ops",
+   "profileLabel": "Khusus · SKCK & Review Admin",
+   "certCode": "SH",
+   "isOpen": true,
+   "isClinicOnly": false,
+   "checklist": [
+    "Ucapkan 3 kata di layar sambil wajah terlihat",
+    "Pegang alat Smart home & CCTV di dekat wajah, satu per satu"
+   ],
+   "tiers": [
+    {
+     "id": "smart_home",
+     "level": 1,
+     "label": "Level 1 · Smart home & CCTV",
+     "summary": "Pasang & servis CCTV, Mesh Wi-Fi & Smart Door Lock",
+     "services": [
+      "it_cctv_pasang",
+      "it_cctv_servis",
+      "it_wifi",
+      "kunci_smart_lock"
+     ],
+     "tools": [
+      "Crimping tool RJ45 & LAN tester",
+      "Bor listrik, mata bor & tangga lipat",
+      "Obeng presisi & peralatan smart lock",
+      "APD kacamata & sarung tangan"
+     ],
+     "requiresTier": null,
+     "needsFullSkck": true,
+     "needsAdminReview": true,
+     "licenseLabel": "SKCK aktif wajib (akses keamanan pintu & CCTV rumah)",
+     "needsLicense": false,
+     "legalRef": "UU PDP No. 27/2022 (privasi rekaman & kredensial perangkat pelanggan)"
+    }
+   ],
+   "proofs": [
+    {
+     "service": "it_cctv_pasang",
+     "category": "it",
+     "requirement": "DOCUMENT",
+     "tool": "Crimping tool RJ45 / bor",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    },
+    {
+     "service": "it_cctv_servis",
+     "category": "it",
+     "requirement": "DOCUMENT",
+     "tool": "LAN tester / crimping tool",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    },
+    {
+     "service": "it_wifi",
+     "category": "it",
+     "requirement": "KEY_TOOLS",
+     "tool": "Crimping tool RJ45 / LAN tester",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    },
+    {
+     "service": "kunci_smart_lock",
+     "category": "kunci",
+     "requirement": "DOCUMENT",
+     "tool": "Bor / obeng smart lock",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    }
+   ]
+  },
+  {
+   "id": "rakit_pasang",
+   "name": "Rakit & pasang dinding",
+   "proof": "praktik",
+   "profile": "tiered",
+   "profileLabel": "Bertingkat · 2 Level (L2 Ganti Kunci wajib SKCK)",
+   "certCode": "RK",
+   "isOpen": false,
+   "isClinicOnly": false,
+   "checklist": [
+    "Ucapkan 3 kata di layar sambil wajah terlihat",
+    "Pegang alat Rakit & pasang dinding di dekat wajah, satu per satu"
+   ],
+   "tiers": [
+    {
+     "id": "rakit_pasang",
+     "level": 1,
+     "label": "Level 1 · Rakit & Pasang Dinding",
+     "summary": "Rakit IKEA/perabot, pasang rak/cermin, gorden & braket TV",
+     "services": [
+      "furnitur_rakit",
+      "furnitur_pasang_dinding",
+      "furnitur_gorden",
+      "elektronik_pasang_braket_tv"
+     ],
+     "tools": [
+      "Bor beton / cordless drill + mata bor",
+      "Kunci L set & obeng",
+      "Waterpas & meteran",
+      "Fisher, sekrup & alas pelindung lantai"
+     ],
+     "requiresTier": null,
+     "needsFullSkck": false,
+     "needsAdminReview": false,
+     "licenseLabel": null,
+     "needsLicense": false,
+     "legalRef": null
+    },
+    {
+     "id": "rakit_pasang_l2",
+     "level": 2,
+     "label": "Level 2 · Ganti Kunci Pintu",
+     "summary": "Penggantian silinder, gagang & rumah kunci pintu rumah",
+     "services": [
+      "kunci_ganti"
+     ],
+     "tools": [
+      "Semua alat wajib Level 1",
+      "Pahat kayu / mata bor lubang kunci",
+      "Obeng presisi & pelumas silinder"
+     ],
+     "requiresTier": "rakit_pasang",
+     "needsFullSkck": true,
+     "needsAdminReview": true,
+     "licenseLabel": "SKCK aktif wajib (akses kunci pintu hunian)",
+     "needsLicense": false,
+     "legalRef": "Protokol verifikasi kepemilikan hunian sebelum ganti kunci"
+    }
+   ],
+   "proofs": [
+    {
+     "service": "furnitur_rakit",
+     "category": "furnitur",
+     "requirement": "KEY_TOOLS",
+     "tool": "Bor cordless / kunci L set",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    },
+    {
+     "service": "furnitur_pasang_dinding",
+     "category": "furnitur",
+     "requirement": "KEY_TOOLS",
+     "tool": "Bor beton",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    },
+    {
+     "service": "furnitur_gorden",
+     "category": "furnitur",
+     "requirement": "KEY_TOOLS",
+     "tool": "Bor beton",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    },
+    {
+     "service": "elektronik_pasang_braket_tv",
+     "category": "elektronik",
+     "requirement": "KEY_TOOLS",
+     "tool": "Bor beton",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    },
+    {
+     "service": "kunci_ganti",
+     "category": "kunci",
+     "requirement": "DOCUMENT",
+     "tool": "Pahat / mata bor lubang kunci",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    }
+   ]
+  },
+  {
+   "id": "pipa_toren",
+   "name": "Pipa, pompa & toren",
+   "proof": "praktik",
+   "profile": "tiered",
+   "profileLabel": "Bertingkat · 2 Level (Naik kapan saja)",
+   "certCode": "PP",
+   "isOpen": false,
+   "isClinicOnly": false,
+   "checklist": [
+    "Ucapkan 3 kata di layar sambil wajah terlihat",
+    "Pegang alat Pipa, pompa & toren di dekat wajah, satu per satu"
+   ],
+   "tiers": [
+    {
+     "id": "pipa_toren",
+     "level": 1,
+     "label": "Level 1 · Keran, Shower & Kuras Toren",
+     "summary": "Ganti keran/shower set & kuras tandon/toren air",
+     "services": [
+      "pipa_keran_shower",
+      "pipa_kuras_toren"
+     ],
+     "tools": [
+      "Kunci pipa / kunci inggris",
+      "Seal tape & lem pipa PVC",
+      "Sikat kuras toren & selang",
+      "Sarung tangan & sepatu anti-slip"
+     ],
+     "requiresTier": null,
+     "needsFullSkck": false,
+     "needsAdminReview": false,
+     "licenseLabel": null,
+     "needsLicense": false,
+     "legalRef": null
+    },
+    {
+     "id": "pipa_toren_l2",
+     "level": 2,
+     "label": "Level 2 · Pompa Air & WC Mampet",
+     "summary": "Servis/pasang pompa air & atasi saluran/WC mampet",
+     "services": [
+      "pipa_servis_pompa",
+      "pipa_wc_mampet"
+     ],
+     "tools": [
+      "Semua alat wajib Level 1",
+      "Alat spiral / plunger / vakum saluran",
+      "Multimeter / tespen (cek listrik & kapasitor pompa)",
+      "APD sarung tangan karet panjang & masker"
+     ],
+     "requiresTier": "pipa_toren",
+     "needsFullSkck": true,
+     "needsAdminReview": false,
+     "licenseLabel": null,
+     "needsLicense": false,
+     "legalRef": null
+    }
+   ],
+   "proofs": [
+    {
+     "service": "pipa_keran_shower",
+     "category": "pipa",
+     "requirement": "KEY_TOOLS",
+     "tool": "Kunci pipa / kunci inggris",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    },
+    {
+     "service": "pipa_kuras_toren",
+     "category": "pipa",
+     "requirement": "KEY_TOOLS",
+     "tool": "Sikat kuras toren",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    },
+    {
+     "service": "pipa_servis_pompa",
+     "category": "pipa",
+     "requirement": "KEY_TOOLS",
+     "tool": "Multimeter / tespen",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    },
+    {
+     "service": "pipa_wc_mampet",
+     "category": "pipa",
+     "requirement": "KEY_TOOLS",
+     "tool": "Alat spiral / vakum saluran",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    }
+   ]
+  },
+  {
+   "id": "sedot_wc",
+   "name": "Sedot WC",
+   "proof": "praktik",
+   "profile": "high_risk_ops",
+   "profileLabel": "Khusus · SKCK & Review Admin",
+   "certCode": "WC",
+   "isOpen": false,
+   "isClinicOnly": false,
+   "checklist": [
+    "Ucapkan 3 kata di layar sambil wajah terlihat",
+    "Berdiri di samping kendaraan, pelat nomor terlihat jelas"
+   ],
+   "tiers": [
+    {
+     "id": "sedot_wc",
+     "level": 1,
+     "label": "Level 1 · Sedot WC",
+     "summary": "Sedot WC / tangki septik armada tangki resmi",
+     "services": [
+      "pipa_sedot_wc"
+     ],
+     "tools": [
+      "Truk tangki sedot WC laik jalan & selang hisap rapat",
+      "STNK armada & bukti akses pembuangan resmi IPLT",
+      "APD sarung tangan karet tebal, sepatu boot & masker"
+     ],
+     "requiresTier": null,
+     "needsFullSkck": true,
+     "needsAdminReview": true,
+     "licenseLabel": "STNK truk tangki & komitmen buang limbah resmi ke IPLT",
+     "needsLicense": true,
+     "legalRef": "KBLI 37011 & Perda Pengelolaan Lumpur Tinja (wajib buang ke IPLT)"
+    }
+   ],
+   "proofs": [
+    {
+     "service": "pipa_sedot_wc",
+     "category": "pipa",
+     "requirement": "DOCUMENT",
+     "tool": "Truk tangki sedot WC",
+     "needsVehicleDocs": true,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": true
+    }
+   ]
+  },
+  {
+   "id": "listrik_rumah",
+   "name": "Listrik rumah",
+   "proof": "praktik",
+   "profile": "tiered",
+   "profileLabel": "Bertingkat · 2 Level (PUIL 2020)",
+   "certCode": "LT",
+   "isOpen": false,
+   "isClinicOnly": false,
+   "checklist": [
+    "Ucapkan 3 kata di layar sambil wajah terlihat",
+    "Pegang alat Listrik rumah di dekat wajah, satu per satu"
+   ],
+   "tiers": [
+    {
+     "id": "listrik_rumah",
+     "level": 1,
+     "label": "Level 1 · Lampu & Stopkontak",
+     "summary": "Pasang/ganti lampu plafon, sakelar & stopkontak rumah",
+     "services": [
+      "listrik_lampu",
+      "listrik_stopkontak"
+     ],
+     "tools": [
+      "Tespen & obeng berisolasi listrik",
+      "Tang potong/kupas kabel berisolasi",
+      "Isolasi listrik SNI & tangga non-konduktif",
+      "Sepatu beralas karet & sarung tangan"
+     ],
+     "requiresTier": null,
+     "needsFullSkck": false,
+     "needsAdminReview": false,
+     "licenseLabel": null,
+     "needsLicense": false,
+     "legalRef": "PUIL 2020 (SNI 0225:2020) instalasi tegangan rendah"
+    },
+    {
+     "id": "listrik_rumah_l2",
+     "level": 2,
+     "label": "Level 2 · Panel MCB & Cek Korsleting",
+     "summary": "Ganti MCB/ELCB & penelusuran korsleting listrik rumah",
+     "services": [
+      "listrik_mcb",
+      "listrik_cek"
+     ],
+     "tools": [
+      "Semua alat wajib Level 1",
+      "Multimeter digital & tang ampere",
+      "Alat ukur tahanan/kontinuitas & kabel SNI",
+      "Kacamata pelindung & APD kelistrikan"
+     ],
+     "requiresTier": "listrik_rumah",
+     "needsFullSkck": true,
+     "needsAdminReview": false,
+     "licenseLabel": null,
+     "needsLicense": false,
+     "legalRef": "PUIL 2020 (kabel min. 1,5/2,5 mm², GPAS/ELCB 30 mA & proteksi MCB)"
+    }
+   ],
+   "proofs": [
+    {
+     "service": "listrik_lampu",
+     "category": "listrik",
+     "requirement": "KEY_TOOLS",
+     "tool": "Tespen",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    },
+    {
+     "service": "listrik_stopkontak",
+     "category": "listrik",
+     "requirement": "KEY_TOOLS",
+     "tool": "Tespen",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    },
+    {
+     "service": "listrik_mcb",
+     "category": "listrik",
+     "requirement": "KEY_TOOLS",
+     "tool": "Multimeter digital / tang ampere",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    },
+    {
+     "service": "listrik_cek",
+     "category": "listrik",
+     "requirement": "KEY_TOOLS",
+     "tool": "Multimeter digital / tang ampere",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    }
+   ]
+  },
+  {
+   "id": "perbaikan_rumah",
+   "name": "Cat & perbaikan rumah",
+   "proof": "praktik",
+   "profile": "tiered",
+   "profileLabel": "Bertingkat · 2 Level (K3 Ketinggian)",
+   "certCode": "BG",
+   "isOpen": false,
+   "isClinicOnly": false,
+   "checklist": [
+    "Ucapkan 3 kata di layar sambil wajah terlihat",
+    "Pegang alat Cat & perbaikan rumah di dekat wajah, satu per satu"
+   ],
+   "tiers": [
+    {
+     "id": "perbaikan_rumah",
+     "level": 1,
+     "label": "Level 1 · Cat, Tambal & Tukang Harian",
+     "summary": "Cat dinding, tambal retak rambut & tukang harian umum",
+     "services": [
+      "bangunan_cat_dinding",
+      "bangunan_tambal_dinding",
+      "bangunan_harian"
+     ],
+     "tools": [
+      "Roll cat, kuas & kape/sekrap",
+      "Plastik pelindung lantai & lakban kertas",
+      "Tangga lipat kokoh & masker debu"
+     ],
+     "requiresTier": null,
+     "needsFullSkck": false,
+     "needsAdminReview": false,
+     "licenseLabel": null,
+     "needsLicense": false,
+     "legalRef": null
+    },
+    {
+     "id": "perbaikan_rumah_l2",
+     "level": 2,
+     "label": "Level 2 · Atap Bocor, Plafon & Keramik",
+     "summary": "Perbaikan atap bocor, plafon gypsum & pasang keramik",
+     "services": [
+      "bangunan_atap_bocor",
+      "bangunan_plafon",
+      "bangunan_keramik"
+     ],
+     "tools": [
+      "Semua alat wajib Level 1",
+      "Waterpas, benang ukur & pemotong keramik",
+      "Bor/obeng gypsum & peralatan waterproofing",
+      "Full body harness & helm/sepatu keselamatan (wajib kerja atap)"
+     ],
+     "requiresTier": "perbaikan_rumah",
+     "needsFullSkck": true,
+     "needsAdminReview": false,
+     "licenseLabel": null,
+     "needsLicense": false,
+     "legalRef": "Permenaker No. 9 Tahun 2016 (K3 Pekerjaan pada Ketinggian)"
+    }
+   ],
+   "proofs": [
+    {
+     "service": "bangunan_cat_dinding",
+     "category": "bangunan",
+     "requirement": "KEY_TOOLS",
+     "tool": "Roll cat / kuas",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    },
+    {
+     "service": "bangunan_tambal_dinding",
+     "category": "bangunan",
+     "requirement": "KEY_TOOLS",
+     "tool": "Kape / sendok semen",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    },
+    {
+     "service": "bangunan_harian",
+     "category": "bangunan",
+     "requirement": "KEY_TOOLS",
+     "tool": "Palu / meteran tukang",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    },
+    {
+     "service": "bangunan_atap_bocor",
+     "category": "bangunan",
+     "requirement": "KEY_TOOLS",
+     "tool": "Alat waterproofing / tangga",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    },
+    {
+     "service": "bangunan_plafon",
+     "category": "bangunan",
+     "requirement": "KEY_TOOLS",
+     "tool": "Bor gypsum",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    },
+    {
+     "service": "bangunan_keramik",
+     "category": "bangunan",
+     "requirement": "KEY_TOOLS",
+     "tool": "Pemotong keramik",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    }
+   ]
+  },
+  {
+   "id": "taman_kolam",
+   "name": "Taman & talang",
+   "proof": "praktik",
+   "profile": "standard",
+   "profileLabel": "Standar · 1 Level",
+   "certCode": "TM",
+   "isOpen": false,
+   "isClinicOnly": false,
+   "checklist": [
+    "Ucapkan 3 kata di layar sambil wajah terlihat",
+    "Pegang alat Taman & talang di dekat wajah, satu per satu"
+   ],
+   "tiers": [
+    {
+     "id": "taman_kolam",
+     "level": 1,
+     "label": "Level 1 · Taman & talang",
+     "summary": "Potong rumput, pangkas pohon/taman & bersihkan talang",
+     "services": [
+      "taman_potong_rumput",
+      "taman_pangkas",
+      "taman_talang"
+     ],
+     "tools": [
+      "Mesin potong rumput / gunting pangkas tajam",
+      "Sapu taman & karung sampah",
+      "Tangga lipat kokoh",
+      "APD kacamata pelindung, sarung tangan & sepatu tertutup"
+     ],
+     "requiresTier": null,
+     "needsFullSkck": false,
+     "needsAdminReview": false,
+     "licenseLabel": null,
+     "needsLicense": false,
+     "legalRef": "K3 pangkas pohon & jarak aman kabel listrik PLN"
+    }
+   ],
+   "proofs": [
+    {
+     "service": "taman_potong_rumput",
+     "category": "taman",
+     "requirement": "KEY_TOOLS",
+     "tool": "Mesin potong rumput",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": true
+    },
+    {
+     "service": "taman_pangkas",
+     "category": "taman",
+     "requirement": "KEY_TOOLS",
+     "tool": "Gunting pangkas / gergaji dahan",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    },
+    {
+     "service": "taman_talang",
+     "category": "taman",
+     "requirement": "KEY_TOOLS",
+     "tool": "Tangga lipat kokoh",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    }
+   ]
+  },
+  {
+   "id": "basmi_hama",
+   "name": "Pest control & rayap",
+   "proof": "praktik",
+   "profile": "high_risk_ops",
+   "profileLabel": "Khusus · SKCK & Review Admin",
+   "certCode": "HM",
+   "isOpen": false,
+   "isClinicOnly": false,
+   "checklist": [
+    "Ucapkan 3 kata di layar sambil wajah terlihat"
+   ],
+   "tiers": [
+    {
+     "id": "basmi_hama",
+     "level": 1,
+     "label": "Level 1 · Pest control & rayap",
+     "summary": "Pengendalian kecoa, semut, tikus, kutu kasur & anti-rayap",
+     "services": [
+      "hama_kecoa_semut",
+      "hama_tikus",
+      "hama_kutu_kasur",
+      "hama_rayap"
+     ],
+     "tools": [
+      "Sprayer khusus pest control / umpan gel & perangkap",
+      "Bahan pestisida terdaftar resmi (bukan oplosan ilegal)",
+      "Respirator kimia, sarung tangan nitril, kacamata & baju kerja",
+      "Dokumen izin PCO / sertifikat pelatihan pengendalian vektor"
+     ],
+     "requiresTier": null,
+     "needsFullSkck": true,
+     "needsAdminReview": true,
+     "licenseLabel": "Izin usaha PCO / sertifikat pelatihan pengendalian vektor & hama",
+     "needsLicense": true,
+     "legalRef": "Permenkes No. 14/2021 jo. Permenkes No. 17/2024 (KBLI 81290)"
+    }
+   ],
+   "proofs": [
+    {
+     "service": "hama_kecoa_semut",
+     "category": "hama",
+     "requirement": "DOCUMENT",
+     "tool": null,
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    },
+    {
+     "service": "hama_tikus",
+     "category": "hama",
+     "requirement": "DOCUMENT",
+     "tool": null,
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    },
+    {
+     "service": "hama_kutu_kasur",
+     "category": "hama",
+     "requirement": "DOCUMENT",
+     "tool": null,
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    },
+    {
+     "service": "hama_rayap",
+     "category": "hama",
+     "requirement": "DOCUMENT",
+     "tool": null,
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    }
+   ]
+  },
+  {
+   "id": "pindahan_pickup",
+   "name": "Pindahan & pickup",
+   "proof": "praktik",
+   "profile": "standard",
+   "profileLabel": "Standar · 1 Level",
+   "certCode": "PK",
+   "isOpen": false,
+   "isClinicOnly": false,
+   "checklist": [
+    "Ucapkan 3 kata di layar sambil wajah terlihat",
+    "Pegang alat Pindahan & pickup di dekat wajah, satu per satu"
+   ],
+   "tiers": [
+    {
+     "id": "pindahan_pickup",
+     "level": 1,
+     "label": "Level 1 · Pindahan & pickup",
+     "summary": "Angkut barang pickup, pindahan kos/rumah & tenaga angkut",
+     "services": [
+      "angkut_pickup",
+      "angkut_pindahan_kos",
+      "angkut_pindahan_rumah",
+      "angkut_tenaga"
+     ],
+     "tools": [
+      "Armada pickup laik jalan (untuk paket pickup)",
+      "Terpal penutup anti-hujan & tali pengikat kuat",
+      "Troli/selimut pelindung barang & sarung tangan kerja",
+      "SIM A/B1 & STNK aktif"
+     ],
+     "requiresTier": null,
+     "needsFullSkck": false,
+     "needsAdminReview": false,
+     "licenseLabel": "SIM A/B1 & STNK aktif (untuk paket armada pickup)",
+     "needsLicense": false,
+     "legalRef": "K3 angkat beban manual & keselamatan muatan jalan raya"
+    }
+   ],
+   "proofs": [
+    {
+     "service": "angkut_pickup",
+     "category": "angkut",
+     "requirement": "KEY_TOOLS",
+     "tool": "Mobil pickup",
+     "needsVehicleDocs": true,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": true
+    },
+    {
+     "service": "angkut_pindahan_kos",
+     "category": "angkut",
+     "requirement": "KEY_TOOLS",
+     "tool": "Mobil pickup",
+     "needsVehicleDocs": true,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    },
+    {
+     "service": "angkut_pindahan_rumah",
+     "category": "angkut",
+     "requirement": "KEY_TOOLS",
+     "tool": "Mobil pickup / box",
+     "needsVehicleDocs": true,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    },
+    {
+     "service": "angkut_tenaga",
+     "category": "angkut",
+     "requirement": "VIDEO_ONLY",
+     "tool": null,
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": true
+    }
+   ]
+  },
+  {
+   "id": "salon_wanita",
+   "name": "Salon wanita",
+   "proof": "praktik",
+   "profile": "vulnerable_care",
+   "profileLabel": "Perawatan Diri · SKCK Aktif",
+   "certCode": "SW",
+   "isOpen": false,
+   "isClinicOnly": false,
+   "checklist": [
+    "Ucapkan 3 kata di layar sambil wajah terlihat",
+    "Pegang alat Salon wanita di dekat wajah, satu per satu"
+   ],
+   "tiers": [
+    {
+     "id": "salon_wanita",
+     "level": 1,
+     "label": "Level 1 · Salon wanita",
+     "summary": "Creambath, hair spa, blow, mani-pedi, gel polish, facial, waxing & rias",
+     "services": [
+      "kecantikan_creambath",
+      "kecantikan_tata_rambut",
+      "kecantikan_manicure_pedicure",
+      "kecantikan_nail_gel",
+      "kecantikan_facial",
+      "kecantikan_waxing",
+      "kecantikan_rias_acara"
+     ],
+     "tools": [
+      "Tas/koper alat salon rapi & bersih",
+      "Alat utama sesuai layanan (gunting, hairdryer, alat mani-pedi)",
+      "Cairan disinfektan / alkohol 70% sterilisasi alat",
+      "Kain pelindung/cape bersih & bahan sekali pakai",
+      "Produk terdaftar BPOM & kotak P3K ringan"
+     ],
+     "requiresTier": null,
+     "needsFullSkck": true,
+     "needsAdminReview": false,
+     "licenseLabel": "SKCK aktif & bukti perlengkapan higienis berizin BPOM",
+     "needsLicense": false,
+     "legalRef": "Standar higiene salon & pencegahan infeksi silang"
+    }
+   ],
+   "proofs": [
+    {
+     "service": "kecantikan_creambath",
+     "category": "kecantikan",
+     "requirement": "KEY_TOOLS",
+     "tool": "Hairdryer",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    },
+    {
+     "service": "kecantikan_tata_rambut",
+     "category": "kecantikan",
+     "requirement": "KEY_TOOLS",
+     "tool": "Hairdryer / catokan",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    },
+    {
+     "service": "kecantikan_manicure_pedicure",
+     "category": "kecantikan",
+     "requirement": "KEY_TOOLS",
+     "tool": "Set alat manicure-pedicure",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    },
+    {
+     "service": "kecantikan_nail_gel",
+     "category": "kecantikan",
+     "requirement": "KEY_TOOLS",
+     "tool": "Lampu UV/LED nail gel",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    },
+    {
+     "service": "kecantikan_facial",
+     "category": "kecantikan",
+     "requirement": "KEY_TOOLS",
+     "tool": "Alat facial / steamer wajah",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    },
+    {
+     "service": "kecantikan_waxing",
+     "category": "kecantikan",
+     "requirement": "KEY_TOOLS",
+     "tool": "Wax warmer (pemanas lilin)",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    },
+    {
+     "service": "kecantikan_rias_acara",
+     "category": "kecantikan",
+     "requirement": "KEY_TOOLS",
+     "tool": "Koper / set makeup & kuas",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    }
+   ]
+  },
+  {
+   "id": "cukur_rambut",
+   "name": "Grooming pria",
+   "proof": "praktik",
+   "profile": "vulnerable_care",
+   "profileLabel": "Perawatan Diri · SKCK Aktif",
+   "certCode": "CR",
+   "isOpen": false,
+   "isClinicOnly": false,
+   "checklist": [
+    "Ucapkan 3 kata di layar sambil wajah terlihat",
+    "Pegang alat Grooming pria di dekat wajah, satu per satu"
+   ],
+   "tiers": [
+    {
+     "id": "cukur_rambut",
+     "level": 1,
+     "label": "Level 1 · Grooming pria",
+     "summary": "Potong rambut anak, pria, jenggot & wanita di rumah",
+     "services": [
+      "kecantikan_potong_rambut"
+     ],
+     "tools": [
+      "Tas alat barber profesional tertata",
+      "Gunting potong & gunting penipis",
+      "Mesin clipper + sepatu pengarah lengkap",
+      "Disinfektan sterilisasi pisau/sisir & pisau cukur sekali pakai",
+      "Kain cape bersih & P3K ringan"
+     ],
+     "requiresTier": null,
+     "needsFullSkck": true,
+     "needsAdminReview": false,
+     "licenseLabel": "SKCK aktif & bukti sterilisasi alat cukur",
+     "needsLicense": false,
+     "legalRef": "Standar higiene barber (larangan pakai ulang silet)"
+    }
+   ],
+   "proofs": [
+    {
+     "service": "kecantikan_potong_rambut",
+     "category": "kecantikan",
+     "requirement": "KEY_TOOLS",
+     "tool": "Mesin clipper rambut",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    }
+   ]
+  },
+  {
+   "id": "pijat",
+   "name": "Pijat & refleksi",
+   "proof": "sertifikat",
+   "profile": "vulnerable_care",
+   "profileLabel": "Verifikasi Ketat · Sertifikat & SKCK",
+   "certCode": "PJ",
+   "isOpen": false,
+   "isClinicOnly": false,
+   "checklist": [
+    "Ucapkan 3 kata di layar sambil wajah terlihat"
+   ],
+   "tiers": [
+    {
+     "id": "pijat",
+     "level": 1,
+     "label": "Level 1 · Pijat & refleksi",
+     "summary": "Pijat badan, refleksi kaki, pijat hamil, nifas & bayi",
+     "services": [
+      "pijat_badan",
+      "pijat_refleksi",
+      "pijat_hamil",
+      "pijat_pasca_melahirkan",
+      "pijat_bayi"
+     ],
+     "tools": [
+      "Sertifikat terapis pijat / STPT Dinas Kesehatan",
+      "Minyak pijat higienis berizin BPOM (tertutup rapat)",
+      "Handuk/kain alas bersih & hand sanitizer",
+      "Sertifikat khusus maternal/baby (untuk pijat hamil, nifas & bayi)"
+     ],
+     "requiresTier": null,
+     "needsFullSkck": true,
+     "needsAdminReview": true,
+     "licenseLabel": "STPT / Sertifikat terapis pijat resmi",
+     "needsLicense": true,
+     "legalRef": "PP No. 103/2014 & Permenkes No. 61/2016 (larangan tindakan medis)"
+    }
+   ],
+   "proofs": [
+    {
+     "service": "pijat_badan",
+     "category": "pijat",
+     "requirement": "DOCUMENT",
+     "tool": null,
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    },
+    {
+     "service": "pijat_refleksi",
+     "category": "pijat",
+     "requirement": "DOCUMENT",
+     "tool": null,
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    },
+    {
+     "service": "pijat_hamil",
+     "category": "pijat",
+     "requirement": "DOCUMENT",
+     "tool": null,
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": true,
+     "isInterviewOnly": true,
+     "canAddByTool": false
+    },
+    {
+     "service": "pijat_pasca_melahirkan",
+     "category": "pijat",
+     "requirement": "DOCUMENT",
+     "tool": null,
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": true,
+     "isInterviewOnly": true,
+     "canAddByTool": false
+    },
+    {
+     "service": "pijat_bayi",
+     "category": "pijat",
+     "requirement": "DOCUMENT",
+     "tool": null,
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": true,
+     "isInterviewOnly": true,
+     "canAddByTool": false
+    }
+   ]
+  },
+  {
+   "id": "home_lab",
+   "name": "Home lab & vitamin",
+   "proof": "sertifikat",
+   "profile": "vulnerable_care",
+   "profileLabel": "Verifikasi Ketat · Sertifikat & SKCK",
+   "certCode": "HL",
+   "isOpen": false,
+   "isClinicOnly": true,
+   "checklist": [
+    "Ucapkan 3 kata di layar sambil wajah terlihat"
+   ],
+   "tiers": [
+    {
+     "id": "home_lab",
+     "level": 1,
+     "label": "Level 1 · Home lab & vitamin",
+     "summary": "Home lab darah/metabolik, infus vitamin, perawat kunjungan & cek kesehatan",
+     "services": [
+      "kesehatan_home_lab",
+      "kesehatan_kunjungan_perawat",
+      "kesehatan_cek_dasar"
+     ],
+     "tools": [
+      "STR & SIP Perawat / ATLM yang masih berlaku",
+      "Surat penugasan dari Klinik/Lab Fasyankes Mitra berizin",
+      "Cooler box rantai dingin spesimen & safety box limbah tajam/biohazard",
+      "Alat steril sekali pakai & APD medis lengkap"
+     ],
+     "requiresTier": null,
+     "needsFullSkck": true,
+     "needsAdminReview": true,
+     "licenseLabel": "STR, SIP aktif & surat penugasan Fasyankes Mitra berizin",
+     "needsLicense": true,
+     "legalRef": "Permenkes No. 11 Tahun 2025 (wajib lewat Fasyankes berizin + rekam medis)"
+    }
+   ],
+   "proofs": [
+    {
+     "service": "kesehatan_home_lab",
+     "category": "kesehatan",
+     "requirement": "CLINIC_ONLY",
+     "tool": null,
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    },
+    {
+     "service": "kesehatan_kunjungan_perawat",
+     "category": "kesehatan",
+     "requirement": "CLINIC_ONLY",
+     "tool": null,
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    },
+    {
+     "service": "kesehatan_cek_dasar",
+     "category": "kesehatan",
+     "requirement": "CLINIC_ONLY",
+     "tool": null,
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    }
+   ]
+  },
+  {
+   "id": "cuci_mobil_motor",
+   "name": "Cuci & detailing mobil",
+   "proof": "praktik",
+   "profile": "standard",
+   "profileLabel": "Standar · 1 Level",
+   "certCode": "CM",
+   "isOpen": false,
+   "isClinicOnly": false,
+   "checklist": [
+    "Ucapkan 3 kata di layar sambil wajah terlihat",
+    "Pegang alat Cuci & detailing mobil di dekat wajah, satu per satu"
+   ],
+   "tiers": [
+    {
+     "id": "cuci_mobil_motor",
+     "level": 1,
+     "label": "Level 1 · Cuci & detailing mobil",
+     "summary": "Cuci mobil, cuci interior/jok & poles detailing di rumah",
+     "services": [
+      "cuci_kendaraan_mobil",
+      "cuci_kendaraan_interior",
+      "cuci_kendaraan_poles"
+     ],
+     "tools": [
+      "Mesin semprot tekanan aman bodi",
+      "Sampo mobil pH netral & wash mitt microfiber",
+      "Lap microfiber terpisah (bodi, kaca, velg/bawah)",
+      "Vakum interior & mesin poles (untuk paket detailing)"
+     ],
+     "requiresTier": null,
+     "needsFullSkck": false,
+     "needsAdminReview": false,
+     "licenseLabel": null,
+     "needsLicense": false,
+     "legalRef": "Proteksi kelistrikan/ECU & cairan aman cat mobil"
+    }
+   ],
+   "proofs": [
+    {
+     "service": "cuci_kendaraan_mobil",
+     "category": "cuci_kendaraan",
+     "requirement": "KEY_TOOLS",
+     "tool": "Mesin jet cleaner",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": true
+    },
+    {
+     "service": "cuci_kendaraan_interior",
+     "category": "cuci_kendaraan",
+     "requirement": "KEY_TOOLS",
+     "tool": "Mesin vakum interior",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": true
+    },
+    {
+     "service": "cuci_kendaraan_poles",
+     "category": "cuci_kendaraan",
+     "requirement": "KEY_TOOLS",
+     "tool": "Mesin poles mobil",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    }
+   ]
+  },
+  {
+   "id": "servis_motor",
+   "name": "Oli & aki mobil",
+   "proof": "praktik",
+   "profile": "tiered",
+   "profileLabel": "Bertingkat · 2 Level (Oli & Aki Mobil)",
+   "certCode": "OT",
+   "isOpen": false,
+   "isClinicOnly": false,
+   "checklist": [
+    "Ucapkan 3 kata di layar sambil wajah terlihat",
+    "Pegang alat Oli & aki mobil di dekat wajah, satu per satu"
+   ],
+   "tiers": [
+    {
+     "id": "servis_motor",
+     "level": 1,
+     "label": "Level 1 · Ganti Aki Mobil 12V",
+     "summary": "Penggantian aki mobil 12V di rumah (non-EV/Hybrid HV)",
+     "services": [
+      "otomotif_ganti_aki"
+     ],
+     "tools": [
+      "Kunci pas/ring 10–12 mm berisolasi",
+      "Multimeter / battery tester 12V",
+      "Memory saver / pelindung terminal & fender cover",
+      "Sarung tangan mekanik & kacamata pelindung"
+     ],
+     "requiresTier": null,
+     "needsFullSkck": false,
+     "needsAdminReview": false,
+     "licenseLabel": null,
+     "needsLicense": false,
+     "legalRef": "SOP keselamatan aki 12V & larangan sentuh baterai HV EV/Hybrid"
+    },
+    {
+     "id": "servis_motor_l2",
+     "level": 2,
+     "label": "Level 2 · Ganti Oli Mobil (Limbah B3)",
+     "summary": "Ganti oli mesin & filter oli mobil di rumah",
+     "services": [
+      "otomotif_oli_mobil"
+     ],
+     "tools": [
+      "Semua alat wajib Level 1",
+      "Wadah penampung & jerigen oli bekas tertutup berlabel Limbah B3",
+      "Kunci filter oli, dongkrak + jack stand & pengganjal roda",
+      "Corong bersih & alas pelindung lantai garasi"
+     ],
+     "requiresTier": "servis_motor",
+     "needsFullSkck": true,
+     "needsAdminReview": false,
+     "licenseLabel": null,
+     "needsLicense": false,
+     "legalRef": "PP No. 22 Tahun 2021 (Oli bekas = Limbah B3 kode B105d wajib ke pengelola berizin)"
+    }
+   ],
+   "proofs": [
+    {
+     "service": "otomotif_ganti_aki",
+     "category": "otomotif",
+     "requirement": "KEY_TOOLS",
+     "tool": "Multimeter / battery tester 12V",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    },
+    {
+     "service": "otomotif_oli_mobil",
+     "category": "otomotif",
+     "requirement": "KEY_TOOLS",
+     "tool": "Kunci filter oli",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    }
+   ]
+  },
+  {
+   "id": "masak_harian",
+   "name": "Masak & meal prep",
+   "proof": "praktik",
+   "profile": "standard",
+   "profileLabel": "Standar · 1 Level",
+   "certCode": "MK",
+   "isOpen": false,
+   "isClinicOnly": false,
+   "checklist": [
+    "Ucapkan 3 kata di layar sambil wajah terlihat"
+   ],
+   "tiers": [
+    {
+     "id": "masak_harian",
+     "level": 1,
+     "label": "Level 1 · Masak & meal prep",
+     "summary": "Masak harian keluarga & meal prep mingguan di rumah",
+     "services": [
+      "masak_harian",
+      "masak_meal_prep"
+     ],
+     "tools": [
+      "Pisau & talenan terpisah (bahan mentah vs matang)",
+      "Celemek bersih & penutup rambut",
+      "Wadah food-grade berlabel tanggal",
+      "P3K ringan (plester tahan air)"
+     ],
+     "requiresTier": null,
+     "needsFullSkck": false,
+     "needsAdminReview": false,
+     "licenseLabel": null,
+     "needsLicense": false,
+     "legalRef": "Standar higiene pangan & keselamatan kompor gas LPG"
+    }
+   ],
+   "proofs": [
+    {
+     "service": "masak_harian",
+     "category": "masak",
+     "requirement": "VIDEO_ONLY",
+     "tool": null,
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    },
+    {
+     "service": "masak_meal_prep",
+     "category": "masak",
+     "requirement": "VIDEO_ONLY",
+     "tool": null,
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    }
+   ]
+  },
+  {
+   "id": "pengasuh_lansia",
+   "name": "Babysitter & lansia",
+   "proof": "sertifikat",
+   "profile": "vulnerable_care",
+   "profileLabel": "Verifikasi Ketat · Sertifikat & SKCK",
+   "certCode": "PL",
+   "isOpen": false,
+   "isClinicOnly": false,
+   "checklist": [
+    "Ucapkan 3 kata di layar sambil wajah terlihat"
+   ],
+   "tiers": [
+    {
+     "id": "pengasuh_lansia",
+     "level": 1,
+     "label": "Level 1 · Babysitter & lansia",
+     "summary": "Babysitter bayi/anak, pendamping lansia & penunggu pasien",
+     "services": [
+      "pengasuhan_bayi",
+      "pengasuhan_anak",
+      "pengasuhan_lansia",
+      "pengasuhan_penunggu_rs"
+     ],
+     "tools": [
+      "SKCK aktif wajib & sertifikat pelatihan pengasuhan / LPK",
+      "Kartu identitas & kontak darurat pribadi",
+      "Buku/catatan harian jadwal makan, obat (sesuai resep) & tanda vital",
+      "Hand sanitizer & masker bersih"
+     ],
+     "requiresTier": null,
+     "needsFullSkck": true,
+     "needsAdminReview": true,
+     "licenseLabel": "SKCK aktif & sertifikat pelatihan pengasuh/caregiver (LPK/SKKNI)",
+     "needsLicense": true,
+     "legalRef": "SKKNI Caregiver & Perlindungan Anak (batas ketat non-medis + P3K darurat)"
+    }
+   ],
+   "proofs": [
+    {
+     "service": "pengasuhan_bayi",
+     "category": "pengasuhan",
+     "requirement": "DOCUMENT",
+     "tool": null,
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": true,
+     "isInterviewOnly": true,
+     "canAddByTool": false
+    },
+    {
+     "service": "pengasuhan_anak",
+     "category": "pengasuhan",
+     "requirement": "DOCUMENT",
+     "tool": null,
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": true,
+     "isInterviewOnly": true,
+     "canAddByTool": false
+    },
+    {
+     "service": "pengasuhan_lansia",
+     "category": "pengasuhan",
+     "requirement": "DOCUMENT",
+     "tool": null,
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": true,
+     "isInterviewOnly": true,
+     "canAddByTool": false
+    },
+    {
+     "service": "pengasuhan_penunggu_rs",
+     "category": "pengasuhan",
+     "requirement": "DOCUMENT",
+     "tool": null,
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": true,
+     "isInterviewOnly": true,
+     "canAddByTool": false
+    }
+   ]
+  },
+  {
+   "id": "grooming_hewan",
+   "name": "Grooming anabul",
+   "proof": "praktik",
+   "profile": "standard",
+   "profileLabel": "Standar · 1 Level",
+   "certCode": "GH",
+   "isOpen": false,
+   "isClinicOnly": false,
+   "checklist": [
+    "Ucapkan 3 kata di layar sambil wajah terlihat",
+    "Pegang alat Grooming anabul di dekat wajah, satu per satu"
+   ],
+   "tiers": [
+    {
+     "id": "grooming_hewan",
+     "level": 1,
+     "label": "Level 1 · Grooming anabul",
+     "summary": "Grooming kucing/anjing, mandi kutu/jamur & potong kuku anabul",
+     "services": [
+      "hewan_grooming_kucing",
+      "hewan_grooming_anjing",
+      "hewan_mandi_kutu_jamur",
+      "hewan_potong_kuku"
+     ],
+     "tools": [
+      "Sampo khusus hewan (pet-safe / hypoallergenic)",
+      "Gunting kuku hewan + bubuk penghenti darah (styptic)",
+      "Sisir / slicker brush & kapas pembersih telinga",
+      "Blower pengering rendah bising & handuk bersih"
+     ],
+     "requiresTier": null,
+     "needsFullSkck": false,
+     "needsAdminReview": false,
+     "licenseLabel": null,
+     "needsLicense": false,
+     "legalRef": "Standar fear-free handling & larangan obat penenang"
+    }
+   ],
+   "proofs": [
+    {
+     "service": "hewan_grooming_kucing",
+     "category": "hewan",
+     "requirement": "KEY_TOOLS",
+     "tool": "Blower pengering hewan",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    },
+    {
+     "service": "hewan_grooming_anjing",
+     "category": "hewan",
+     "requirement": "KEY_TOOLS",
+     "tool": "Blower pengering hewan",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    },
+    {
+     "service": "hewan_mandi_kutu_jamur",
+     "category": "hewan",
+     "requirement": "KEY_TOOLS",
+     "tool": "Sampo anti-kutu/jamur hewan",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    },
+    {
+     "service": "hewan_potong_kuku",
+     "category": "hewan",
+     "requirement": "KEY_TOOLS",
+     "tool": "Gunting kuku khusus hewan",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    }
+   ]
+  },
+  {
+   "id": "pet_sitting",
+   "name": "Pet sitting & dog walking",
+   "proof": "praktik",
+   "profile": "standard",
+   "profileLabel": "Standar · 1 Level",
+   "certCode": "PS",
+   "isOpen": false,
+   "isClinicOnly": false,
+   "checklist": [
+    "Ucapkan 3 kata di layar sambil wajah terlihat",
+    "Pegang alat Pet sitting & dog walking di dekat wajah, satu per satu"
+   ],
+   "tiers": [
+    {
+     "id": "pet_sitting",
+     "level": 1,
+     "label": "Level 1 · Pet sitting & dog walking",
+     "summary": "Pet sitting di rumah & dog walking harian",
+     "services": [
+      "hewan_jaga",
+      "hewan_jalan_anjing"
+     ],
+     "tools": [
+      "Tali tuntun / double-leash pengaman anti-lepas",
+      "Kantong pembuangan kotoran hewan",
+      "Wadah air minum lipat portabel",
+      "Sarung tangan / hand sanitizer"
+     ],
+     "requiresTier": null,
+     "needsFullSkck": false,
+     "needsAdminReview": false,
+     "licenseLabel": null,
+     "needsLicense": false,
+     "legalRef": "Protokol anti-kabur, laporan foto berkala & keselamatan hewan"
+    }
+   ],
+   "proofs": [
+    {
+     "service": "hewan_jaga",
+     "category": "hewan",
+     "requirement": "VIDEO_ONLY",
+     "tool": null,
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    },
+    {
+     "service": "hewan_jalan_anjing",
+     "category": "hewan",
+     "requirement": "KEY_TOOLS",
+     "tool": "Tali tuntun (leash)",
+     "needsVehicleDocs": false,
+     "needsPhoneInterview": false,
+     "isInterviewOnly": false,
+     "canAddByTool": false
+    }
+   ]
+  }
+ ]
+}

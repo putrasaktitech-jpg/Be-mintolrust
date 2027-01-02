@@ -103,6 +103,12 @@ pub async fn list_capable_partners(
                AND (cardinality(m.services) = 0 OR $2 = ANY(m.services))
                AND ($4::text IS NULL OR m.gender = $4)
                AND m.account_id IS DISTINCT FROM $5
+               AND (m.offer_pause_until IS NULL OR m.offer_pause_until <= NOW())
+               AND NOT EXISTS (
+                   SELECT 1 FROM partner.mitra_services s
+                   WHERE s.mitra_id = m.id AND s.service_code = $2
+                     AND (s.status = 'REMOVED' OR (s.status = 'PAUSED'
+                          AND (s.paused_until IS NULL OR s.paused_until > NOW()))))
          )
          SELECT id, district_code, quality_score, is_online, last_online_at, last_selfie_at,
                 ST_Y(fresh_location::geometry) AS lat, ST_X(fresh_location::geometry) AS lng,

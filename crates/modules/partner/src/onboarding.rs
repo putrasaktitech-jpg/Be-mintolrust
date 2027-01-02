@@ -15,6 +15,7 @@ use crate::{
     repo::{self, MitraRow},
     service::PartnerService,
     shift::MITRA_TERMS_VERSION,
+    skills::requires_original_skck,
     work::supported_bank,
 };
 
@@ -202,6 +203,9 @@ impl PartnerService {
             (None, None) => return Err(invalid("Ambil swafoto dulu.")),
         };
         let skck = next_skck(input, old.as_ref(), now);
+        if skck.is_receipt {
+            self.ensure_receipt_allowed(mitra.id).await?;
+        }
 
         let rejection = match nik {
             Some(nik) => {
@@ -352,6 +356,15 @@ impl PartnerService {
     }
 
     /// Mengganti resi dengan SKCK asli, kapan saja termasuk sesudah aktif.
+    async fn ensure_receipt_allowed(&self, mitra_id: Uuid) -> AppResult<()> {
+        if requires_original_skck(&self.pool, mitra_id).await? {
+            return Err(invalid(
+                "Keahlian yang kamu pilih mewajibkan SKCK asli yang masih berlaku (bukan resi pendaftaran).",
+            ));
+        }
+        Ok(())
+    }
+
     pub async fn save_skck(
         &self,
         account_id: Uuid,
@@ -360,6 +373,9 @@ impl PartnerService {
     ) -> AppResult<Registration> {
         require_consent(&self.pool, account_id, "SKCK").await?;
         let mitra = ensure_mitra(&self.pool, account_id).await?;
+        if is_receipt {
+            self.ensure_receipt_allowed(mitra.id).await?;
+        }
         let due_at = is_receipt.then(|| Utc::now() + Duration::days(SKCK_GRACE_DAYS));
         repo::update_latest_kyc_skck(&self.pool, mitra.id, &photo.r2_key, is_receipt, due_at)
             .await?;

@@ -9,6 +9,7 @@ use axum::{
 use chrono::{DateTime, Utc};
 use orders_dispatch::{
     partner_jobs::{self, AbsenceProof, Advance, NewExtra, NewPhoto},
+    partner_quality::refresh_quality,
     repo::{self, OrderRow},
 };
 use partner::shift;
@@ -64,6 +65,10 @@ pub async fn set_online(
     Mitra(account_id): Mitra,
     AppJson(body): AppJson<OnlineBody>,
 ) -> AppResult<Json<OnlineView>> {
+    if body.online {
+        let mitra = shift::require_mitra(state.pool(), account_id).await?;
+        refresh_quality(state.pool(), mitra.id).await?;
+    }
     let mitra = shift::set_shift(state.pool(), account_id, body.online, None).await?;
     Ok(Json(OnlineView {
         online: mitra.is_online,

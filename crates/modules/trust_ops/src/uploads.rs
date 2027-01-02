@@ -1,6 +1,7 @@
 //! Berkas yang diunggah lewat aplikasi: diperiksa isinya, disimpan ke R2, dan dibuka lagi hanya
 //! lewat tautan bertanda tangan.
 
+use adapters::ObjectStorage;
 use chrono::{DateTime, Duration, Utc};
 use shared::{AppError, AppResult};
 use sqlx::{FromRow, PgPool};
@@ -254,6 +255,23 @@ impl TrustOpsService {
         let data = self.storage.get(&media.r2_bucket, &media.r2_key).await?;
         Ok((media.content_type, data))
     }
+}
+
+/// Menghapus berkas dari penyimpanan beserta catatannya.
+pub async fn delete_upload(
+    pool: &PgPool,
+    storage: &dyn ObjectStorage,
+    media_id: Uuid,
+) -> AppResult<()> {
+    let Some(media) = repo::find_media_object(pool, media_id).await? else {
+        return Ok(());
+    };
+    storage.delete(&media.r2_bucket, &media.r2_key).await?;
+    sqlx::query("DELETE FROM trust_ops.media_objects WHERE id = $1")
+        .bind(media_id)
+        .execute(pool)
+        .await?;
+    Ok(())
 }
 
 /// Mengembalikan pesanan yang disebut saat izin diminta.

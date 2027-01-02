@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Sertifikat {{number}} · Mintol</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:0;background:#f5f6f8;color:#1c1f23}
+main{max-width:480px;margin:32px auto;padding:24px;background:#fff;border-radius:12px}
+h1{font-size:1.25rem;margin:0 0 4px}
+.status{color:{{color}};font-weight:600}
+dt{color:#5c6470;font-size:.875rem;margin-top:12px}dd{margin:0}
+small{display:block;margin-top:24px;color:#5c6470}
+</style>
+</head>
+<body>
+<main>
+<h1>{{title}}</h1>
+<p class="status">{{status}}</p>
+<dl>
+<dt>Nama partner</dt><dd>{{name}}</dd>
+<dt>Nomor sertifikat</dt><dd>{{number}}</dd>
+<dt>Wilayah</dt><dd>{{area}}</dd>
+<dt>Berlaku sampai</dt><dd>{{expires}}</dd>
+</dl>
+<small>{{disclaimer}}</small>
+</main>
+</body>
+</html>

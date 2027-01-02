@@ -8,7 +8,10 @@ use shared::{AppError, AppResult};
 use sqlx::{FromRow, PgPool};
 use uuid::Uuid;
 
-use crate::repo::{self, BankAccountRow, MitraRow};
+use crate::{
+    repo::{self, BankAccountRow, MitraRow},
+    service_quality::standings,
+};
 
 const MAX_OFF_DAYS: i64 = 60;
 const BIO_MAX: usize = 160;
@@ -37,20 +40,17 @@ pub async fn allowed_services(
     mitra: &MitraRow,
     offered: &[String],
 ) -> AppResult<Vec<String>> {
-    if mitra.services.is_empty() {
-        return Ok(offered.to_vec());
-    }
-    let proven: Vec<String> = sqlx::query_scalar(
-        "SELECT service_code FROM partner.mitra_services
-         WHERE mitra_id = $1 AND status IN ('ACTIVE', 'PAUSED')",
-    )
-    .bind(mitra.id)
-    .fetch_all(pool)
-    .await?;
-    let allowed: BTreeSet<&String> = mitra.services.iter().chain(&proven).collect();
+    let known = standings(pool, mitra.id).await?;
+    let status_of = |code: &String| {
+        let found = known.iter().find(|s| s.service_code == *code);
+        found.map(|s| s.status.as_str())
+    };
     Ok(offered
         .iter()
-        .filter(|code| allowed.contains(code))
+        .filter(|code| match status_of(code) {
+            Some(status) => status != "REMOVED",
+            None => mitra.services.is_empty() || mitra.services.contains(code),
+        })
         .cloned()
         .collect())
 }

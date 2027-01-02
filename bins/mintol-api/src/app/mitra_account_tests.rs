@@ -1,20 +1,22 @@
 use axum::http::{Method, StatusCode};
 use identity::legal::LEGAL_VERSION;
+use partner::{skill_catalog::find_skill, skill_reviews::VideoDecision};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
 use super::{
     mitra_job_tests::{sql, take_photo},
     mitra_money_tests::{PIN, paid_job, partner_with_bank},
+    mitra_skill_tests::record,
     order_tests::{PNG, open_partner},
     tests::{Phone, Session},
 };
 
 const DISTRICT: &str = "11.01.01";
 
-struct App<'a> {
-    phone: &'a Phone,
-    session: Session,
+pub(super) struct App<'a> {
+    pub phone: &'a Phone,
+    pub session: Session,
 }
 
 impl App<'_> {
@@ -23,26 +25,26 @@ impl App<'_> {
         self.phone.call(method, path, access, body).await
     }
 
-    async fn get(&self, path: &str) -> Value {
+    pub async fn get(&self, path: &str) -> Value {
         let (status, body) = self.send(Method::GET, path, Value::Null).await;
         assert_eq!(status, StatusCode::OK, "{path}: {body}");
         body
     }
 
-    async fn ok(&self, method: Method, path: &str, body: Value) -> Value {
+    pub async fn ok(&self, method: Method, path: &str, body: Value) -> Value {
         let (status, body) = self.send(method, path, body).await;
         assert!(status.is_success(), "{path}: {status} {body}");
         body
     }
 
-    async fn refused(&self, method: Method, path: &str, body: Value, words: &str) {
+    pub async fn refused(&self, method: Method, path: &str, body: Value, words: &str) {
         let (status, body) = self.send(method, path, body).await;
         assert!(status.is_client_error(), "{path}: {status} {body}");
         let message = body["message"].as_str().unwrap();
         assert!(message.contains(words), "{message}");
     }
 
-    async fn upload(&self, purpose: &str) -> String {
+    pub async fn upload(&self, purpose: &str) -> String {
         let path = format!("/uploads?purpose={purpose}");
         let access = Some(self.session.access.as_str());
         let (status, saved) = self
@@ -54,7 +56,7 @@ impl App<'_> {
         saved["id"].as_str().unwrap().to_owned()
     }
 
-    async fn mitra_id(&self) -> Uuid {
+    pub async fn mitra_id(&self) -> Uuid {
         sqlx::query_scalar("SELECT id FROM partner.mitras WHERE account_id = $1")
             .bind(self.session.account_id)
             .fetch_one(&self.phone.pool)
@@ -173,6 +175,42 @@ async fn new_partner_registers_and_waits_for_review() {
     stolen["ktpUploadId"] = view["ktpPhoto"]["id"].clone();
     copy.refused(Method::POST, path, stolen, "tidak ditemukan")
         .await;
+}
+
+#[tokio::test]
+#[ignore = "Memerlukan PostgreSQL dan Redis Docker lokal aktif"]
+async fn passing_the_video_sends_the_saved_files_to_review() {
+    let phone = Phone::new().await;
+    let app = App {
+        session: phone.login("mitra").await,
+        phone: &phone,
+    };
+    let agree = json!({ "kinds": ["IDENTITY", "SKCK"], "version": LEGAL_VERSION });
+    app.ok(Method::POST, "/consents", agree).await;
+    let mut body = registration(&random_nik("050895"));
+    body["ktpUploadId"] = json!(app.upload("KTP").await);
+    body["selfieUploadId"] = json!(take_photo(&phone, &app.session.access, "SELFIE").await);
+    let path = "/mitra/registration";
+    let saved = app.ok(Method::POST, path, body).await;
+    assert_eq!(saved["status"], "REGISTERING");
+
+    let agreed = json!({ "pledgeAccepted": true });
+    let video = record(&app, "cuci_mobil_motor", agreed).await;
+    let (menu, _) = find_skill("cuci_mobil_motor").unwrap();
+    let services: Vec<String> = menu.services().into_iter().map(str::to_owned).collect();
+    phone
+        .api
+        .partner
+        .decide_video(
+            Uuid::new_v4(),
+            video,
+            VideoDecision::Approve,
+            &services,
+            "Alat lengkap",
+        )
+        .await
+        .unwrap();
+    assert_eq!(app.get(path).await["status"], "PENDING_SKCK");
 }
 
 #[tokio::test]
