@@ -7,6 +7,8 @@ use axum::{
 };
 use chrono::{DateTime, Utc};
 use identity::{AuthUser, extract_client_ip, legal};
+use ledger_payments::account::{ensure_partner_paid_out, forget_partner_bank};
+use orders_dispatch::retention::{clear_customer_orders, ensure_partner_may_leave};
 use partner::MitraRow;
 use serde::{Deserialize, Serialize};
 use shared::{AppError, AppResult};
@@ -196,24 +198,32 @@ pub async fn rename(
 pub async fn delete_account(State(state): State<AppApi>, user: AuthUser) -> AppResult<StatusCode> {
     let pool = state.pool();
     let account_id = user.account_id;
-    // Foto KTP mitra belum bisa dihapus dari penyimpanan oleh server ini, jadi jangan mengaku sudah.
-    if partner::find_mitra_by_account_id(pool, account_id)
-        .await?
-        .is_some()
-    {
-        return Err(AppError::Conflict(
-            "Akun ini juga terdaftar sebagai partner. Hubungi Bantuan supaya data e-KTP dan upahmu ikut dibereskan."
-                .to_owned(),
-        ));
+    let mitra = partner::find_mitra_by_account_id(pool, account_id).await?;
+    if let Some(mitra) = &mitra {
+        ensure_partner_may_leave(pool, mitra.id).await?;
+        ensure_partner_paid_out(&state.ledger, mitra.id).await?;
     }
     if orders_dispatch::has_running_order(pool, account_id).await? {
         return Err(AppError::Conflict(
-            "Masih ada pesanan aktif. Selesaikan atau batalkan dulu.".to_owned(),
+            "Masih ada pesanan aktif. Selesaikan atau batalkan dulu, lalu hapus akun.".to_owned(),
         ));
     }
     let order_ids = orders_dispatch::list_customer_order_ids(pool, account_id).await?;
     ledger_payments::ensure_no_money_left(pool, account_id, &order_ids).await?;
 
+    // Akunnya dihapus paling akhir: bila satu langkah gagal, pengguna masih bisa mengulang.
+    let evidence = match &mitra {
+        Some(mitra) => partner::retention::list_pledge_videos(pool, mitra.id).await?,
+        None => Vec::new(),
+    };
+    trust_ops::retention::remove_account_data(pool, account_id, &evidence).await?;
+    realtime_comms::retention::remove_account_data(pool, account_id, &order_ids).await?;
+    clear_customer_orders(pool, account_id).await?;
+    partner::favorites::forget_customer(pool, account_id).await?;
+    if let Some(mitra) = &mitra {
+        forget_partner_bank(pool, mitra.id).await?;
+        partner::retention::close_mitra(pool, mitra.id).await?;
+    }
     state.identity.delete_me_anonymize(account_id).await?;
     Ok(StatusCode::NO_CONTENT)
 }

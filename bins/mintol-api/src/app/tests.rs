@@ -507,31 +507,6 @@ async fn account_with_running_order_cannot_be_deleted() {
     assert_eq!(left, 0);
 }
 
-/// Foto KTP belum bisa dihapus otomatis, jadi server tidak boleh mengaku akun mitra sudah terhapus.
-#[tokio::test]
-#[ignore = "Memerlukan PostgreSQL dan Redis Docker lokal aktif"]
-async fn mitra_account_is_not_silently_half_deleted() {
-    let phone = Phone::new().await;
-    let session = phone.login("mitra").await;
-    let access = Some(session.access.as_str());
-    sqlx::query(
-        "INSERT INTO partner.mitras (phone_e164, account_id, name, status)
-         VALUES ($1, $2, 'Budi', 'ACTIVE')",
-    )
-    .bind(phone.number.replacen('0', "+62", 1))
-    .bind(session.account_id)
-    .execute(&phone.pool)
-    .await
-    .unwrap();
-    let (_, me) = phone.call(Method::GET, "/me", access, Value::Null).await;
-    assert_eq!(
-        (&me["name"], &me["mitraStatus"]),
-        (&json!("Budi"), &json!("ACTIVE"))
-    );
-    let (status, _) = phone.call(Method::DELETE, "/me", access, Value::Null).await;
-    assert_eq!(status, StatusCode::CONFLICT);
-}
-
 #[tokio::test]
 #[ignore = "Memerlukan PostgreSQL dan Redis Docker lokal aktif"]
 async fn public_data_is_served_without_login_and_unknown_paths_explain_themselves() {

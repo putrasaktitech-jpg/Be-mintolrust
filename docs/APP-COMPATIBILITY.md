@@ -41,12 +41,12 @@ Yang ditolak dengan pesan jelas karena fiturnya belum ada: poin, pesan bareng, d
 
 ## Belum dibuat, urut dari yang menghalangi pesanan
 
-1. **Mitra:** hapus akun sendiri beserta foto KTP. Sekarang diarahkan ke Bantuan.
-2. **Pertumbuhan:** Plus, poin dan rujukan, promo, langganan rutin, grup keluarga,
+1. **Pertumbuhan:** Plus, poin dan rujukan, promo, langganan rutin, grup keluarga,
    barang di rumah, lanjutan diagnosis.
 
-Aplikasi juga membuka halaman `/legal/privasi`, `/legal/ketentuan`, dan `/legal/mitra` dari server
-yang sama; halaman itu belum ada di sini.
+Halaman `/legal/privasi`, `/legal/ketentuan`, `/legal/mitra`, dan `/legal/hapus-akun` dilayani server
+ini. Isinya disesuaikan dengan yang benar-benar dilakukan di sini (tanpa Saldo Mintol dan kartu), jadi
+berbeda dari `krayo-api`. Belum diperiksa ahli hukum.
 
 Kartu, transfer, QRIS, dan isi saldo di bawah `/app/customer/doku-wallet` adalah simulasi lama dan
 tidak perlu dipindahkan: Embedded Wallet DOKU tidak dipakai lewat jalur itu.

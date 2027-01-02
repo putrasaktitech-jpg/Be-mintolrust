@@ -10,15 +10,19 @@ use adapters::{
 use identity::purge_expired_otps_and_sessions;
 use ledger_payments::{LedgerService, WalletService, wallet::return_wallet_orders_to_checkout};
 use orders_dispatch::{
-    damage::sweep_damage, set_order_photo_ai_verdict, sweep_searching_orders,
-    warranty::sweep_claims, watch::sweep_running_orders,
+    damage::sweep_damage, retention::clear_old_orders, set_order_photo_ai_verdict,
+    sweep_searching_orders, warranty::sweep_claims, watch::sweep_running_orders,
 };
-use partner::skills::{list_expired_videos, mark_video_purged};
-use realtime_comms::{RealtimeHub, RealtimeService};
+use partner::{
+    retention::{clear_idle_locations, take_expired_documents},
+    skills::{list_expired_videos, mark_video_purged},
+};
+use realtime_comms::{RealtimeHub, RealtimeService, retention::purge_old_chats};
 use shared::{AppConfig, AppError, AppResult, init_tracing, shutdown_signal};
 use sqlx::{PgPool, migrate::Migrator, postgres::PgPoolOptions};
 use trust_ops::{
     WorkerDeps, delete_upload, process_next_outbox_event, requeue_stuck_outbox_events,
+    retention::{purge_old_diagnoses, purge_removed_uploads, remove_uploads},
 };
 
 const RECONCILE_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
@@ -95,6 +99,26 @@ async fn run_reconciliation(ledger: &LedgerService) {
         }
         Err(err) => tracing::error!(error = %err, "rekonsiliasi harian gagal dijalankan"),
     }
+}
+
+/// Masa simpan yang dijanjikan di Kebijakan Privasi.
+async fn purge_old_personal_data(pool: &PgPool, storage: &dyn ObjectStorage) -> AppResult<()> {
+    let chats = purge_old_chats(pool).await?;
+    let diagnoses = purge_old_diagnoses(pool).await?;
+    let orders = clear_old_orders(pool).await?;
+    clear_idle_locations(pool).await?;
+    remove_uploads(pool, &take_expired_documents(pool).await?).await?;
+    let files = purge_removed_uploads(pool, storage).await?;
+    if chats + diagnoses + orders + files > 0 {
+        tracing::info!(
+            chats,
+            diagnoses,
+            orders,
+            files,
+            "data yang masa simpannya habis dihapus"
+        );
+    }
+    Ok(())
 }
 
 /// Video keahlian tanpa pernyataan sah dihapus setelah masa simpannya.
@@ -231,6 +255,10 @@ async fn main() -> Result<(), AppError> {
 
             if let Err(err) = purge_expired_otps_and_sessions(&sweeper_pool).await {
                 tracing::warn!(error = %err, "cron retensi UU PDP gagal");
+            }
+            if let Err(err) = purge_old_personal_data(&sweeper_pool, sweeper_storage.as_ref()).await
+            {
+                tracing::warn!(error = %err, "penghapusan data lama gagal");
             }
             if let Err(err) = purge_expired_videos(&sweeper_pool, sweeper_storage.as_ref()).await {
                 tracing::warn!(error = %err, "penghapusan video kedaluwarsa gagal");

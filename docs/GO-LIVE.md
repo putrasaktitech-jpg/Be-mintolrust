@@ -66,6 +66,8 @@ Mematikannya lagi mengembalikan order yang berjalan ke QRIS/VA. Pastikan dulu ti
 | `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Foto dan dokumen |
 | `API_CO_ID_KEY` | e-KYC mitra |
 | `GMAPS_API_KEY` | Peta dan alamat |
+| `LEGAL_ENTITY`, `LEGAL_ADDRESS`, `LEGAL_CONTACT` | Nama badan usaha, alamat kantor, dan kontak di dokumen hukum dan kwitansi |
+| `LEGAL_DPO_EMAIL` | Email pelindungan data; opsional, bawaan `LEGAL_CONTACT` |
 | `SUPERADMIN_PHONE` | Nomor pemilik; otomatis menjadi SUPERADMIN |
 
 `DEMO_LOGIN_PHONES` wajib kosong. Opsional: `CITCALL_API_KEY` (cadangan OTP), `GEMINI_API_KEY`,

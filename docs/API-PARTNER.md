@@ -73,7 +73,7 @@ Meja kerja admin (`SUPERADMIN`/`OPS_MITRA`), semuanya tercatat di audit:
 
 - Syarat tiap jasa ada di `crates/modules/partner/data/skills.json`, sama dengan `krayo-api`. Ubah di
   kedua tempat.
-- Video tanpa pernyataan sah dihapus worker setelah `VIDEO_RETENTION_DAYS` (bawaan 90 hari).
+- Video tanpa pernyataan sah dihapus worker setelah `VIDEO_RETENTION_DAYS` (bawaan 90 hari). Video pernyataan disimpan sampai 365 hari setelah akun mitra ditutup.
 - **Skor mutu** dihitung ulang dari 30 pekerjaan terakhir dalam 60 hari. Di bawah 60, mitra mengulang
   materi singkat sebelum bisa online.
 - **Sanksi jasa** naik satu tingkat setiap ada masalah baru: peringatan, video ulang, jeda 72 jam,

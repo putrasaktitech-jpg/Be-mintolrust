@@ -9,6 +9,7 @@ pub mod onboarding;
 pub mod pool;
 pub mod posts;
 pub mod repo;
+pub mod retention;
 mod review_routes;
 pub mod routes;
 pub mod service;

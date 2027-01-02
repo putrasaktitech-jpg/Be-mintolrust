@@ -263,10 +263,15 @@ pub async fn delete_upload(
     storage: &dyn ObjectStorage,
     media_id: Uuid,
 ) -> AppResult<()> {
-    let Some(media) = repo::find_media_object(pool, media_id).await? else {
+    let place: Option<(String, String)> =
+        sqlx::query_as("SELECT r2_bucket, r2_key FROM trust_ops.media_objects WHERE id = $1")
+            .bind(media_id)
+            .fetch_optional(pool)
+            .await?;
+    let Some((bucket, key)) = place else {
         return Ok(());
     };
-    storage.delete(&media.r2_bucket, &media.r2_key).await?;
+    storage.delete(&bucket, &key).await?;
     sqlx::query("DELETE FROM trust_ops.media_objects WHERE id = $1")
         .bind(media_id)
         .execute(pool)

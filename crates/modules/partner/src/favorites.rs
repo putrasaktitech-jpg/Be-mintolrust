@@ -67,3 +67,12 @@ pub async fn remove_favorite(pool: &PgPool, account_id: Uuid, mitra_id: Uuid) ->
         .await?;
     Ok(())
 }
+
+/// Dipanggil saat pelanggan menghapus akunnya.
+pub async fn forget_customer(pool: &PgPool, account_id: Uuid) -> AppResult<()> {
+    sqlx::query("DELETE FROM partner.customer_favorites WHERE account_id = $1")
+        .bind(account_id)
+        .execute(pool)
+        .await?;
+    Ok(())
+}

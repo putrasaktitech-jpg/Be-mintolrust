@@ -32,6 +32,7 @@ Seluruh tabel PostgreSQL 16 + PostGIS di `migrations/` dipisahkan ke dalam **7 s
 | `0020_partner_skills.sql` | `partner` | Tabel `skill_videos` dan `offer_penalties`; izin di `mitra_qualifications`; tingkat sanksi di `mitra_services`; jeda tawaran di `mitras`. |
 | `0021_aftercare.sql` | `orders_dispatch`, `partner`, `trust_ops`, `ledger_payments` | Foto klaim garansi; `damage_reports` pindah ke `orders_dispatch` dengan tanggapan dan keputusannya; laporan identitas di `orders` dan `offer_penalties`; pembekuan pencairan di `mitras`; `audience` dan `resolved_at` tiket bantuan; `refunds.damage_report_id`. |
 | `0022_order_watch.sql` | `orders_dispatch` | Penanda pengingat bayar dan kunjungan, pesanan macet, tagihan menunggak, jumlah ganti mitra otomatis, dan kapan uang DOKU Wallet tertahan. |
+| `0023_retention.sql` | `trust_ops`, `partner` | Status berkas `DELETING` (menunggu dihapus dari penyimpanan) dan `mitras.closed_at`. |
 
 ---
 

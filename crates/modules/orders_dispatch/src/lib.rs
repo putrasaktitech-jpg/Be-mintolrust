@@ -16,6 +16,7 @@ pub mod partner_stats;
 pub mod placement;
 pub mod pool;
 pub mod repo;
+pub mod retention;
 pub mod routes;
 pub mod schedule;
 pub mod service;

@@ -6,6 +6,7 @@ pub mod hub;
 pub mod inbox;
 pub mod order_events;
 pub mod repo;
+pub mod retention;
 pub mod routes;
 pub mod service;
 

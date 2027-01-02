@@ -15,3 +15,4 @@ Binary `mintol-worker` dan layanan AI `trust_ops` menangani eksekusi tugas latar
 3. **Sweeper & Retensi UU PDP (`mintol-worker` cron setiap 60 detik)**:
    - `expire_stale_searching_orders`: mengubah order `SEARCHING` yang melewati `search_expires_at` menjadi `EXPIRED` beserta penawaran `PENDING`-nya.
    - `purge_expired_otps_and_sessions`: menghapus tantangan OTP > 7 hari dan refresh token dicabut/kedaluwarsa > 30 hari.
+   - `purge_old_personal_data`: chat 183 hari, percakapan diagnosa 90 hari, nama dan alamat pada pesanan 365 hari setelah selesai, posisi mitra yang offline, foto SKCK 7 hari setelah disetujui, dan berkas pendaftaran 30 hari setelah ditolak. Angkanya sama dengan Kebijakan Privasi; ubah keduanya bersamaan.

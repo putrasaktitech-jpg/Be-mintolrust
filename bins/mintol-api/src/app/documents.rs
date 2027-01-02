@@ -23,6 +23,7 @@ use uuid::Uuid;
 
 use super::{
     AppApi, AppQuery, Customer,
+    legal::Company,
     order_view::{OrderBook, fresh_position, service_fee},
     payment::method_name,
     uploads::Signature,
@@ -203,22 +204,11 @@ fn receipt_html(book: &OrderBook, details: &OrderDetails, paid_with: &str) -> Ap
         ),
         None => String::new(),
     };
-    let read = |key: &str, default: &str| {
-        std::env::var(key)
-            .ok()
-            .filter(|v| !v.trim().is_empty())
-            .unwrap_or_else(|| default.to_owned())
-    };
+    let company = Company::from_env();
     Ok(include_str!("receipt.html")
         .replace("{{code}}", &escape(&order.code))
-        .replace(
-            "{{entity}}",
-            &escape(&read("LEGAL_ENTITY", "PT. Putra Sakti Ambunu")),
-        )
-        .replace(
-            "{{contact}}",
-            &escape(&read("LEGAL_CONTACT", "support@criova.id")),
-        )
+        .replace("{{entity}}", &escape(&company.entity))
+        .replace("{{contact}}", &escape(&company.contact))
         .replace("{{warranty}}", &warranty)
         .replace("{{meta}}", &meta)
         .replace("{{lines}}", &lines))

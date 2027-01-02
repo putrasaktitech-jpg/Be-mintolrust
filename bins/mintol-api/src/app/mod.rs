@@ -11,6 +11,7 @@ mod chat;
 mod config;
 mod documents;
 mod home;
+mod legal;
 mod maps;
 mod mitra_account;
 #[cfg(test)]
@@ -34,6 +35,8 @@ mod orders;
 mod payment;
 mod profiles;
 mod public;
+#[cfg(test)]
+mod retention_tests;
 mod support;
 #[cfg(test)]
 mod tests;
@@ -237,6 +240,7 @@ pub fn link_router(state: AppApi) -> Router {
         .route("/files/{id}", get(uploads::file))
         .route("/receipts/{id}", get(documents::receipt_page))
         .route("/kunjungan/{id}", get(documents::visit_page))
+        .route("/legal/{document}", get(legal::page))
         .route("/sertifikat/{number}", get(mitra_skills::certificate_page))
         .with_state(state)
 }

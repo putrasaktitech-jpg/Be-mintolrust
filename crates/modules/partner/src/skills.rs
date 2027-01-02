@@ -805,13 +805,17 @@ pub async fn video_result(
 /// Video yang masa simpannya habis. Yang berisi pernyataan sah disimpan sebagai bukti.
 pub async fn list_expired_videos(pool: &PgPool, limit: i64) -> AppResult<Vec<(Uuid, Uuid)>> {
     let rows = sqlx::query_as(
-        "SELECT id, media_id FROM partner.skill_videos
-         WHERE media_id IS NOT NULL AND purged_at IS NULL AND pledge_confirmed_at IS NULL
-           AND status <> 'NEEDS_REVIEW' AND submitted_at < NOW() - make_interval(days => $1)
-         ORDER BY submitted_at LIMIT $2",
+        "SELECT v.id, v.media_id
+         FROM partner.skill_videos v JOIN partner.mitras m ON m.id = v.mitra_id
+         WHERE v.media_id IS NOT NULL AND v.purged_at IS NULL
+           AND ((v.pledge_confirmed_at IS NULL AND v.status <> 'NEEDS_REVIEW'
+                 AND v.submitted_at < NOW() - make_interval(days => $1))
+                OR m.closed_at < NOW() - make_interval(days => $3))
+         ORDER BY v.submitted_at LIMIT $2",
     )
     .bind(video_kept_days() as i32)
     .bind(limit)
+    .bind(PLEDGE_KEPT_DAYS as i32)
     .fetch_all(pool)
     .await?;
     Ok(rows)

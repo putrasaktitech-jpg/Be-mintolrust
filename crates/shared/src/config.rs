@@ -232,6 +232,9 @@ fn missing_production_vars(otp_sender: &str) -> Vec<String> {
         "WA_PHONE_NUMBER_ID",
         "WA_CLOUD_TOKEN",
         "SUPERADMIN_PHONE",
+        "LEGAL_ENTITY",
+        "LEGAL_ADDRESS",
+        "LEGAL_CONTACT",
     ]
     .into_iter()
     .filter(|key| non_empty_env(key).is_none())

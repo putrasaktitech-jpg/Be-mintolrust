@@ -55,7 +55,7 @@ pub async fn find_media_object(pool: &PgPool, media_id: Uuid) -> AppResult<Optio
         "SELECT id, owner_account_id, purpose, r2_bucket, r2_key, content_type, size_bytes, status,
                 live_capture, capture_order_id
          FROM trust_ops.media_objects
-         WHERE id = $1",
+         WHERE id = $1 AND status <> 'DELETING'",
     )
     .bind(media_id)
     .fetch_optional(pool)

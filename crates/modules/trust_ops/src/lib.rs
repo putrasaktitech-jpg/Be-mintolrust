@@ -3,6 +3,7 @@
 
 pub mod outbox;
 pub mod repo;
+pub mod retention;
 pub mod routes;
 pub mod service;
 pub mod support;
