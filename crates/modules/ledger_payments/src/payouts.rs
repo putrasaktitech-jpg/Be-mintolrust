@@ -5,10 +5,11 @@ use adapters::{
     BankAccountInput, DisbursementInput, DisbursementOutcome, DisbursementStatusInput,
     holder_names_match, normalize_bank_code,
 };
-use chrono::{FixedOffset, NaiveDate, Utc};
+use chrono::{DateTime, FixedOffset, NaiveDate, Utc};
+use orders_dispatch::partner_stats::{week_progress, week_start};
 use partner::{VerifiedPayoutBankDto, get_verified_payout_bank, record_payout_bank_verdict};
 use serde::Deserialize;
-use shared::{AppError, AppResult};
+use shared::{AppError, AppResult, rupiah};
 use trust_ops::{insert_admin_audit_log_tx, insert_outbox_event_tx};
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -21,6 +22,16 @@ use crate::{
         to_payout_item_dto,
     },
 };
+
+/// Biaya tarik saldo yang dibayar mitra, sama dengan krayo-api.
+pub const PARTNER_PAYOUT_FEE_RP: i64 = 2_500;
+
+#[derive(Debug, Clone, Copy)]
+pub struct PartnerBalance {
+    pub available_rp: i64,
+    pub pending_rp: i64,
+    pub paid_out_rp: i64,
+}
 
 #[derive(Debug, Clone, Deserialize, ToSchema)]
 pub struct ResolvePayoutItemRequest {
@@ -145,15 +156,134 @@ impl LedgerService {
             if item.status != "PENDING" {
                 continue;
             }
-            // Masalah pada satu mitra tidak boleh menghentikan pencairan mitra lain.
-            if let Err(err) = self.send_payout_item(&item).await {
-                tracing::error!(error = %err, item_id = %item.id, "item pencairan belum selesai");
-                repo::note_payout_item(&self.pool, item.id, "Kendala sementara, perlu dicek ulang")
-                    .await?;
-            }
+            self.try_send(&item).await?;
         }
-        repo::refresh_batch_status(&self.pool, batch_id).await?;
         self.get_payout_batch(batch_id).await
+    }
+
+    /// Masalah pada satu mitra tidak boleh menghentikan pencairan mitra lain.
+    async fn try_send(&self, item: &PayoutItemRow) -> AppResult<()> {
+        if let Err(err) = self.send_payout_item(item).await {
+            tracing::error!(error = %err, item_id = %item.id, "item pencairan belum selesai");
+            repo::note_payout_item(&self.pool, item.id, "Kendala sementara, perlu dicek ulang")
+                .await?;
+        }
+        repo::refresh_batch_status(&self.pool, item.batch_id).await?;
+        Ok(())
+    }
+
+    #[must_use]
+    pub fn payout_enabled(&self) -> bool {
+        self.payment.payout_enabled()
+    }
+
+    /// Jatah bebas biaya tarik pekan ini yang sudah terpakai.
+    pub async fn used_free_payouts(&self, mitra_id: Uuid, now: DateTime<Utc>) -> AppResult<i64> {
+        repo::count_quest_payouts(&self.pool, mitra_id, week_start(now)).await
+    }
+
+    /// Saldo yang bisa ditarik, yang sedang diproses, dan yang sudah ditransfer.
+    pub async fn partner_balance(&self, mitra_id: Uuid) -> AppResult<PartnerBalance> {
+        let ledger =
+            repo::get_mitra_wallet_balance(&self.pool, &mitra_payable_code(mitra_id)).await?;
+        let pending_rp = repo::sum_active_payouts(&self.pool, mitra_id).await?;
+        Ok(PartnerBalance {
+            available_rp: (ledger.available_balance_rp - pending_rp).max(0),
+            pending_rp,
+            paid_out_rp: repo::sum_settled_payouts(&self.pool, mitra_id).await?,
+        })
+    }
+
+    pub async fn list_partner_payouts(&self, mitra_id: Uuid) -> AppResult<Vec<PayoutItemRow>> {
+        repo::list_mitra_payout_items(&self.pool, mitra_id).await
+    }
+
+    /// Mitra menarik saldonya sendiri; uangnya langsung dikirim lewat Kirim DOKU.
+    pub async fn request_payout(
+        &self,
+        mitra_id: Uuid,
+        amount_rp: i64,
+        now: DateTime<Utc>,
+    ) -> AppResult<PayoutItemRow> {
+        self.ensure_payout_enabled()?;
+        if amount_rp < DEFAULT_MIN_PAYOUT_RP {
+            return Err(AppError::Validation(format!(
+                "Tarik saldo minimal {}.",
+                rupiah(DEFAULT_MIN_PAYOUT_RP)
+            )));
+        }
+        let bank = get_verified_payout_bank(&self.pool, mitra_id).await?;
+        if normalize_bank_code(&bank.bank_code).is_none() {
+            return Err(AppError::Conflict(
+                "Tarik saldo belum bisa ke tujuan ini. Ganti ke rekening bank, ya.".to_owned(),
+            ));
+        }
+        let progress = week_progress(&self.pool, mitra_id, now).await?;
+
+        let mut tx = self.pool.begin().await?;
+        // Kunci yang sama dengan pencairan pekanan, jadi saldo tidak bisa dipakai dua kali.
+        repo::advisory_lock_tx(&mut tx, "payout-batch").await?;
+        let balance = self.partner_balance(mitra_id).await?;
+        if balance.pending_rp > 0 {
+            return Err(AppError::Conflict(
+                "Masih ada tarik saldo yang sedang diproses.".to_owned(),
+            ));
+        }
+        if amount_rp > balance.available_rp {
+            return Err(AppError::Validation(format!(
+                "Saldo tersedia {}.",
+                rupiah(balance.available_rp)
+            )));
+        }
+        let used = self.used_free_payouts(mitra_id, now).await?;
+        let is_free = progress.free_payouts_remaining(used) > 0;
+        let item = repo::insert_requested_payout_tx(
+            &mut tx,
+            today_wib(),
+            &NewPayoutItem {
+                mitra_id,
+                amount_rp,
+                bank_code: bank.bank_code,
+                account_number_masked: bank.account_number_masked,
+            },
+            if is_free { 0 } else { PARTNER_PAYOUT_FEE_RP },
+            is_free,
+        )
+        .await?;
+        tx.commit().await?;
+
+        self.try_send(&item).await?;
+        self.require_payout_of(mitra_id, item.id).await
+    }
+
+    /// Hanya selama uangnya belum diserahkan ke DOKU.
+    pub async fn cancel_payout(&self, mitra_id: Uuid, item_id: Uuid) -> AppResult<PayoutItemRow> {
+        let item = self.require_payout_of(mitra_id, item_id).await?;
+        let mut tx = self.pool.begin().await?;
+        let cancelled = repo::mark_payout_item_failed_tx(
+            &mut tx,
+            item.id,
+            "PENDING",
+            "Dibatalkan oleh partner",
+        )
+        .await?;
+        tx.commit().await?;
+        if !cancelled {
+            return Err(AppError::Conflict(if item.status == "SENT" {
+                "Uangnya sedang dikirim ke rekeningmu, jadi tidak bisa dibatalkan lagi.".to_owned()
+            } else {
+                "Penarikan ini sudah selesai diproses.".to_owned()
+            }));
+        }
+        repo::refresh_batch_status(&self.pool, item.batch_id).await?;
+        self.require_payout_of(mitra_id, item_id).await
+    }
+
+    async fn require_payout_of(&self, mitra_id: Uuid, item_id: Uuid) -> AppResult<PayoutItemRow> {
+        repo::find_payout_item(&self.pool, item_id)
+            .await?
+            .filter(|item| item.mitra_id == mitra_id)
+            .ok_or_else(|| AppError::NotFound("Penarikan tidak ditemukan.".to_owned()))
     }
 
     async fn send_payout_item(&self, item: &PayoutItemRow) -> AppResult<()> {
@@ -183,7 +313,7 @@ impl LedgerService {
                 bank_code: bank_code.to_owned(),
                 account_number: bank.account_number.clone(),
                 holder_name: bank.holder_name.clone(),
-                amount_rp: item.amount_rp,
+                amount_rp: item.net_rp(),
             })
             .await?;
         let name_matches = holder_names_match(&bank.holder_name, &inquiry.holder_name);
@@ -236,7 +366,7 @@ impl LedgerService {
                 account_number: bank.account_number,
                 holder_name: bank.holder_name,
                 beneficiary_phone: bank.phone_e164,
-                amount_rp: item.amount_rp,
+                amount_rp: item.net_rp(),
                 session_id,
             })
             .await
@@ -283,6 +413,7 @@ impl LedgerService {
         let postings = build_payout_postings(
             item.mitra_id,
             item.amount_rp,
+            item.admin_fee_rp,
             item.fee_rp.unwrap_or(BIFAST_FEE_RP),
         )?;
         post_balanced_journal_tx(
@@ -335,6 +466,9 @@ impl LedgerService {
     pub async fn poll_sent_payouts(&self) -> AppResult<usize> {
         if !self.payment.payout_enabled() {
             return Ok(0);
+        }
+        for item in repo::list_waiting_requests(&self.pool).await? {
+            self.try_send(&item).await?;
         }
         let items = repo::list_sent_items_to_poll(&self.pool).await?;
         for item in &items {

@@ -176,7 +176,30 @@ impl Phone {
         if let Some(token) = access {
             request = request.header("authorization", format!("Bearer {token}"));
         }
-        let request = request.body(Body::from(body)).unwrap();
+        self.respond(request.body(Body::from(body)).unwrap()).await
+    }
+
+    /// Permintaan soal uang, yang wajib membawa PIN.
+    pub async fn call_with_pin(
+        &self,
+        path: &str,
+        access: &str,
+        pin: &str,
+        body: Value,
+    ) -> (StatusCode, Value) {
+        let request = Request::builder()
+            .method(Method::POST)
+            .uri(path)
+            .header("content-type", "application/json")
+            .header("authorization", format!("Bearer {access}"))
+            .header("x-pin", pin)
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        let (status, bytes) = self.respond(request).await;
+        (status, serde_json::from_slice(&bytes).unwrap())
+    }
+
+    async fn respond(&self, request: Request<Body>) -> (StatusCode, Vec<u8>) {
         let response = self.app.clone().oneshot(request).await.unwrap();
         let status = response.status();
         let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();

@@ -83,3 +83,16 @@ Semua endpoint admin mewajibkan sesi `audience=admin` dengan role `SUPERADMIN` a
 | `POST` | `/v1/admin/safety-compensations/{id}/review` | Admin | Setujui atau tolak kompensasi. |
 | `POST` | `/v1/admin/settlements` | Admin | Mencatat dana DOKU yang masuk rekening beserta potongannya. |
 | `GET` | `/v1/admin/reconciliation` | Admin | Laporan kesehatan pembukuan; juga dijalankan worker tiap hari. |
+
+### Saldo di aplikasi mitra (`/app/mitra/...`)
+| Method | Path | Deskripsi |
+|---|---|---|
+| `GET` | `/app/mitra/summary` | Upah hari ini, rating, tingkat terima dan selesai 30 hari, jam ramai, tantangan pekanan. |
+| `GET` | `/app/mitra/wallet` | Saldo, yang sedang diproses, upah 7 hari (WIB), dan 50 pekerjaan lunas terakhir. |
+| `GET`, `POST` | `/app/mitra/payouts` | Daftar dan permintaan tarik saldo. Wajib header `x-pin`, minimal Rp50.000, satu permintaan dalam satu waktu. |
+| `POST` | `/app/mitra/payouts/{id}/cancel` | Hanya selama belum diserahkan ke DOKU. |
+
+Biaya tarik Rp2.500 dipotong dari nominal yang ditarik dan dicatat ke `REVENUE:PAYOUT_FEE`. Gratis tiga kali
+sepekan bila mitra menyelesaikan 5 pekerjaan dari minimal 3 pelanggan dengan rating minimal 4,7.
+Permintaan langsung dikirim; bila bank sedang terganggu, `mintol-worker` mencoba lagi.
+Pencairan pekanan oleh admin tetap ada dan tidak memotong biaya.

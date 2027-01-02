@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 
+use adapters::normalize_bank_code;
 use axum::{Json, extract::State};
 use catalog_pricing::{
     IntakeField, ServiceDetails, ServiceInfo, list_open_services, list_service_categories,
@@ -169,6 +170,15 @@ pub const PAYOUT_CHANNELS: [PayoutChannel; 28] = [
     channel("ID_OVO", "OVO", "EWALLET"),
     channel("ID_SHOPEEPAY", "ShopeePay", "EWALLET"),
 ];
+
+/// Kode dari aplikasi (`ID_BCA`), data lama (`BCA`), atau kode bank setelah dikirim (`014`).
+pub fn payout_channel_name(code: &str) -> String {
+    let bank = normalize_bank_code(code);
+    PAYOUT_CHANNELS
+        .iter()
+        .find(|c| c.code == code || (bank.is_some() && normalize_bank_code(c.code) == bank))
+        .map_or_else(|| code.to_owned(), |c| c.name.to_owned())
+}
 
 pub async fn payout_channels() -> Json<&'static [PayoutChannel]> {
     Json(&PAYOUT_CHANNELS)

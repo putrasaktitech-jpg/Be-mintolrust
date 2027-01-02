@@ -8,7 +8,7 @@ const INVOICE_COLUMNS: &str =
      amount_rp, status, needs_refund, expires_at, paid_at, created_at";
 const ITEM_COLUMNS: &str =
     "id, batch_id, mitra_id, amount_rp, bank_code, account_number_masked, bank_account_number,
-     doku_ref, status, failure_reason, fee_rp, created_at";
+     doku_ref, status, failure_reason, fee_rp, admin_fee_rp, is_quest_reward, created_at, updated_at";
 const BATCH_COLUMNS: &str =
     "id, period_start, period_end, status, approved_by, processed_at, created_at";
 const REFUND_COLUMNS: &str =
@@ -69,8 +69,21 @@ pub struct PayoutItemRow {
     pub doku_ref: Option<String>,
     pub status: String,
     pub failure_reason: Option<String>,
+    /// Biaya DOKU yang ditanggung Mintol.
     pub fee_rp: Option<i64>,
+    /// Biaya tarik yang dipotong dari saldo mitra.
+    pub admin_fee_rp: i64,
+    pub is_quest_reward: bool,
     pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+impl PayoutItemRow {
+    /// Yang benar-benar masuk ke rekening mitra.
+    #[must_use]
+    pub fn net_rp(&self) -> i64 {
+        self.amount_rp - self.admin_fee_rp
+    }
 }
 
 #[derive(Debug, Clone, FromRow)]
@@ -476,6 +489,81 @@ pub async fn insert_payout_batch_tx(
         created_items.push(item);
     }
     Ok((batch, created_items))
+}
+
+/// Tarik saldo yang diminta mitra: satu kumpulan berisi satu baris, tanpa persetujuan admin.
+pub async fn insert_requested_payout_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    today: NaiveDate,
+    item: &NewPayoutItem,
+    admin_fee_rp: i64,
+    is_quest_reward: bool,
+) -> AppResult<PayoutItemRow> {
+    let sql = format!(
+        "WITH batch AS (
+             INSERT INTO ledger_payments.payout_batches (period_start, period_end, status)
+             VALUES ($1, $1, 'APPROVED') RETURNING id AS new_batch_id
+         )
+         INSERT INTO ledger_payments.payout_items (
+             batch_id, mitra_id, amount_rp, bank_code, account_number_masked, status,
+             admin_fee_rp, is_quest_reward)
+         SELECT new_batch_id, $2, $3, $4, $5, 'PENDING', $6, $7 FROM batch
+         RETURNING {ITEM_COLUMNS}"
+    );
+    let row = sqlx::query_as::<_, PayoutItemRow>(&sql)
+        .bind(today)
+        .bind(item.mitra_id)
+        .bind(item.amount_rp)
+        .bind(&item.bank_code)
+        .bind(&item.account_number_masked)
+        .bind(admin_fee_rp)
+        .bind(is_quest_reward)
+        .fetch_one(&mut **tx)
+        .await?;
+    Ok(row)
+}
+
+/// Jatah bebas biaya tarik yang sudah terpakai sejak `since`.
+pub async fn count_quest_payouts(
+    pool: &PgPool,
+    mitra_id: Uuid,
+    since: DateTime<Utc>,
+) -> AppResult<i64> {
+    let used = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM ledger_payments.payout_items
+         WHERE mitra_id = $1 AND is_quest_reward AND status <> 'FAILED' AND created_at >= $2",
+    )
+    .bind(mitra_id)
+    .bind(since)
+    .fetch_one(pool)
+    .await?;
+    Ok(used)
+}
+
+/// Permintaan mitra yang belum sempat dikirim karena gangguan sementara.
+pub async fn list_waiting_requests(pool: &PgPool) -> AppResult<Vec<PayoutItemRow>> {
+    let sql = format!(
+        "SELECT {ITEM_COLUMNS} FROM ledger_payments.payout_items
+         WHERE status = 'PENDING'
+           AND GREATEST(created_at, last_inquired_at) < NOW() - INTERVAL '5 minutes'
+           AND batch_id IN (SELECT id FROM ledger_payments.payout_batches WHERE approved_by IS NULL)
+         ORDER BY created_at LIMIT 50"
+    );
+    let rows = sqlx::query_as::<_, PayoutItemRow>(&sql)
+        .fetch_all(pool)
+        .await?;
+    Ok(rows)
+}
+
+pub async fn sum_settled_payouts(pool: &PgPool, mitra_id: Uuid) -> AppResult<i64> {
+    let total = sqlx::query_scalar(
+        "SELECT COALESCE(SUM(amount_rp), 0)::bigint FROM ledger_payments.payout_items
+         WHERE mitra_id = $1 AND status = 'SETTLED'",
+    )
+    .bind(mitra_id)
+    .fetch_one(pool)
+    .await?;
+    Ok(total)
 }
 
 pub async fn find_payout_batch(pool: &PgPool, batch_id: Uuid) -> AppResult<Option<PayoutBatchRow>> {

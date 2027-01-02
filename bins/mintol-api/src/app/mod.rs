@@ -12,6 +12,9 @@ mod maps;
 #[cfg(test)]
 mod mitra_job_tests;
 mod mitra_jobs;
+mod mitra_money;
+#[cfg(test)]
+mod mitra_money_tests;
 mod notifications;
 #[cfg(test)]
 mod order_tests;
@@ -361,6 +364,16 @@ fn mitra_routes() -> Router<AppApi> {
         .route("/mitra/online", post(mitra_jobs::set_online))
         .route("/mitra/selfie", post(mitra_jobs::save_selfie))
         .route("/mitra/location", post(mitra_jobs::save_location))
+        .route("/mitra/summary", get(mitra_money::summary))
+        .route("/mitra/wallet", get(mitra_money::wallet))
+        .route(
+            "/mitra/payouts",
+            get(mitra_money::payouts).post(mitra_money::request_payout),
+        )
+        .route(
+            "/mitra/payouts/{id}/cancel",
+            post(mitra_money::cancel_payout),
+        )
         .route("/mitra/offers", get(mitra_jobs::offers))
         .route("/mitra/offers/{id}/accept", post(mitra_jobs::accept_offer))
         .route(

@@ -295,9 +295,11 @@ pub fn build_cancellation_fee_postings(
     Ok(lines)
 }
 
+/// `admin_fee_rp` dipotong dari saldo mitra; `bifast_fee_rp` adalah tagihan DOKU ke Mintol.
 pub fn build_payout_postings(
     mitra_id: Uuid,
     amount_rp: i64,
+    admin_fee_rp: i64,
     bifast_fee_rp: i64,
 ) -> AppResult<Vec<LedgerPosting>> {
     let mut lines = vec![
@@ -308,14 +310,16 @@ pub fn build_payout_postings(
             debit_rp: amount_rp,
             credit_rp: 0,
         },
-        LedgerPosting {
-            account_code: "ASSET:BANK_DISBURSEMENT".to_owned(),
-            owner_id: None,
-            account_type: "ASSET".to_owned(),
-            debit_rp: 0,
-            credit_rp: amount_rp,
-        },
+        posting(
+            "ASSET:BANK_DISBURSEMENT",
+            "ASSET",
+            0,
+            amount_rp - admin_fee_rp,
+        ),
     ];
+    if admin_fee_rp > 0 {
+        lines.push(posting("REVENUE:PAYOUT_FEE", "REVENUE", 0, admin_fee_rp));
+    }
 
     if bifast_fee_rp > 0 {
         lines.push(LedgerPosting {

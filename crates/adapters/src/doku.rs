@@ -291,7 +291,7 @@ fn parse_notification(body: &[u8]) -> AppResult<PaymentNotification> {
 /// Mengubah kode/nama bank menjadi kode BI 3 digit yang diminta DOKU.
 #[must_use]
 pub fn normalize_bank_code(raw: &str) -> Option<&'static str> {
-    const BANKS: [(&str, &str); 27] = [
+    const BANKS: [(&str, &str); 28] = [
         ("BRI", "002"),
         ("MANDIRI", "008"),
         ("BNI", "009"),
@@ -303,6 +303,7 @@ pub fn normalize_bank_code(raw: &str) -> Option<&'static str> {
         ("CIMB", "022"),
         ("UOB", "023"),
         ("OCBC", "028"),
+        ("DBS", "046"),
         ("BJB", "110"),
         ("BANK DKI", "111"),
         ("MUAMALAT", "147"),
@@ -321,6 +322,8 @@ pub fn normalize_bank_code(raw: &str) -> Option<&'static str> {
         ("BNC", "490"),
     ];
     let wanted = raw.trim().to_ascii_uppercase();
+    // Aplikasi memakai kode seperti `ID_BCA`.
+    let wanted = wanted.strip_prefix("ID_").unwrap_or(&wanted);
     BANKS
         .iter()
         .find(|(name, code)| *name == wanted || *code == wanted)

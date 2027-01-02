@@ -1,8 +1,8 @@
 # Kesiapan melayani aplikasi Mintol
 
-Aplikasi (`Krayo-app`) memanggil **159** alamat di bawah `/app/...`. Server ini melayani **75** di
+Aplikasi (`Krayo-app`) memanggil **161** alamat di bawah `/app/...`. Server ini melayani **76** di
 antaranya: pelanggan bisa memesan dan memantau, mitra yang sudah aktif bisa menerima dan mengerjakan
-pesanan sampai menunggu bayar. **Pendaftaran dan saldo mitra belum ada.** Untuk mencoba aplikasi
+pesanan, melihat upah, dan menarik saldo. **Pendaftaran mitra dari aplikasi belum ada.** Untuk mencoba aplikasi
 seutuhnya, pakai `krayo-api`. Dihitung dari kode kedua repo pada 2 Januari 2027.
 
 ## Sudah dilayani
@@ -19,13 +19,13 @@ lewat tes integrasi.
 
 Pekerjaan mitra: online, selfie, posisi, tawaran, daftar dan detail pekerjaan, tahap kerja, foto
 bukti, biaya tambahan, QRIS di HP mitra, pengingat bayar, lepas pekerjaan, pelanggan tidak ada,
-batal demi keamanan, dan tandai pelanggan. Baru diuji lewat tes integrasi, belum dengan aplikasi mitra.
+batal demi keamanan, tandai pelanggan, ringkasan, saldo, dan tarik saldo. Baru diuji lewat tes integrasi, belum dengan aplikasi mitra.
 
 Yang ditolak dengan pesan jelas karena fiturnya belum ada: poin, pesan bareng, dan tip.
 
 ## Belum dibuat, urut dari yang menghalangi pesanan
 
-1. **Mitra:** pendaftaran, ringkasan, saldo, profil, pencairan atas permintaan, penalti dan banding,
+1. **Mitra:** pendaftaran, profil, penalti dan banding,
    mutu, sertifikat, dan hapus akun mitra beserta foto KTP.
 2. **Setelah pekerjaan:** laporan kerusakan, alur garansi lengkap, bantuan, laporan penipu.
 3. **Pertumbuhan:** Plus, poin dan rujukan, promo, langganan rutin, grup keluarga, favorit,

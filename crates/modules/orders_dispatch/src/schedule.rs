@@ -119,6 +119,12 @@ pub fn local_time(now: DateTime<Utc>, district_code: &str) -> AppResult<(NaiveDa
 }
 
 /// Awal jendela kunjungan; `None` untuk `ASAP` yang berarti sekarang juga.
+/// Tengah malam awal `date` di kecamatan itu.
+pub fn local_midnight(date: NaiveDate, district_code: &str) -> AppResult<DateTime<Utc>> {
+    let offset = Duration::hours(i64::from(utc_offset_hours(district_code)));
+    Ok(date.and_time(chrono::NaiveTime::MIN).and_utc() - offset)
+}
+
 pub fn visit_window_start(
     visit_date: NaiveDate,
     slot: VisitSlot,

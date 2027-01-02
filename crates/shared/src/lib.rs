@@ -13,7 +13,7 @@ pub use crypto::{decrypt_secret, encrypt_secret};
 pub use error::{AppError, AppResult, ErrorResponse};
 pub use geo::{LatLng, eta_minutes};
 pub use idempotency::IdempotencyKey;
-pub use money::Rupiah;
+pub use money::{Rupiah, rupiah};
 pub use shutdown::shutdown_signal;
 pub use telemetry::init_tracing;
 pub use url_signer::UrlSigner;
