@@ -1,8 +1,9 @@
 # Kesiapan melayani aplikasi Mintol
 
-Aplikasi (`Krayo-app`) memanggil **161** alamat di bawah `/app/...`. Server ini melayani **76** di
+Aplikasi (`Krayo-app`) memanggil **161** alamat di bawah `/app/...`. Server ini melayani **90** di
 antaranya: pelanggan bisa memesan dan memantau, mitra yang sudah aktif bisa menerima dan mengerjakan
-pesanan, melihat upah, dan menarik saldo. **Pendaftaran mitra dari aplikasi belum ada.** Untuk mencoba aplikasi
+pesanan, melihat upah, dan menarik saldo. **Mitra bisa mengirim
+berkas pendaftaran, tetapi uji keahliannya belum ada, jadi mitra baru belum bisa sampai aktif.** Untuk mencoba aplikasi
 seutuhnya, pakai `krayo-api`. Dihitung dari kode kedua repo pada 2 Januari 2027.
 
 ## Sudah dilayani
@@ -21,15 +22,18 @@ Pekerjaan mitra: online, selfie, posisi, tawaran, daftar dan detail pekerjaan, t
 bukti, biaya tambahan, QRIS di HP mitra, pengingat bayar, lepas pekerjaan, pelanggan tidak ada,
 batal demi keamanan, tandai pelanggan, ringkasan, saldo, dan tarik saldo. Baru diuji lewat tes integrasi, belum dengan aplikasi mitra.
 
+Data mitra: berkas pendaftaran, SKCK, S&K, wilayah dan jadwal, layanan, rekening, kabar dari tim,
+profil yang dilihat pelanggan, dan mitra favorit. Baru diuji lewat tes integrasi. Petunjuk harga suku
+cadang (`/mitra/prices/hint`) selalu kosong karena belum ada tempat melaporkannya.
+
 Yang ditolak dengan pesan jelas karena fiturnya belum ada: poin, pesan bareng, dan tip.
 
 ## Belum dibuat, urut dari yang menghalangi pesanan
 
-1. **Mitra:** pendaftaran, profil, penalti dan banding,
-   mutu, sertifikat, dan hapus akun mitra beserta foto KTP.
+1. **Mitra:** uji keahlian, penalti dan banding, mutu, sertifikat, dan hapus akun mitra beserta foto KTP.
 2. **Setelah pekerjaan:** laporan kerusakan, alur garansi lengkap, bantuan, laporan penipu.
-3. **Pertumbuhan:** Plus, poin dan rujukan, promo, langganan rutin, grup keluarga, favorit,
-   barang di rumah, lanjutan diagnosis, kabar mitra.
+3. **Pertumbuhan:** Plus, poin dan rujukan, promo, langganan rutin, grup keluarga,
+   barang di rumah, lanjutan diagnosis.
 
 Pengingat terjadwal (kunjungan besok, waktunya berangkat, tagihan belum dibayar) juga belum dikirim.
 

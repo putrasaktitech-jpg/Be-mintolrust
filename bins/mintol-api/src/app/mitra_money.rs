@@ -13,7 +13,7 @@ use ledger_payments::{
 use orders_dispatch::partner_stats::{self, DayEarning, WeeklyQuest};
 use partner::shift;
 use serde::{Deserialize, Serialize};
-use shared::{AppResult, rupiah};
+use shared::{AppResult, Rupiah};
 use uuid::Uuid;
 
 use super::{AppApi, AppJson, Mitra, catalog::payout_channel_name, payment::pin_of};
@@ -65,7 +65,7 @@ pub async fn summary(
             .peak_window
             .zip(area)
             .map(|(window, area)| Peak { window, area }),
-        weekly_quest: week.quest(used, &rupiah(PARTNER_PAYOUT_FEE_RP), now),
+        weekly_quest: week.quest(used, Rupiah(PARTNER_PAYOUT_FEE_RP), now),
     }))
 }
 

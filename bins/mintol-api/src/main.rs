@@ -465,20 +465,27 @@ async fn main() -> Result<(), AppError> {
         &realtime_service,
         &ledger_service,
         &trust_ops_service,
+        &partner_service,
     ) {
-        (Some(identity), Some(orders), Some(realtime), Some(ledger), Some(trust_ops)) => {
-            Some(AppApi {
-                identity: Arc::clone(identity),
-                orders: Arc::clone(orders),
-                ledger: Arc::clone(ledger),
-                wallet: wallet_service.clone(),
-                trust_ops: Arc::clone(trust_ops),
-                realtime: Arc::clone(realtime),
-                maps: Arc::new(OpenMapsClient::from_env()?),
-                links: Arc::new(Links::new(&config.otp_pepper)),
-                config: Arc::new(PublicConfig::from_env(wallet_service.is_some())),
-            })
-        }
+        (
+            Some(identity),
+            Some(orders),
+            Some(realtime),
+            Some(ledger),
+            Some(trust_ops),
+            Some(partner),
+        ) => Some(AppApi {
+            partner: Arc::clone(partner),
+            identity: Arc::clone(identity),
+            orders: Arc::clone(orders),
+            ledger: Arc::clone(ledger),
+            wallet: wallet_service.clone(),
+            trust_ops: Arc::clone(trust_ops),
+            realtime: Arc::clone(realtime),
+            maps: Arc::new(OpenMapsClient::from_env()?),
+            links: Arc::new(Links::new(&config.otp_pepper)),
+            config: Arc::new(PublicConfig::from_env(wallet_service.is_some())),
+        }),
         _ => None,
     };
 

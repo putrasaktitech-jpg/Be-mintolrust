@@ -254,10 +254,11 @@ async fn find_mitra(
     partner::find_mitra_by_phone(state.pool(), phone_e164).await
 }
 
-fn mitra_status(mitra: Option<&MitraRow>) -> &'static str {
+pub(super) fn mitra_status(mitra: Option<&MitraRow>) -> &'static str {
     match mitra.map(|m| m.status.as_str()) {
-        None => "REGISTERING",
+        None | Some("REGISTERING") => "REGISTERING",
         Some("INVITED") => "INVITED",
+        Some("PENDING_SKCK") => "PENDING_SKCK",
         Some("ACTIVE") => "ACTIVE",
         Some("SUSPENDED" | "BANNED") => "SUSPENDED",
         Some(_) => "PENDING_REVIEW",

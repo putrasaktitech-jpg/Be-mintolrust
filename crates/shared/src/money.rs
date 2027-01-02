@@ -102,20 +102,6 @@ impl fmt::Display for Rupiah {
     }
 }
 
-/// Ditulis seperti di aplikasi: "Rp 2.500".
-#[must_use]
-pub fn rupiah(amount: i64) -> String {
-    let digits = amount.unsigned_abs().to_string();
-    let mut text = String::new();
-    for (i, digit) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            text.push('.');
-        }
-        text.push(digit);
-    }
-    format!("{}Rp {text}", if amount < 0 { "-" } else { "" })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -126,14 +112,6 @@ mod tests {
         assert_eq!(Rupiah(950).to_string(), "Rp950");
         assert_eq!(Rupiah(1_250_000).to_string(), "Rp1.250.000");
         assert_eq!(Rupiah(-15_000).to_string(), "-Rp15.000");
-    }
-
-    #[test]
-    fn rupiah_text_groups_thousands() {
-        assert_eq!(rupiah(0), "Rp 0");
-        assert_eq!(rupiah(999), "Rp 999");
-        assert_eq!(rupiah(2_500), "Rp 2.500");
-        assert_eq!(rupiah(-1_250_000), "-Rp 1.250.000");
     }
 
     #[test]

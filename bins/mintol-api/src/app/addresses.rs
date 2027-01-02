@@ -36,7 +36,7 @@ pub struct AddressBody {
 }
 
 /// Membedakan kolom yang dikirim `null` dari kolom yang tidak dikirim.
-fn sent<'de, D, T>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+pub(super) fn sent<'de, D, T>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
 where
     D: Deserializer<'de>,
     T: Deserialize<'de>,

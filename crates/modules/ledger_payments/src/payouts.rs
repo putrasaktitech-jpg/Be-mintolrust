@@ -9,7 +9,7 @@ use chrono::{DateTime, FixedOffset, NaiveDate, Utc};
 use orders_dispatch::partner_stats::{week_progress, week_start};
 use partner::{VerifiedPayoutBankDto, get_verified_payout_bank, record_payout_bank_verdict};
 use serde::Deserialize;
-use shared::{AppError, AppResult, rupiah};
+use shared::{AppError, AppResult, Rupiah};
 use trust_ops::{insert_admin_audit_log_tx, insert_outbox_event_tx};
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -209,7 +209,7 @@ impl LedgerService {
         if amount_rp < DEFAULT_MIN_PAYOUT_RP {
             return Err(AppError::Validation(format!(
                 "Tarik saldo minimal {}.",
-                rupiah(DEFAULT_MIN_PAYOUT_RP)
+                Rupiah(DEFAULT_MIN_PAYOUT_RP)
             )));
         }
         let bank = get_verified_payout_bank(&self.pool, mitra_id).await?;
@@ -232,7 +232,7 @@ impl LedgerService {
         if amount_rp > balance.available_rp {
             return Err(AppError::Validation(format!(
                 "Saldo tersedia {}.",
-                rupiah(balance.available_rp)
+                Rupiah(balance.available_rp)
             )));
         }
         let used = self.used_free_payouts(mitra_id, now).await?;

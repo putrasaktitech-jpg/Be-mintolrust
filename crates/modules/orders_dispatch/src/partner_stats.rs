@@ -2,7 +2,7 @@
 
 use chrono::{DateTime, Datelike, Duration, NaiveDate, NaiveTime, Utc};
 use serde::Serialize;
-use shared::{AppError, AppResult};
+use shared::{AppError, AppResult, Rupiah};
 use sqlx::{FromRow, PgPool};
 use uuid::Uuid;
 
@@ -84,14 +84,14 @@ impl WeekProgress {
     pub fn quest(
         &self,
         used_free_payouts: i64,
-        fee_label: &str,
+        payout_fee: Rupiah,
         now: DateTime<Utc>,
     ) -> WeeklyQuest {
         // Hari yang sedang berjalan ikut dihitung.
         let days_left = (week_start(now) + Duration::days(7) - now).num_days() + 1;
         WeeklyQuest {
             title: "Tantangan Pekanan Partner",
-            reward_label: format!("Bebas biaya tarik {fee_label} ({QUEST_FREE_PAYOUTS}×)"),
+            reward_label: format!("Bebas biaya tarik {payout_fee} ({QUEST_FREE_PAYOUTS}×)"),
             completed_jobs: self.jobs.min(QUEST_TARGET_JOBS),
             target_jobs: QUEST_TARGET_JOBS,
             unique_customers: self.customers.min(QUEST_MIN_CUSTOMERS),
@@ -341,7 +341,7 @@ mod tests {
             customers: 3,
             rating: Some(4.7),
         };
-        let quest = full.quest(1, "Rp 2.500", now);
+        let quest = full.quest(1, Rupiah(2_500), now);
         assert!(quest.achieved && quest.rating_met);
         assert_eq!((quest.completed_jobs, quest.free_payouts_remaining), (5, 2));
         assert_eq!(quest.days_left, 5);

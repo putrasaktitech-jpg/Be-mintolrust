@@ -1,12 +1,16 @@
 //! Domain `partner`: Impor 535 teknisi basis Krayo, onboarding, e-KYC, SKCK, jadwal & skor mutu.
 //! Aturan DOMA: hanya modul ini yang boleh mengakses tabel milik domain `partner`.
 
+pub mod favorites;
 pub mod kyc_crypto;
+pub mod onboarding;
 pub mod pool;
+pub mod posts;
 pub mod repo;
 pub mod routes;
 pub mod service;
 pub mod shift;
+pub mod work;
 
 pub use pool::{
     PartnerCard, PartnerNeed, PoolPartner, count_district_partners, is_category_served,

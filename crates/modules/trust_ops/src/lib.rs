@@ -9,7 +9,8 @@ pub mod uploads;
 
 pub use outbox::{EventNotifier, WorkerDeps, process_next_outbox_event};
 pub use repo::{
-    MediaObjectRow, insert_admin_audit_log_tx, insert_outbox_event_tx, open_support_ticket_tx,
+    ACCOUNT_NOTICE, AccountNotice, MediaObjectRow, insert_account_notice_tx,
+    insert_admin_audit_log_tx, insert_outbox_event_tx, open_support_ticket_tx,
     requeue_stuck_outbox_events,
 };
 pub use routes::{TrustOpsApiDoc, router};

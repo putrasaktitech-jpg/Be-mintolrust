@@ -10,7 +10,7 @@ use partner::{PartnerCard, list_partner_cards};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use shared::{AppError, AppResult, Rupiah};
-use trust_ops::EventNotifier;
+use trust_ops::{ACCOUNT_NOTICE, AccountNotice, EventNotifier};
 use uuid::Uuid;
 
 use crate::service::RealtimeService;
@@ -97,6 +97,9 @@ impl EventNotifier for RealtimeService {
     async fn notify(&self, topic: &str, payload: &Value) -> AppResult<()> {
         if topic == "PAYOUT_SETTLED" {
             return self.payout_settled(payload).await;
+        }
+        if topic == ACCOUNT_NOTICE {
+            return self.account_notice(payload).await;
         }
         let Some(order_id) = uuid_in(payload, "order_id") else {
             return Ok(());
@@ -341,6 +344,21 @@ impl RealtimeService {
         Ok(())
     }
 
+    async fn account_notice(&self, payload: &Value) -> AppResult<()> {
+        let notice: AccountNotice = serde_json::from_value(payload.clone())
+            .map_err(|err| AppError::Internal(format!("Kabar akun tidak terbaca: {err}")))?;
+        self.notify_account(
+            notice.account_id,
+            &notice.audience,
+            &notice.title,
+            &clip(&notice.body, BODY_MAX),
+            &notice.kind,
+            notice.data,
+        )
+        .await?;
+        Ok(())
+    }
+
     async fn payout_settled(&self, payload: &Value) -> AppResult<()> {
         let Some(account_id) = uuid_in(payload, "account_id") else {
             return Ok(());
@@ -425,7 +443,8 @@ pub fn district_name(area_label: &str) -> &str {
 }
 
 /// Nama depan, dengan sapaannya bila ada: "Bu Wati".
-fn polite_name(full: &str) -> String {
+#[must_use]
+pub fn polite_name(full: &str) -> String {
     let mut words = full.split_whitespace();
     let first = words.next().unwrap_or("Pelanggan");
     match words.next() {

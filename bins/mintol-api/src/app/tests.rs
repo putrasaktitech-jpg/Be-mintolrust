@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use adapters::{
-    LocalMockObjectStorage, LocalSimulatorPaymentProvider, LogOtpSender, LogPushProvider,
-    OpenMapsClient, ResilientAiProvider,
+    LocalMockEkycProvider, LocalMockObjectStorage, LocalSimulatorPaymentProvider, LogOtpSender,
+    LogPushProvider, OpenMapsClient, ResilientAiProvider,
 };
 use axum::{
     Router,
@@ -13,6 +13,7 @@ use catalog_pricing::CatalogService;
 use identity::{IdentityConfig, IdentityService, JwtKeys, OtpRateLimitConfig};
 use ledger_payments::LedgerService;
 use orders_dispatch::OrdersService;
+use partner::PartnerService;
 use realtime_comms::{RealtimeHub, RealtimeService};
 use serde_json::{Value, json};
 use shared::AppConfig;
@@ -62,6 +63,13 @@ async fn build_api(pool: &PgPool, redis_url: String, numbers: [&str; 3]) -> AppA
             payment: Arc::new(LocalSimulatorPaymentProvider::default()),
         }),
         wallet: None,
+        partner: Arc::new(PartnerService {
+            pool: pool.clone(),
+            ekyc: Arc::new(LocalMockEkycProvider),
+            storage: Arc::new(LocalMockObjectStorage),
+            kyc_bucket: "kyc".to_owned(),
+            nik_encryption_secret: "test-nik-secret".to_owned(),
+        }),
         trust_ops: Arc::new(TrustOpsService {
             pool: pool.clone(),
             storage: Arc::new(LocalMockObjectStorage),

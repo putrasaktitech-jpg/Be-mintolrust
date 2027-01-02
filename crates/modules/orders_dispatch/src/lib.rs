@@ -6,6 +6,7 @@ pub mod details;
 pub mod dispatch;
 pub mod intake;
 pub mod partner_jobs;
+pub mod partner_reviews;
 pub mod partner_stats;
 pub mod placement;
 pub mod pool;

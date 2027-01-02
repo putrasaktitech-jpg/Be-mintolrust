@@ -70,6 +70,17 @@ async fn setup_app() -> (axum::Router, PgPool, JwtKeys, Arc<AtomicUsize>) {
     )
 }
 
+/// Akun yang sudah masuk dengan nomor ini.
+async fn account_with_phone(pool: &PgPool, phone: &str) -> Uuid {
+    sqlx::query_scalar(
+        "INSERT INTO identity.accounts (phone_e164, name, role) VALUES ($1, '', 'MITRA') RETURNING id",
+    )
+    .bind(phone)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
 fn unique_phone() -> String {
     let suffix = (Uuid::new_v4().as_u128() % 900_000_000) + 100_000_000;
     format!("+6287{suffix}")
@@ -110,7 +121,7 @@ async fn call_json(
 #[tokio::test]
 #[ignore = "Memerlukan PostgreSQL Docker lokal aktif"]
 async fn import_krayo_mitras_is_idempotent_and_links_on_terms_accept() {
-    let (app, _pool, jwt, _) = setup_app().await;
+    let (app, pool, jwt, _) = setup_app().await;
     let admin_tok = jwt
         .sign_access_token(Uuid::new_v4(), "OPS_MITRA", "admin")
         .unwrap();
@@ -171,7 +182,7 @@ async fn import_krayo_mitras_is_idempotent_and_links_on_terms_accept() {
     assert_eq!(r2["updated"], 1);
 
     // Teknisi login dengan account baru & setuju S&K -> otomatis tertaut ke data Krayo!
-    let mitra_account_id = Uuid::new_v4();
+    let mitra_account_id = account_with_phone(&pool, &phone).await;
     let mitra_tok = jwt
         .sign_access_token(mitra_account_id, "MITRA", "mitra")
         .unwrap();
@@ -192,12 +203,13 @@ async fn import_krayo_mitras_is_idempotent_and_links_on_terms_accept() {
 #[tokio::test]
 #[ignore = "Memerlukan PostgreSQL Docker lokal aktif"]
 async fn ekyc_skips_paid_provider_when_nik_invalid_or_duplicate() {
-    let (app, _pool, jwt, calls) = setup_app().await;
+    let (app, pool, jwt, calls) = setup_app().await;
+    let (phone1, phone2) = (unique_phone(), unique_phone());
     let m1_tok = jwt
-        .sign_access_token(Uuid::new_v4(), "MITRA", "mitra")
+        .sign_access_token(account_with_phone(&pool, &phone1).await, "MITRA", "mitra")
         .unwrap();
     let m2_tok = jwt
-        .sign_access_token(Uuid::new_v4(), "MITRA", "mitra")
+        .sign_access_token(account_with_phone(&pool, &phone2).await, "MITRA", "mitra")
         .unwrap();
 
     // 1. Format NIK salah -> ditolak lokal, api.co.id TIDAK dipanggil (calls = 0)
@@ -207,7 +219,7 @@ async fn ekyc_skips_paid_provider_when_nik_invalid_or_duplicate() {
         "/v1/mitra/registration",
         Some(&m1_tok),
         Some(json!({
-            "phone": unique_phone(),
+            "phone": phone1,
             "name": "Teknisi Satu",
             "gender": "L",
             "district_code": "31.74.07",
@@ -229,7 +241,7 @@ async fn ekyc_skips_paid_provider_when_nik_invalid_or_duplicate() {
         "/v1/mitra/registration",
         Some(&m1_tok),
         Some(json!({
-            "phone": unique_phone(),
+            "phone": phone1,
             "name": "Teknisi Satu",
             "gender": "L",
             "district_code": "31.74.07",
@@ -250,7 +262,7 @@ async fn ekyc_skips_paid_provider_when_nik_invalid_or_duplicate() {
         "/v1/mitra/registration",
         Some(&m2_tok),
         Some(json!({
-            "phone": unique_phone(),
+            "phone": phone2,
             "name": "Teknisi Dua",
             "gender": "L",
             "district_code": "31.74.07",
@@ -351,7 +363,8 @@ async fn bank_account_change_requires_pin_and_enforces_24h_payout_cooldown() {
 #[ignore = "Memerlukan PostgreSQL Docker lokal aktif"]
 async fn selfie_fresh_required_before_going_online() {
     let (app, pool, jwt, _) = setup_app().await;
-    let account_id = Uuid::new_v4();
+    let phone = unique_phone();
+    let account_id = account_with_phone(&pool, &phone).await;
     let mitra_tok = jwt.sign_access_token(account_id, "MITRA", "mitra").unwrap();
     let admin_tok = jwt
         .sign_access_token(Uuid::new_v4(), "OPS_MITRA", "admin")
@@ -363,7 +376,7 @@ async fn selfie_fresh_required_before_going_online() {
         "/v1/mitra/registration",
         Some(&mitra_tok),
         Some(json!({
-            "phone": unique_phone(),
+            "phone": phone,
             "name": "Teknisi Online",
             "gender": "L",
             "district_code": "31.74.07",
@@ -375,6 +388,25 @@ async fn selfie_fresh_required_before_going_online() {
     )
     .await;
     let mitra_id = reg["id"].as_str().unwrap();
+
+    let (st_early, _) = call_json(
+        &app,
+        Method::POST,
+        &format!("/v1/admin/mitras/{mitra_id}/approve"),
+        Some(&admin_tok),
+        None,
+    )
+    .await;
+    assert_eq!(st_early, StatusCode::CONFLICT, "belum ada SKCK asli");
+    let (st_skck, _) = call_json(
+        &app,
+        Method::POST,
+        "/v1/mitra/skck",
+        Some(&mitra_tok),
+        Some(json!({ "skck_r2_key": "skck/on.jpg", "is_receipt": false })),
+    )
+    .await;
+    assert_eq!(st_skck, StatusCode::OK);
 
     // Admin aktifkan mitra
     let (st_app, _) = call_json(

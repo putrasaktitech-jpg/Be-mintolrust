@@ -58,6 +58,18 @@ pub async fn consent_state(
     })
 }
 
+/// Menolak bila pengguna belum menyetujui pemakaian data jenis ini.
+pub async fn require_consent(pool: &PgPool, account_id: Uuid, kind: &str) -> AppResult<()> {
+    let state = consent_state(pool, account_id, Utc::now()).await?;
+    if state.accepted.contains_key(kind) {
+        Ok(())
+    } else {
+        Err(AppError::blocked(
+            "Setujui pemakaian data untuk langkah ini dulu. Perbarui aplikasi bila kotak persetujuan belum muncul.",
+        ))
+    }
+}
+
 pub async fn give_consents(
     pool: &PgPool,
     account_id: Uuid,

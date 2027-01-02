@@ -7,10 +7,10 @@ use uuid::Uuid;
 
 use super::{order_tests::open_partner, tests::Phone};
 
-const PIN: &str = "738201";
+pub(super) const PIN: &str = "738201";
 
 /// Pekerjaan lunas dengan upah 92.000 dan tip, masing-masing dari pelanggan yang disebut.
-async fn paid_job(phone: &Phone, mitra_id: Uuid, customer_id: Uuid, tip: i64) {
+pub(super) async fn paid_job(phone: &Phone, mitra_id: Uuid, customer_id: Uuid, tip: i64) {
     sqlx::query(
         "INSERT INTO orders_dispatch.orders (
              code, customer_id, mitra_id, service_code, price_per_unit_rp, status, subtotal_rp,
@@ -65,7 +65,10 @@ async fn paid_job(phone: &Phone, mitra_id: Uuid, customer_id: Uuid, tip: i64) {
     tx.commit().await.unwrap();
 }
 
-async fn partner_with_bank(phone: &Phone, district: &str) -> (super::tests::Session, Uuid) {
+pub(super) async fn partner_with_bank(
+    phone: &Phone,
+    district: &str,
+) -> (super::tests::Session, Uuid) {
     let session = open_partner(phone, district).await;
     let mitra_id: Uuid = sqlx::query_scalar(
         "INSERT INTO partner.mitra_bank_accounts (
@@ -141,7 +144,7 @@ async fn partner_sees_earnings_and_withdraws_them_with_a_pin() {
     assert_eq!(ask(PIN, 49_999).await.0, StatusCode::BAD_REQUEST);
     let (status, refused) = ask(PIN, 194_001).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
-    assert_eq!(refused["message"], "Saldo tersedia Rp 194.000.");
+    assert_eq!(refused["message"], "Saldo tersedia Rp194.000.");
 
     let (status, paid) = ask(PIN, 60_000).await;
     assert_eq!(status, StatusCode::CREATED, "{paid}");
@@ -187,7 +190,7 @@ async fn partner_sees_earnings_and_withdraws_them_with_a_pin() {
         (&quest["achieved"], &quest["freePayoutsRemaining"]),
         (&json!(true), &json!(3))
     );
-    assert_eq!(quest["rewardLabel"], "Bebas biaya tarik Rp 2.500 (3×)");
+    assert_eq!(quest["rewardLabel"], "Bebas biaya tarik Rp2.500 (3×)");
     let (_, free) = ask(PIN, 50_000).await;
     assert_eq!(
         (&free["fee"], &free["freeByQuest"]),

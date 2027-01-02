@@ -140,7 +140,8 @@ const fn channel(code: &'static str, name: &'static str, category: &'static str)
     }
 }
 
-pub const PAYOUT_CHANNELS: [PayoutChannel; 28] = [
+/// Hanya bank: Kirim DOKU ke e-wallet belum didukung.
+pub const PAYOUT_CHANNELS: [PayoutChannel; 22] = [
     channel("ID_BNC", "Bank Neo Commerce", "BANK"),
     channel("ID_BCA", "BCA", "BANK"),
     channel("ID_BJB", "BJB", "BANK"),
@@ -163,21 +164,26 @@ pub const PAYOUT_CHANNELS: [PayoutChannel; 28] = [
     channel("ID_SEABANK", "SeaBank", "BANK"),
     channel("ID_SINARMAS", "Sinarmas", "BANK"),
     channel("ID_UOB", "UOB", "BANK"),
-    channel("ID_ASTRAPAY", "AstraPay", "EWALLET"),
-    channel("ID_DANA", "DANA", "EWALLET"),
-    channel("ID_GOPAY", "GoPay", "EWALLET"),
-    channel("ID_LINKAJA", "LinkAja", "EWALLET"),
-    channel("ID_OVO", "OVO", "EWALLET"),
-    channel("ID_SHOPEEPAY", "ShopeePay", "EWALLET"),
 ];
 
 /// Kode dari aplikasi (`ID_BCA`), data lama (`BCA`), atau kode bank setelah dikirim (`014`).
-pub fn payout_channel_name(code: &str) -> String {
+fn find_payout_channel(code: &str) -> Option<&'static PayoutChannel> {
     let bank = normalize_bank_code(code);
     PAYOUT_CHANNELS
         .iter()
         .find(|c| c.code == code || (bank.is_some() && normalize_bank_code(c.code) == bank))
-        .map_or_else(|| code.to_owned(), |c| c.name.to_owned())
+}
+
+pub fn payout_channel_name(code: &str) -> String {
+    find_payout_channel(code)
+        .map_or(code, |c| c.name)
+        .to_owned()
+}
+
+pub fn payout_channel_code(code: &str) -> String {
+    find_payout_channel(code)
+        .map_or(code, |c| c.code)
+        .to_owned()
 }
 
 pub async fn payout_channels() -> Json<&'static [PayoutChannel]> {

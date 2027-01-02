@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use adapters::{EkycProvider, EkycVerifyInput, ObjectStorage, normalize_bank_code};
 use chrono::{DateTime, Duration, NaiveDate, Utc};
-use identity::{phone::normalize_indonesian_phone, verify_account_pin};
+use identity::{find_account_by_id, phone::normalize_indonesian_phone, verify_account_pin};
 use serde::{Deserialize, Serialize};
 use shared::{AppError, AppResult, LatLng};
 use sqlx::PgPool;
@@ -11,11 +11,10 @@ use uuid::Uuid;
 
 use crate::{
     kyc_crypto::{encrypt_nik_aes256_gcm, hash_nik, validate_nik_format},
+    onboarding::SKCK_GRACE_DAYS,
     repo::{self, KrayoImportRow, MitraRow, WorkScheduleUpdate},
     shift::set_shift,
 };
-
-pub const SKCK_RECEIPT_DUE_DAYS: i64 = 30;
 
 #[derive(Clone)]
 pub struct PartnerService {
@@ -148,7 +147,7 @@ impl PartnerService {
         account_id: Uuid,
         input: &MitraRegistrationInput,
     ) -> AppResult<MitraProfileDto> {
-        let phone_e164 = normalize_indonesian_phone(&input.phone)?;
+        let phone_e164 = require_own_phone(&self.pool, account_id, &input.phone).await?;
         let name = input.name.trim();
         if name.is_empty() || name.len() > 100 {
             return Err(AppError::Validation(
@@ -254,7 +253,7 @@ impl PartnerService {
         }
         let mitra = require_mitra_by_account(&self.pool, account_id).await?;
         let due_at = if is_receipt {
-            Some(Utc::now() + Duration::days(SKCK_RECEIPT_DUE_DAYS))
+            Some(Utc::now() + Duration::days(SKCK_GRACE_DAYS))
         } else {
             None
         };
@@ -277,7 +276,7 @@ impl PartnerService {
         let mitra = if let Some(m) = repo::find_mitra_by_account_id(&self.pool, account_id).await? {
             m
         } else {
-            let phone_e164 = normalize_indonesian_phone(raw_phone)?;
+            let phone_e164 = require_own_phone(&self.pool, account_id, raw_phone).await?;
             repo::find_mitra_by_phone(&self.pool, &phone_e164)
                 .await?
                 .ok_or_else(|| {
@@ -439,11 +438,6 @@ impl PartnerService {
         let updated = set_shift(&self.pool, account_id, is_online, at).await?;
         Ok(to_mitra_dto(updated))
     }
-
-    pub async fn admin_approve_mitra(&self, mitra_id: Uuid) -> AppResult<MitraProfileDto> {
-        let updated = repo::approve_mitra_status(&self.pool, mitra_id).await?;
-        Ok(to_mitra_dto(updated))
-    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -528,6 +522,20 @@ pub async fn penalize_mitra_quality(pool: &PgPool, mitra_id: Uuid, delta: i32) -
     repo::adjust_quality_score(pool, mitra_id, delta).await
 }
 
+/// Nomor yang diketik harus nomor akun yang sudah terbukti lewat OTP; kalau tidak, siapa pun bisa
+/// mengambil data mitra undangan milik orang lain.
+async fn require_own_phone(pool: &PgPool, account_id: Uuid, raw: &str) -> AppResult<String> {
+    let phone_e164 = normalize_indonesian_phone(raw)?;
+    let account = find_account_by_id(pool, account_id).await?;
+    if account.is_some_and(|a| a.phone_e164 == phone_e164) {
+        Ok(phone_e164)
+    } else {
+        Err(AppError::blocked(
+            "Pakai nomor HP yang sama dengan nomor akunmu.",
+        ))
+    }
+}
+
 async fn require_mitra_by_account(pool: &PgPool, account_id: Uuid) -> AppResult<MitraRow> {
     repo::find_mitra_by_account_id(pool, account_id)
         .await?
@@ -554,7 +562,7 @@ fn mask_account_number(raw: &str) -> String {
     format!("{}{tail}", "*".repeat(len - 4))
 }
 
-fn to_mitra_dto(m: MitraRow) -> MitraProfileDto {
+pub(crate) fn to_mitra_dto(m: MitraRow) -> MitraProfileDto {
     MitraProfileDto {
         id: m.id,
         phone_e164: m.phone_e164,

@@ -75,6 +75,17 @@ const AC_TYPES: [AcType; 9] = [
     },
 ];
 
+pub(super) fn is_ac_type(code: &str) -> bool {
+    AC_TYPES.iter().any(|t| t.code == code)
+}
+
+pub(super) fn ac_type_label(code: &str) -> &str {
+    AC_TYPES
+        .iter()
+        .find(|t| t.code == code)
+        .map_or(code, |t| t.label)
+}
+
 pub async fn ac_types() -> Json<&'static [AcType]> {
     Json(&AC_TYPES)
 }

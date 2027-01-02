@@ -3,7 +3,7 @@ use std::sync::Arc;
 use axum::{
     Json, Router,
     extract::{FromRef, Path, State},
-    routing::{get, post},
+    routing::{delete, get, post},
 };
 use chrono::NaiveDate;
 use identity::{AuthUser, JwtKeys};
@@ -13,10 +13,11 @@ use utoipa::{OpenApi, ToSchema};
 use uuid::Uuid;
 
 use crate::{
+    posts::{self, NewPost},
     repo::WorkScheduleUpdate,
     service::{
         BankAccountDto, KrayoImportSummaryDto, KrayoTechnicianImportItem, MitraProfileDto,
-        MitraRegistrationInput, PartnerService, QualificationDto,
+        MitraRegistrationInput, PartnerService, QualificationDto, to_mitra_dto,
     },
 };
 
@@ -98,7 +99,10 @@ pub struct PartnerOkDto {
         submit_selfie,
         toggle_online,
         admin_import_krayo,
-        admin_approve_mitra
+        admin_approve_mitra,
+        admin_reject_mitra,
+        admin_create_post,
+        admin_archive_post
     ),
     components(schemas(
         MitraRegistrationInput,
@@ -114,6 +118,9 @@ pub struct PartnerOkDto {
         ImportKrayoBody,
         KrayoTechnicianImportItem,
         KrayoImportSummaryDto,
+        RejectBody,
+        NewPost,
+        PostCreatedDto,
         PartnerOkDto,
         ErrorResponse
     ))
@@ -137,6 +144,9 @@ pub fn router(service: Arc<PartnerService>, jwt: JwtKeys) -> Router {
         .route("/mitra/online", post(toggle_online))
         .route("/admin/mitras/import-krayo", post(admin_import_krayo))
         .route("/admin/mitras/{id}/approve", post(admin_approve_mitra))
+        .route("/admin/mitras/{id}/reject", post(admin_reject_mitra))
+        .route("/admin/mitra-posts", post(admin_create_post))
+        .route("/admin/mitra-posts/{id}", delete(admin_archive_post))
         .with_state(state)
 }
 
@@ -400,6 +410,84 @@ async fn admin_approve_mitra(
     Path(id): Path<Uuid>,
 ) -> AppResult<Json<MitraProfileDto>> {
     user.require_admin_role(&["SUPERADMIN", "OPS_MITRA"])?;
-    let profile = state.service.admin_approve_mitra(id).await?;
-    Ok(Json(profile))
+    let mitra = state.service.approve(user.account_id, id).await?;
+    Ok(Json(to_mitra_dto(mitra)))
+}
+
+#[utoipa::path(
+    post,
+    path = "/v1/admin/mitras/{id}/reject",
+    tag = "admin_partner",
+    params(("id" = Uuid, Path, description = "ID mitra")),
+    request_body = RejectBody,
+    responses(
+        (status = 200, description = "Dikembalikan ke mitra untuk diperbaiki", body = MitraProfileDto),
+        (status = 403, description = "Khusus admin", body = ErrorResponse)
+    )
+)]
+async fn admin_reject_mitra(
+    State(state): State<PartnerRouterState>,
+    user: AuthUser,
+    Path(id): Path<Uuid>,
+    Json(body): Json<RejectBody>,
+) -> AppResult<Json<MitraProfileDto>> {
+    user.require_admin_role(&["SUPERADMIN", "OPS_MITRA"])?;
+    let mitra = state
+        .service
+        .reject(user.account_id, id, &body.reason)
+        .await?;
+    Ok(Json(to_mitra_dto(mitra)))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct RejectBody {
+    /// Dibaca mitra di aplikasinya.
+    pub reason: String,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PostCreatedDto {
+    pub id: Uuid,
+}
+
+#[utoipa::path(
+    post,
+    path = "/v1/admin/mitra-posts",
+    tag = "admin_partner",
+    request_body = NewPost,
+    responses(
+        (status = 200, description = "Kabar tampil di aplikasi semua mitra", body = PostCreatedDto),
+        (status = 403, description = "Khusus admin", body = ErrorResponse)
+    )
+)]
+async fn admin_create_post(
+    State(state): State<PartnerRouterState>,
+    user: AuthUser,
+    Json(body): Json<NewPost>,
+) -> AppResult<Json<PostCreatedDto>> {
+    user.require_admin_role(&["SUPERADMIN", "OPS_MITRA"])?;
+    let id = posts::create_post(&state.service.pool, user.account_id, &body).await?;
+    Ok(Json(PostCreatedDto { id }))
+}
+
+#[utoipa::path(
+    delete,
+    path = "/v1/admin/mitra-posts/{id}",
+    tag = "admin_partner",
+    params(("id" = Uuid, Path, description = "ID kabar")),
+    responses(
+        (status = 200, description = "Kabar tidak tampil lagi", body = PartnerOkDto),
+        (status = 403, description = "Khusus admin", body = ErrorResponse)
+    )
+)]
+async fn admin_archive_post(
+    State(state): State<PartnerRouterState>,
+    user: AuthUser,
+    Path(id): Path<Uuid>,
+) -> AppResult<Json<PartnerOkDto>> {
+    user.require_admin_role(&["SUPERADMIN", "OPS_MITRA"])?;
+    posts::archive_post(&state.service.pool, id).await?;
+    Ok(Json(PartnerOkDto {
+        message: "Kabar diarsipkan.".to_owned(),
+    }))
 }

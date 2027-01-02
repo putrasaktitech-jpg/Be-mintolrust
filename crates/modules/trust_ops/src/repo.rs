@@ -1,5 +1,6 @@
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use shared::AppResult;
+use shared::{AppError, AppResult};
 use sqlx::{FromRow, PgPool};
 use uuid::Uuid;
 
@@ -101,6 +102,33 @@ pub struct DiagnosisSessionRow {
 
 /// Menulis event ke tabel `trust_ops.outbox_events` di dalam transaksi DB pemanggil
 /// agar perubahan state bisnis dan antrean worker bersifat atomik (Transactional Outbox).
+pub const ACCOUNT_NOTICE: &str = "ACCOUNT_NOTICE";
+
+/// Kabar untuk satu akun yang kata-katanya sudah jadi.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AccountNotice {
+    pub account_id: Uuid,
+    /// `customer` atau `mitra`.
+    pub audience: String,
+    pub title: String,
+    pub body: String,
+    /// Jenis notifikasi di kotak masuk, mis. `ACCOUNT`.
+    pub kind: String,
+    /// Dibaca aplikasi untuk membuka layar yang tepat.
+    pub data: Value,
+}
+
+/// Dikirim worker setelah transaksinya tersimpan.
+pub async fn insert_account_notice_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    notice: &AccountNotice,
+) -> AppResult<()> {
+    let payload = serde_json::to_value(notice)
+        .map_err(|err| AppError::Internal(format!("Kabar akun tidak bisa disimpan: {err}")))?;
+    insert_outbox_event_tx(tx, ACCOUNT_NOTICE, "HIGH", &payload).await?;
+    Ok(())
+}
+
 pub async fn insert_outbox_event_tx(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     topic: &str,

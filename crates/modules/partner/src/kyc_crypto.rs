@@ -1,3 +1,4 @@
+use chrono::{Datelike, NaiveDate};
 use sha2::{Digest, Sha256};
 use shared::{AppError, AppResult, decrypt_secret, encrypt_secret};
 
@@ -30,6 +31,23 @@ pub fn validate_nik_format(raw: &str) -> AppResult<String> {
     Ok(cleaned)
 }
 
+/// Umur dari NIK yang formatnya sudah benar. Tahun dua digit yang belum lewat dibaca 20xx, supaya
+/// anak tidak terbaca lansia.
+#[must_use]
+pub fn age_from_nik(nik: &str, today: NaiveDate) -> Option<i32> {
+    let part = |range: std::ops::Range<usize>| nik.get(range)?.parse::<u32>().ok();
+    // Tanggal lahir perempuan ditambah 40.
+    let (day, month, short_year) = (part(6..8)? % 40, part(8..10)?, part(10..12)?);
+    let recent = 2000 + i32::try_from(short_year).ok()?;
+    let year = if recent <= today.year() {
+        recent
+    } else {
+        recent - 100
+    };
+    let had_birthday = (today.month(), today.day()) >= (month, day);
+    Some(today.year() - year - i32::from(!had_birthday))
+}
+
 /// Menghitung hash SHA-256 deterministik untuk deduplikasi & cek blacklist NIK tanpa membuka NIK mentah.
 #[must_use]
 pub fn hash_nik(secret: &str, nik: &str) -> String {
@@ -53,6 +71,16 @@ pub fn decrypt_nik_aes256_gcm(secret: &str, encoded: &str) -> AppResult<String> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn age_is_read_from_the_birth_date() {
+        let today = NaiveDate::from_ymd_opt(2027, 1, 2).unwrap();
+        assert_eq!(age_from_nik("3171010201060001", today), Some(21));
+        assert_eq!(age_from_nik("3171010301060001", today), Some(20));
+        assert_eq!(age_from_nik("3171014508950001", today), Some(31));
+        assert_eq!(age_from_nik("3171010101270001", today), Some(0));
+        assert_eq!(age_from_nik("3171010101280001", today), Some(99));
+    }
 
     #[test]
     fn nik_validation_accepts_valid_and_rejects_bad() {

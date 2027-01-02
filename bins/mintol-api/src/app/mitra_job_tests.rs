@@ -12,7 +12,7 @@ const HOME: (f64, f64) = (-5.4210, 105.2600);
 const FAR_HOME: (f64, f64) = (-3.7900, 102.2600);
 
 /// Foto yang diambil langsung dari kamera aplikasi mitra.
-async fn take_photo(phone: &Phone, access: &str, purpose: &str) -> String {
+pub(super) async fn take_photo(phone: &Phone, access: &str, purpose: &str) -> String {
     let access = Some(access);
     let ask = json!({ "purpose": purpose });
     let (status, token) = phone
@@ -27,7 +27,7 @@ async fn take_photo(phone: &Phone, access: &str, purpose: &str) -> String {
     saved["id"].as_str().unwrap().to_owned()
 }
 
-async fn sql(phone: &Phone, statement: &str, id: &str) {
+pub(super) async fn sql(phone: &Phone, statement: &str, id: &str) {
     sqlx::query(statement)
         .bind(id)
         .execute(&phone.pool)

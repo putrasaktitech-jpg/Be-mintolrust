@@ -9,18 +9,23 @@ mod config;
 mod documents;
 mod home;
 mod maps;
+mod mitra_account;
+#[cfg(test)]
+mod mitra_account_tests;
 #[cfg(test)]
 mod mitra_job_tests;
 mod mitra_jobs;
 mod mitra_money;
 #[cfg(test)]
 mod mitra_money_tests;
+mod mitra_terms;
 mod notifications;
 #[cfg(test)]
 mod order_tests;
 mod order_view;
 mod orders;
 mod payment;
+mod profiles;
 mod public;
 #[cfg(test)]
 mod tests;
@@ -36,13 +41,13 @@ use axum::{
         rejection::JsonRejection,
     },
     http::request::Parts,
-    routing::{get, patch, post},
+    routing::{get, patch, post, put},
 };
 use chrono::Utc;
 use identity::{AuthUser, IdentityService, JwtKeys};
 use ledger_payments::{LedgerService, WalletService};
 use orders_dispatch::OrdersService;
-use partner::get_mitra_id_for_account;
+use partner::{PartnerService, get_mitra_id_for_account};
 use realtime_comms::RealtimeService;
 use serde::de::DeserializeOwned;
 use shared::{AppError, AppResult, UrlSigner};
@@ -61,6 +66,7 @@ pub struct AppApi {
     pub wallet: Option<Arc<WalletService>>,
     pub trust_ops: Arc<TrustOpsService>,
     pub realtime: Arc<RealtimeService>,
+    pub partner: Arc<PartnerService>,
     pub maps: Arc<OpenMapsClient>,
     pub links: Arc<Links>,
     pub config: Arc<PublicConfig>,
@@ -281,6 +287,12 @@ pub fn router(state: AppApi) -> Router {
             "/customer/addresses/{id}/default",
             post(addresses::make_default),
         )
+        .route("/customer/mitras/favorites", get(profiles::list_favorites))
+        .route("/customer/mitras/{id}", get(profiles::mitra_profile))
+        .route(
+            "/customer/mitras/{id}/favorite",
+            put(profiles::add_favorite).delete(profiles::remove_favorite),
+        )
         .merge(order_routes())
         .merge(wallet_routes())
         .merge(mitra_routes())
@@ -359,8 +371,33 @@ fn wallet_routes() -> Router<AppApi> {
         .route("/customer/doku-wallet/unlink", post(payment::unlink))
 }
 
+fn mitra_account_routes() -> Router<AppApi> {
+    Router::new()
+        .route(
+            "/mitra/registration",
+            get(mitra_account::registration).post(mitra_account::submit_registration),
+        )
+        .route("/mitra/skck", post(mitra_account::submit_skck))
+        .route("/mitra/terms", get(mitra_terms::get))
+        .route("/mitra/terms/accept", post(mitra_terms::accept))
+        .route(
+            "/mitra/work",
+            get(mitra_account::get_work).patch(mitra_account::change_work),
+        )
+        .route(
+            "/mitra/work/payout-account",
+            post(mitra_account::change_bank).delete(mitra_account::cancel_bank_change),
+        )
+        .route("/mitra/posts", get(mitra_account::list_posts))
+        .route("/mitra/posts/unread", get(mitra_account::unread_posts))
+        .route("/mitra/posts/{id}/read", post(mitra_account::read_post))
+        .route("/mitra/prices/hint", get(mitra_account::price_hint))
+        .route("/mitra/profile", get(profiles::own_profile))
+}
+
 fn mitra_routes() -> Router<AppApi> {
     Router::new()
+        .merge(mitra_account_routes())
         .route("/mitra/online", post(mitra_jobs::set_online))
         .route("/mitra/selfie", post(mitra_jobs::save_selfie))
         .route("/mitra/location", post(mitra_jobs::save_location))
